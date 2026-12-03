@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# LOCAL (Mac). Variant or protein level -> regional brain structure in cognitively
+# LOCAL (individual-level data). Variant or protein level -> regional brain structure in cognitively
 # unimpaired BF2 participants.
 #
 #   cross-sectional, first MRI:  y ~ dose + age + sex + APOE e4 carrier + PC1-10     (lm)
@@ -26,7 +26,7 @@
 # protein) replaces the variants by protein levels: the GWAS-input INT value (mean 0,
 # SD 1 already), with that panel's mean_protein as an extra covariate.
 #
-# Usage (repo root, Mac; plink2 on PATH). SNPS = comma-separated rsid:counted_allele.
+# Usage (repo root, with the individual-level data; plink2 on PATH). SNPS = comma-separated rsid:counted_allele.
 #   SNPS=rs5848:T Rscript code/09_statistical_analysis/local/11a_snp_brain.R
 
 suppressPackageStartupMessages({

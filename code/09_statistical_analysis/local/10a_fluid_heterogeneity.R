@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# LOCAL (Mac). Paired CSF-plasma genetic effects (docs/pipeline.md, 10a).
+# LOCAL (individual-level data). Paired CSF-plasma genetic effects (docs/pipeline.md, 10a).
 # Every distinct signal of a protein assayed in both fluids is tested in CSF and in
 # plasma in the same participants, and the difference is tested directly. Both fluids
 # share one design matrix X = [G, age, sex, pc1-10, mean_protein of both panels], so
@@ -22,7 +22,7 @@
 #   output/10a_fluid_heterogeneity.csv                    one row per signal (default)
 #   output/10a_fluid_heterogeneity_<cohort>_<scale>.csv   a sensitivity run
 #
-# Usage (repo root, Mac; plink2 on PATH):
+# Usage (repo root, with the individual-level data; plink2 on PATH):
 #   PILOT=1 Rscript code/09_statistical_analysis/local/10a_fluid_heterogeneity.R
 #           Rscript code/09_statistical_analysis/local/10a_fluid_heterogeneity.R
 #   SCALE=npx COHORT=bf1 Rscript code/09_statistical_analysis/local/10a_fluid_heterogeneity.R

@@ -1,6 +1,6 @@
 # Shared R helpers and constants for code. Source with
 #   source(path.expand("code/lib/common.R"))
-# Dependency-free on purpose: the app and projects/ read the coloc constants and
+# Dependency-free on purpose: the web database and projects/ read the coloc constants and
 # coloc_reported() from here (sys.source into an env), so nothing here may load a package.
 
 REPO_ROOT <- path.expand(".")
@@ -18,11 +18,11 @@ LD_REF     <- path.expand("~/db/shared_data/ref_geno/1kg_v3/EUR")
 
 P_GWS        <- 5e-8      # genome-wide significance: clump leads, kept credible sets
 FM_WINDOW_BP <- 500000L   # fine-mapping half-window around a clump lead (finemap 01, 05)
-PP4_STRONG   <- 0.8       # strong colocalisation: plots, app, manuscript
+PP4_STRONG   <- 0.8       # strong colocalisation: plots, web database, manuscript
 CIS_HALF_BP  <- 5e5L      # coloc: loci compared when their CS spans lie this close (coloc/loci_near)
 
 # The coloc rows that are reported -- retained (PP4 >= PP4_KEEP), both compared SuSiE
-# components kept GWS credible sets and both fits converged (coloc/README.md). The app
+# components kept GWS credible sets and both fits converged (coloc/README.md). The web database
 # and the manuscript call this; restating it is how the copies drifted before.
 coloc_reported <- function(status, primary, PP4)
   as.character(status) == "ok" & primary %in% TRUE & is.finite(as.numeric(PP4))

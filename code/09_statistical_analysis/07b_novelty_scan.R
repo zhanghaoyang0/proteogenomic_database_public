@@ -257,7 +257,7 @@ out[, novelty_resolution := fifelse(signal == "cis", "protein", "locus")]
 #   C          protein not assayed by the reference
 # 07c adds western_cs_min_p, which flags a B association that is genome-wide significant
 # in Western's full summary statistics although Western did not list it.
-P_SIG <- 5e-8
+P_SIG <- P_GWS
 SUMS <- file.path(GWAS_BASE, "bf2/clean/protein")
 NC <- as.integer(Sys.getenv("SLURM_CPUS_PER_TASK", "1"))
 kept <- fread(KEPT)

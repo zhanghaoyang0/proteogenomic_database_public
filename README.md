@@ -126,6 +126,8 @@ pipeline.
   weaker protein–disease support in the other fluid.
 - **Cluster.** Genome-wide steps were run as Slurm array jobs; the job wrappers are not
   included.
+- **Comments.** Some comments cite the authors' internal notes (`docs/*.md`) or review
+  numbers; these notes are not part of this repository.
 
 ## Software
 

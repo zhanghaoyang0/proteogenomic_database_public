@@ -10,6 +10,8 @@
 # script's theme_bw(base_size = 7) (axis text 5.6 pt) or explicit sizes within 5-7 pt.
 # Needs ggplot2, loaded by the caller.
 
+source("code/09_statistical_analysis/lib/common.R")   # P_GWS, for GW_LINE
+
 FIG_FAMILY   <- "Helvetica"
 FIG_W_MM     <- 183
 FIG_H_MAX_MM <- 170
@@ -153,7 +155,7 @@ LD_LABELS <- c("0\u20130.2", "0.2\u20130.4", "0.4\u20130.6", "0.6\u20130.8", "0.
 LD_COLS   <- c("#2C3E8C", "#7FB8DA", "#5CB85C", "#EEA236", "#D43F3A")
 LEAD_COL  <- "#7B3294"
 LEAD_LINE_COL <- "#E57373"
-GW_LINE <- ggplot2::geom_hline(yintercept = -log10(5e-8), linetype = 3, colour = "grey55",
+GW_LINE <- ggplot2::geom_hline(yintercept = -log10(P_GWS), linetype = 3, colour = "grey55",
                                linewidth = .3)
 
 # The theme sets the font of titles and axes only; text layers (P labels, the region

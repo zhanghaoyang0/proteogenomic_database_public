@@ -17,7 +17,7 @@ setnames(iwaki_ref, "START", "POS")
 raw_dir <- path.expand("~/db/shared_data/gwas/other/raw")
 clean_dir <- path.expand("~/db/shared_data/gwas/other/clean")
 # PRS-only bases (entry `out_dir = prs_base_dir`): kept out of other/clean, which every
-# database step (trait_info, clump, finemap, MR/coloc, app) reads in full.
+# database step (trait_info, clump, finemap, MR/coloc, web database) reads in full.
 prs_base_dir <- path.expand("~/db/shared_data/gwas/other/prs_base")
 plot_dir <- path.expand("~/db/shared_data/gwas/other/plot")
 
@@ -235,7 +235,7 @@ for (item in gwas_list) {
   message("  Written ", nrow(gwas_clean), " rows -> ", file_out)
 }
 
-# No PNGs unless SKIP_PLOT=FALSE: the app draws from manhattan_data/.
+# No PNGs unless SKIP_PLOT=FALSE: the web database draws from manhattan_data/.
 skip_plot <- as.logical(Sys.getenv("SKIP_PLOT", "TRUE"))
 if (!skip_plot) {
   dir_manhattan <- file.path(plot_dir, "manhattan")
@@ -243,7 +243,7 @@ if (!skip_plot) {
   dir.create(dir_manhattan, recursive = TRUE, showWarnings = FALSE)
   dir.create(dir_qq,        recursive = TRUE, showWarnings = FALSE)
   for (item in gwas_list) {
-    if (!is.null(item$out_dir)) next   # PRS-only base, not in the app
+    if (!is.null(item$out_dir)) next   # PRS-only base, not in the web database
     trait         <- item$trait
     clean_path    <- file.path(clean_dir, paste0(trait, ".tsv.gz"))
     out_manhattan <- file.path(dir_manhattan, paste0(trait, ".png"))

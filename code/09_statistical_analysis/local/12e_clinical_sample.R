@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# LOCAL (Mac). Sample description for the section 12 clinical models (12_fluid_clinical.R):
+# LOCAL (individual-level data). Sample description for the section 12 clinical models (12_fluid_clinical.R):
 # per outcome, the CU participants with CSF and plasma levels of at least one study protein,
 # their observations, follow-up and events. The per-protein model N is in
 # 12_fluid_clinical.csv (column n); this table is the union over proteins.
@@ -7,7 +7,7 @@
 # Writes aggregate counts only (no participant rows):
 #   output/12e_clinical_sample.csv   one row per outcome
 #
-# Usage (repo root, Mac):
+# Usage (repo root, with the individual-level data):
 #   Rscript code/09_statistical_analysis/local/12e_clinical_sample.R
 
 suppressPackageStartupMessages(library(data.table))

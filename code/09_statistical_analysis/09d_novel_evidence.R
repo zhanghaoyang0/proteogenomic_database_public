@@ -1,7 +1,7 @@
 #!/usr/bin/env Rscript
 # Evidence table for the novel CSF pQTL signals (docs/pipeline.md):
 # one row per 09a candidate, joining FinnGen MR/coloc (S2), brain eQTL coloc (04) and
-# drug targets. (The Mac phenotype results 09b/09c were archived on 2026-10-31.)
+# drug targets. (The individual-level phenotype results 09b/09c were archived on 2026-10-31.)
 # No script reads the S2 and drug columns; they stay on purpose, because the table is
 # the readable evidence summary of the novel signals (review 20261030 R17).
 #

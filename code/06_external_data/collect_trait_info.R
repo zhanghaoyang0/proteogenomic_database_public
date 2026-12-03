@@ -469,7 +469,7 @@ bf_n_lut <- rbindlist(list(
 tab <- merge(tab, bf_n_lut, by = c("source", "raw_trait_id"), all.x = TRUE)
 
 # trait_id is the key every consumer relies on: the MR/coloc pair builders
-# join on it, and the Shiny trait picker builds its choices straight from it.
+# join on it, and the web database's trait picker builds its choices straight from it.
 # A duplicate here shows up as doubled dropdown entries, so assert the invariant
 # instead of letting it leak downstream again.
 if (anyDuplicated(tab$trait_id)) {
@@ -568,7 +568,7 @@ tab[, c("gwas_path", "gwas_root", "cf", "clump_type") := NULL]
 
 # --- decompose the BF protein trait_id ---------------------------------------
 # `bf2__GFAP__Oncology_o2csf` encodes cohort, assay and panel, and the panel token
-# encodes platform and fluid. The Shiny app used to re-derive all five by string
+# encodes platform and fluid. The web database used to re-derive all five by string
 # surgery in four separate places, which is how a display string once came back
 # as a fluid and how NuLISA kept a redundant "_CSF" suffix. Store the fields
 # instead, so consumers read columns rather than decode an id.
@@ -603,7 +603,7 @@ tab[is_prot, `:=`(
 )]
 
 # Fail loudly: a new panel naming convention must not silently produce a label
-# that still carries its fluid suffix, which is what the app shipped for months.
+# that still carries its fluid suffix, which is what the web database shipped for months.
 bad_assay <- tab[is_prot & (is.na(assay) | !nzchar(assay)), trait_id]
 if (length(bad_assay))
   stop("cannot read assay from ", length(bad_assay), " trait_id(s), e.g. ",

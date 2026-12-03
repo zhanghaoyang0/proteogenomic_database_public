@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# LOCAL (Mac). Paired fluids and the clinical relevance of each fluid
+# LOCAL (individual-level data). Paired fluids and the clinical relevance of each fluid
 # (docs/pipeline.md, section 12). For every protein assayed in both fluids
 # with a 10a signal outside APOE +- 1 Mb, in CU participants with both measurements:
 #   joint model  y ~ CSF + plasma + covariates   -> d = beta_CSF - beta_plasma, z_pheno
@@ -13,7 +13,7 @@
 #   output/12_fluid_clinical.csv   one row per protein x outcome
 # PILOT=1: the first 10 proteins, to tmp/proteogenomic_database/ instead.
 #
-# Usage (repo root, Mac):
+# Usage (repo root, with the individual-level data):
 #   N_CORES=8 Rscript code/09_statistical_analysis/local/12_fluid_clinical.R
 
 suppressPackageStartupMessages({

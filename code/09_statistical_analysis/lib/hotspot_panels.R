@@ -1,6 +1,6 @@
 # The trans-hotspot panel: the trans-protein count per locus across the genome
 # (01_pqtl_architecture.png c). Plotting only, from the table 01b_hotspot_data.R writes,
-# so 01c_plot.R draws it without re-running 01b (which needs the server's VEP
+# so 01c_plot.R draws it without re-running 01b (which needs the cluster's VEP
 # annotation). Needs ggplot2, lib/common.R (CHR_LEN_HG19, HOTSPOT_MIN) and
 # lib/fig_theme.R (FLUID_COL).
 #   loci     - 01b_hotspot_loci.csv

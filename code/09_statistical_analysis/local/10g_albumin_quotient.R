@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# LOCAL (Mac). Does barrier permeability shape how CSF follows plasma? (review 1121-N3)
+# LOCAL (individual-level data). Does barrier permeability shape how CSF follows plasma? (review 1121-N3)
 # For each protein assayed in both fluids in BioFINDER-2, in participants with the CSF/plasma
 # albumin quotient (QAlb):
 #   main         CSF ~ plasma + qalb + age + sex
@@ -15,7 +15,7 @@
 # Writes per-protein summary statistics only (PILOT=1: 20 proteins, to tmp/proteogenomic_database/):
 #   output/10g_albumin_quotient.csv
 #
-# Usage (repo root, Mac):
+# Usage (repo root, with the individual-level data):
 #   PILOT=1 Rscript code/09_statistical_analysis/local/10g_albumin_quotient.R
 #           Rscript code/09_statistical_analysis/local/10g_albumin_quotient.R
 

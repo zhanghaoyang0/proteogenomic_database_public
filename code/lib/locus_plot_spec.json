@@ -69,7 +69,7 @@
   },
 
   "order": {
-    "_note": "One rule for every locus figure, so the eye learns it once: how to read the colours, the data, then the genomic context. The legend sits above the plot in all three families -- it used to be at the bottom, which put it below the gene track in one figure and below the x axis in another. There is no title row: the app already names the assay, the signal and the statistic above the image, and repeating that inside the PNG was the same fact twice. Only the coloc figure labels anything, and only per panel, because nothing outside the image can say which track is which.",
+    "_note": "One rule for every locus figure, so the eye learns it once: how to read the colours, the data, then the genomic context. The legend sits above the plot in all three families -- it used to be at the bottom, which put it below the gene track in one figure and below the x axis in another. There is no title row: the web database already names the assay, the signal and the statistic above the image, and repeating that inside the PNG was the same fact twice. Only the coloc figure labels anything, and only per panel, because nothing outside the image can say which track is which.",
     "locus": ["legend", "plot_h_association", "gene", "xlabel"],
     "credible_set": ["legend", "plot_h_pip", "xlabel"],
     "coloc": ["legend", "plot_h_coloc_panel", "plot_h_coloc_panel", "gene", "xlabel"]
@@ -94,7 +94,7 @@
   },
 
   "cohort_names": {
-    "_note": "Spelled out, because these figures are meant to be readable on their own once exported from the app.",
+    "_note": "Spelled out, because these figures are meant to be readable on their own once exported from the web database.",
     "bf1": "BioFINDER-1",
     "bf2": "BioFINDER-2",
     "BF1": "BioFINDER-1",
@@ -104,6 +104,6 @@
   "render": {
     "dpi": 220,
     "bbox_inches": null,
-    "_bbox_note": "null, i.e. never 'tight'. Tight cropping trims to content, so a figure with a 3-digit y axis and one with a 0-1 axis get different left margins and stop lining up when the app stacks them."
+    "_bbox_note": "null, i.e. never 'tight'. Tight cropping trims to content, so a figure with a 3-digit y axis and one with a 0-1 axis get different left margins and stop lining up when the web database stacks them."
   }
 }

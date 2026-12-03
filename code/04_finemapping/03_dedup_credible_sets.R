@@ -27,7 +27,7 @@
 # Output is a side table, so *.finemapped.tsv.gz is untouched.
 #
 # Output: info/bf_protein/cs_dedup_map.tsv.gz -- same place and kind as
-# finemap_lead_snps.csv, small enough to version, and read by the Shiny app.
+# finemap_lead_snps.csv, small enough to version, and read by the web database.
 #
 # Incremental: a trait is recomputed only when its .finemapped.tsv.gz changed since the
 # last run. The record is tmp/finemap/cs_dedup_state.tsv (repo root) (trait, file mtime, r2, output), not the mtime

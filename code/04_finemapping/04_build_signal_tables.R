@@ -1,11 +1,11 @@
 #!/usr/bin/env Rscript
-# Build the two app-facing tables that make a discovery locus the first-class
+# Build the two tables, read by the web database, that make a discovery locus the first-class
 # object and a credible set its evidence:
 #
 #   info/bf_protein/signals.tsv.gz        one row per discovery locus (clump lead)
 #   info/bf_protein/credible_sets.tsv.gz  one row per credible set, joined to its locus
 #
-# Why: the app used to key everything on cs_id, so a clump lead whose SuSiE window
+# Why: the web database used to key everything on cs_id, so a clump lead whose SuSiE window
 # produced no credible set had no row, no plot and no explanation -- 1,700 of the
 # 12,290 loci. It also reported the CS lead (max PIP) in one panel and the clump
 # lead (min P) in another without saying they were the same signal.

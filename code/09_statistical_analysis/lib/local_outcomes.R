@@ -1,6 +1,6 @@
 # Individual-level BF2 outcomes shared by code/09_statistical_analysis/local/11a, 11c and 12, so the three use
 # the same MRI and clinical definitions (Lu et al.'s rs5848 manuscript, BF2 part).
-# Mac only; source after lib/local_data.R (PET_X, norm_id, parse_date). Nothing here is
+# Individual-level data only; source after lib/local_data.R (PET_X, norm_id, parse_date). Nothing here is
 # written to disk.
 
 # MRI of CU participants, one row per scan, with the outcomes: FreeSurfer (longitudinal

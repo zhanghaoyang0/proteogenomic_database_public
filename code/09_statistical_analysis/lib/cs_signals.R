@@ -22,8 +22,9 @@
 # distinct_signals() returns reported signals only; add_cs_signal() keeps every row and
 # adds is_reported. Lookups that ask whether a signal is seen elsewhere (sharing with
 # the other fluid, replication) still use every credible set, as replication does.
+source("code/09_statistical_analysis/lib/common.R")   # P_GWS
 N_ANALYSED_ASSAYS <- 3538L   # 1,406 CSF + 2,132 plasma, 00_kept_assays.csv
-TRANS_P <- 5e-8 / N_ANALYSED_ASSAYS
+TRANS_P <- P_GWS / N_ANALYSED_ASSAYS
 KEPT_ASSAYS_CSV <- "output/00_kept_assays.csv"
 #
 # Requires data.table, loaded by the caller.

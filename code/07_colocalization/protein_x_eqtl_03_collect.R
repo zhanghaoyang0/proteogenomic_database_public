@@ -1,7 +1,7 @@
 #!/usr/bin/env Rscript
 
 # Collect a protein x molecular-QTL coloc chain into its SQLite ledger, then export the
-# flat result tsv that downstream (report scripts, Shiny app) already reads.
+# flat result tsv that downstream (report scripts, web database) already reads.
 #
 # Source: staging/job_*.tsv, the current run's output, one file per job (removed
 # after import). The one-off migration of legacy data/{id}.tsv.gz files was removed

@@ -1,5 +1,5 @@
 # Individual-level BioFINDER-2 data for the scripts in code/09_statistical_analysis/local/.
-# Mac only: everything read here lives under ~/db/secure_data and never enters the
+# Individual-level data only: everything read here lives under ~/db/secure_data and never enters the
 # repo. Only per-protein summary statistics are written back to output/.
 #
 # Sourced from the repo root, like every proteogenomic_database script:
@@ -10,7 +10,7 @@ source("code/09_statistical_analysis/lib/common.R")      # in_apoe_region
 source("code/09_statistical_analysis/lib/cs_signals.R")  # distinct_signals
 
 SECURE <- path.expand("~/db/secure_data")
-if (!dir.exists(SECURE)) stop("no ", SECURE, " -- code/09_statistical_analysis/local/ runs on the Mac, not the server")
+if (!dir.exists(SECURE)) stop("no ", SECURE, " -- code/09_statistical_analysis/local/ runs on the machine with the individual-level data")
 
 PET_DIR    <- file.path(SECURE, "bf/pheno/raw/haoyang__20260227_112046_PET")
 PET_X      <- file.path(PET_DIR, "haoyang__20260227_112046_x.csv")

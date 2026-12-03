@@ -1,7 +1,7 @@
 # Panel titles of a coloc locus plot: which track each panel is and where its data
 # came from, one pair per row of a coloc result. Shared by the exporter
-# (code/07_colocalization/plot_coloc_loci.R, PNG titles) and the app, which titles
-# its interactive plot at render time -- so a wording fix is an app redeploy, not
+# (code/07_colocalization/plot_coloc_loci.R, PNG titles) and the web database, which titles
+# its interactive plot at render time -- so a wording fix is a web-database redeploy, not
 # a re-export of the plot data.
 #
 #   d        coloc result rows of `type`: exposure_id, and outcome_id (disease

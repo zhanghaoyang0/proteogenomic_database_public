@@ -137,7 +137,7 @@ for (s_ in names(lr_pp4)) al[signal == s_, lab := paste0(eff, "\n", pp4_lab(lr_p
 al[, track := factor(signal, TRK)]
 xr <- (lead_pos + c(-150000, 150000)) / 1e6
 f3b <- ggplot(tr, aes(POS / 1e6, mlp)) +
-  geom_hline(yintercept = -log10(5e-8), colour = "grey68", linetype = "dotted", linewidth = .3) +
+  geom_hline(yintercept = -log10(P_GWS), colour = "grey68", linetype = "dotted", linewidth = .3) +
   geom_vline(xintercept = lead_pos / 1e6, colour = LEAD_LINE_COL, linewidth = .35, alpha = .7) +
   geom_point(aes(colour = ld), size = 1, alpha = .8, stroke = 0) +
   geom_point(data = tr[lead_variant == TRUE], shape = 23, size = 2.1,

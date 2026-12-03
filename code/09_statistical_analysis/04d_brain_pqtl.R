@@ -30,6 +30,7 @@
 # Usage (repo root): Rscript code/09_statistical_analysis/04d_brain_pqtl.R
 
 suppressPackageStartupMessages(library(data.table))
+source("code/09_statistical_analysis/lib/common.R")   # COLOC_PP4
 
 OUT_DIR <- "output"
 TMP_DIR <- "tmp/proteogenomic_database"
@@ -47,7 +48,7 @@ KEPT    <- file.path(OUT_DIR, "00_kept_assays.csv")
 CLS     <- file.path(OUT_DIR, "03_fluid_specificity_protein.csv")
 COLOC_OUT <- file.path(OUT_DIR, "04d_brain_pqtl_coloc.csv")
 COLOC_ROWS <- file.path(OUT_DIR, "04d_brain_pqtl_coloc_pairs.csv.gz")   # the tested rows, for the supplementary table
-PP4_MIN <- 0.8
+PP4_MIN <- COLOC_PP4
 P_SUP   <- 0.05
 
 for (f in c(S1, FH, AUDIT, DATASETS)) if (!file.exists(f)) stop("missing input: ", f)

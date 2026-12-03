@@ -66,7 +66,7 @@ make_repl <- function(d) {
 # caption, not on the plot).
 make_amyloid <- function(out_dir, fdr_max = 0.05) {
   f <- file.path(out_dir, "10b_pqtl_context.csv")
-  if (!file.exists(f)) stop("Missing ", f, ": run code/09_statistical_analysis/local/10b on the Mac first.")
+  if (!file.exists(f)) stop("Missing ", f, ": run code/09_statistical_analysis/local/10b first.")
   r <- data.table::fread(f)[modifier == "abeta" & apoe_region == FALSE &
                               !is.na(beta_pos) & !is.na(beta_neg)]
   r[, cis_lab := factor(fifelse(is_cis, "cis", "trans"), levels = c("cis", "trans"))]

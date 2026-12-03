@@ -25,7 +25,7 @@ IDX_END <- as.integer(get_arg(3, Sys.getenv("IDX_END", "99999999")))
 RAW_DIR <- get_arg(4, Sys.getenv("RAW_DIR", "~/db/shared_data/gwas/finngen/raw/"))
 CLEAN_DIR <- get_arg(5, Sys.getenv("CLEAN_DIR", "~/db/shared_data/gwas/finngen/clean/"))
 PLOT_DIR   <- get_arg(6, Sys.getenv("PLOT_DIR", "~/db/shared_data/gwas/finngen/plot/"))
-# No PNGs unless SKIP_PLOT=FALSE: the app draws from manhattan_data/, and a
+# No PNGs unless SKIP_PLOT=FALSE: the web database draws from manhattan_data/, and a
 # default of drawing made every plain run redraw the whole set.
 SKIP_PLOT  <- as.logical(Sys.getenv("SKIP_PLOT", "TRUE"))
 INFO_DIR <- get_arg(7, Sys.getenv("INFO_DIR", "~/db/shared_data/gwas/finngen/info/"))

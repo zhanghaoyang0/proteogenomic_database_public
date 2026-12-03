@@ -95,7 +95,7 @@ case_column <- function(g) {
     setorder(dt, r2, na.last = FALSE)                     # high-LD points drawn on top
     # The top 25% of the track is left for the lead's rsID, above both the data and the
     # genome-wide line.
-    ytop <- max(dt$mlp, -log10(5e-8)) / 0.75
+    ytop <- max(dt$mlp, -log10(P_GWS)) / 0.75
     p <- ggplot(dt, aes(pos / 1e6, mlp)) + GW_LINE +
       geom_blank(data = data.frame(x = xr[1], y = ytop), aes(x, y)) +
       geom_point(aes(colour = ld), size = 0.8, stroke = 0) +

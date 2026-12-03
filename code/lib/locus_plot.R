@@ -138,7 +138,7 @@ ld_r2 <- function(chr, from, to, ref_snp, ref_pos = NA_real_) {
 
 ## ---------------------------------------------------------------- locus window
 # One discovery locus's variants with r2 to the clump lead: what the regional PNG
-# draws and what the app's interactive plot reads, built in one place so the two
+# draws and what the web database's interactive plot reads, built in one place so the two
 # cannot disagree. `ss` is the trait's clean sumstats, `sig` one row of
 # signals.tsv.gz. The window is signals.tsv.gz's own -- exactly the window SuSiE
 # ran in, never recomputed from a credible set's position, which used to push CS
@@ -168,7 +168,7 @@ locus_window <- function(ss, sig, sp, p_min_vis = 1e-100) {
 
 # r2 to 3 decimals for the exported tables, rounded DOWN: the LD bins break at
 # 0.2/0.4/0.6/0.8 with the lower edge closed, so round() moved 0.7996 up into
-# >= 0.8 and the app drew a point in a different colour from the PNG. floor()
+# >= 0.8 and the web database drew a point in a different colour from the PNG. floor()
 # never crosses a bin edge. The 1e-9 absorbs 0.6 * 1000 = 599.99999...
 r2_floor3 <- function(r2) floor(r2 * 1000 + 1e-9) / 1000
 

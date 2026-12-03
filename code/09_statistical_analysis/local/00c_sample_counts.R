@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# LOCAL (Mac). Participants per cohort and fluid in the pQTL analysis, for the Abstract and
+# LOCAL (individual-level data). Participants per cohort and fluid in the pQTL analysis, for the Abstract and
 # Methods "Study design and participants" (they used to be typed into the qmd).
 # A participant counts for a fluid when they entered at least one GWAS of that fluid: in
 # {cohort}_covar.phe with every covariate that GWAS used (age, sex, pc1-pc10 and the panel's
@@ -19,7 +19,7 @@
 # sex is gender_baseline_variable as 02_process_covar.py copies it: 0 = man, 1 = woman
 # (code/process_wgs/03_bf2_qc/03_bf2_apoe_report.py); any other value stops the script.
 #
-# Usage (repo root, Mac):
+# Usage (repo root, with the individual-level data):
 #   Rscript code/09_statistical_analysis/local/00c_sample_counts.R
 
 suppressPackageStartupMessages(library(data.table))

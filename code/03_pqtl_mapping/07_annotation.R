@@ -299,7 +299,7 @@ if (use_protein_info) {
   h2_dt <- h2_dt[, .(trait, lambda_gc, h2, h2_se)]
   summary <- merge(summary, h2_dt, by.x = by_col, by.y = "trait", all.x = TRUE)
 } else {
-  # finngen / other: LDSC is run on BF phenotypes only.
+  # finngen / other / metabolite: LDSC is run on BF phenotypes only.
   message("No LDSC h2 for ", GWAS, " -- summary will carry no h2 columns")
 }
 

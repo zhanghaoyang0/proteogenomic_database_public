@@ -1,7 +1,7 @@
 #!/usr/bin/env Rscript
 # Do the paired-class calls of 10a survive the two caveats of the comparison (review
-# 1121-N8)? Reads the default 10a output (BF2, INT) and the sensitivity runs the Mac
-# wrote (10a SCALE=npx / COHORT=bf1, handoff r037-r038):
+# 1121-N8)? Reads the default 10a output (BF2, INT) and the sensitivity runs of
+# local/10a (SCALE=npx / COHORT=bf1, handoff r037-r038):
 #   bf2_npx  same signals and participants, NPX instead of INT: extra noise in one fluid
 #            widens its SE but does not shrink its beta
 #   bf1_int  the same BF2 signals in BioFINDER-1, an independent cohort with Explore HT in
@@ -27,7 +27,7 @@ OUT_DIR <- "output"
 RUNS <- c("bf2_npx", "bf1_int", "bf1_npx")
 files <- c(default = file.path(OUT_DIR, "10a_fluid_heterogeneity.csv"),
            setNames(file.path(OUT_DIR, sprintf("10a_fluid_heterogeneity_%s.csv", RUNS)), RUNS))
-for (f in files) if (!file.exists(f)) stop("missing input: ", f, " (Mac run of 10a, docs/pipeline.md)")
+for (f in files) if (!file.exists(f)) stop("missing input: ", f, " (local run of 10a, docs/pipeline.md)")
 
 cl <- function(x) fcase(x %in% c("attenuated", "detection-limited"), "concordant",
                         x == "effect-specific", "divergent", x == "unresolved", "undetermined",

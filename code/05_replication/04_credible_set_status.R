@@ -5,7 +5,7 @@
 # ingredients of a verdict spread over four columns (assay_match_type,
 # replication_testable, exploratory_testable, the two betas and bf1_p). Every
 # consumer then had to combine them itself, and three did -- the manuscript's
-# 01a, 01b and 06 each rebuilt the same fcase. Add the Shiny app as a fourth and
+# 01a, 01b and 06 each rebuilt the same fcase. Add the web database as a fourth and
 # the repo carries four definitions of "replicated". This script is the single
 # owner: it applies the rule, writes the verdict as a column, and asserts that
 # the funnel it produces is still the published one.
@@ -41,7 +41,7 @@ repl = fread(repl_file, select = c(
   "bf2_beta", "corrected_replication", "proxy_used", "snp_role",
   "measurement_non_testable_reason", "nominal_replication", "exploratory_nominal_support"
 ))
-# The app and the info tables key on trait, not on (cohort, assay).
+# The web database and the info tables key on trait, not on (cohort, assay).
 repl[, trait := paste(cohort, bf2_assay, sep = "__")]
 
 # ---- The verdict -------------------------------------------------------------
@@ -55,7 +55,7 @@ repl[, direction_concordant := fifelse(testable, sign(bf1_beta) == sign(bf2_beta
 # cross-assay rows.
 repl[, replicated := fifelse(assay_match_type == "exact_assay", nominal_replication,
                              exploratory_nominal_support) %in% TRUE]
-# One label per 03 reason, so S1 and the app name the actual one.
+# One label per 03 reason, so S1 and the web database name the actual one.
 repl[, bf1_status := fcase(
   testable & replicated, "replicated",
   testable, "tested, not replicated",

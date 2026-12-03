@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# LOCAL (Mac). Variant or protein level -> cognitive decline and clinical progression in BF2.
+# LOCAL (individual-level data). Variant or protein level -> cognitive decline and clinical progression in BF2.
 # PC1-10 as in the GWAS, for a genotype exposure only: protein mode has no PCs (a protein
 # level is not a genotype; review 2026-11-21, C1/C2).
 #
@@ -24,7 +24,7 @@
 # trajectories and AD-CI survival are then drawn at the median of each tertile of the
 # level (CU), and the centiloid-interaction models are skipped.
 #
-# Usage (repo root, Mac; plink2 on PATH). SNPS = comma-separated rsid:counted_allele.
+# Usage (repo root, with the individual-level data; plink2 on PATH). SNPS = comma-separated rsid:counted_allele.
 #   SNPS=rs5848:T Rscript code/09_statistical_analysis/local/11c_snp_clinical.R
 
 suppressPackageStartupMessages({

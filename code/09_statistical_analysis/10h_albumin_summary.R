@@ -1,7 +1,7 @@
 #!/usr/bin/env Rscript
 # Are the proteins whose genetic effects diverge between the fluids the ones whose CSF
 # level depends less on plasma and on barrier permeability? (review 1121-N3)
-# Reads the per-protein albumin-quotient models (local/10g, Mac) and the paired classes
+# Reads the per-protein albumin-quotient models (local/10g) and the paired classes
 # (local/10a, default run). No new model: per-protein statistics are compared between groups.
 #
 # Protein groups, among proteins with a single-fluid 10a signal outside the APOE region:

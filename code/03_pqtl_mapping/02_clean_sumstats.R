@@ -19,7 +19,7 @@ ensg_file = if (length(args) >= 6 && nzchar(args[6])) args[6] else file.path(rep
 qc_dir    = if (length(args) >= 7 && nzchar(args[7])) args[7] else NULL
 manifest_file = if (length(args) >= 8 && nzchar(args[8])) path.expand(args[8]) else NULL
 
-# FREQ_1KG overrides the cluster path, e.g. to run on the Mac (~/db/shared_data/... there).
+# FREQ_1KG overrides the cluster path, e.g. to run on another machine (~/db/shared_data/... there).
 file_freq = path.expand(Sys.getenv("FREQ_1KG", path.expand("~/db/shared_data/ref_geno/1kg_v3/EUR.afreq")))
 if (!file.exists(file_freq)) stop("1000G EUR frequency file not found: ", file_freq)
 freq = fread(file_freq)
@@ -118,7 +118,7 @@ for (i in seq_along(traits)) {
   file_out = path.expand(file.path(clean_dir, paste0(prefix, trait, ".tsv.gz")))
   file_qc  = if (!is.null(qc_dir)) path.expand(file.path(qc_dir, paste0(prefix, trait, ".qc.tsv"))) else NULL
   # Skip only a non-empty clean file at least as new as its raw input: a newer
-  # raw .zst (rsync -a keeps the Mac mtime) means the GWAS was rerun.
+  # raw .zst (rsync -a keeps the source mtime) means the GWAS was rerun.
   output_ok = file.exists(file_out) && !is.na(file.info(file_out)$size) && file.info(file_out)$size > 0 &&
     file.mtime(file_out) >= file.mtime(file_in)
   if (output_ok) {

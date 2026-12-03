@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# Per-assay GWAS sample size and genomic inflation for the analysed assays (server).
+# Per-assay GWAS sample size and genomic inflation for the analysed assays (cluster).
 # 00_kept_assays.csv carries N = non-missing protein measurements, genotyped or not,
 # which exceeds the analysis sample (CSF Olink up to 1,826 against 1,771 participants
 # with CSF and genotypes). The GWAS N and lambda_gc are already computed per assay by the

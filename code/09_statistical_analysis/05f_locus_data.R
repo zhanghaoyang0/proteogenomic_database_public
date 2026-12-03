@@ -10,7 +10,7 @@
 #                               with the MS lead): an attenuated, sub-threshold
 #                               effect, not an absent one (found 2026-10-27)
 #   GRN  - Alzheimer disease    joint support in both fluids, peaks aligned
-#   SERPINF2, EGFR - Alzheimer disease   CSF-only candidates to replace CD58 (Mac
+#   SERPINF2, EGFR - Alzheimer disease   CSF-only candidates to replace CD58 (author
 #                               request 2026-11-26: CD58's MR direction runs against
 #                               the known biology)
 #

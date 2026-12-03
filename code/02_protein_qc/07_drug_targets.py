@@ -13,7 +13,7 @@ info/gene_info.csv with n_bf_assay > 0.
 
 drug_targets.tsv.gz columns:
     ensembl_gene_id, gene_symbol
-    drug_id          ChEMBL id; the app links it to platform.opentargets.org/drug/
+    drug_id          ChEMBL id; the web database links it to platform.opentargets.org/drug/
     drug_name, drug_type   from drug_molecule
     action_type      every ChEMBL action for the pair, sorted unique, "; "-joined
     mechanism        every ChEMBL mechanism for the pair, same aggregation

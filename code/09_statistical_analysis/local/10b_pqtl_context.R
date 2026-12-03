@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# LOCAL (Mac). pQTL effects across the AD continuum (docs/pipeline.md, 10b).
+# LOCAL (individual-level data). pQTL effects across the AD continuum (docs/pipeline.md, 10b).
 # For every distinct signal outside the MHC, in its discovery fluid:
 #   protein ~ G + M + G x M + age + sex + pc1-10 + mean_protein
 # with M = Abeta status (CSF Abeta42/40 abnormal), and the SNP effect within Abeta- and
@@ -16,7 +16,7 @@
 #   output/10b_pqtl_context.csv   one row per signal x modifier
 #   output/10b_summary.csv        by fluid x cis/trans x modifier
 #
-# Usage (repo root, Mac; plink2 on PATH):
+# Usage (repo root, with the individual-level data; plink2 on PATH):
 #   PILOT=1 Rscript code/09_statistical_analysis/local/10b_pqtl_context.R
 #           Rscript code/09_statistical_analysis/local/10b_pqtl_context.R
 

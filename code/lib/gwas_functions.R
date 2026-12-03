@@ -281,7 +281,7 @@ plot_gwas_manhattan_qq <- function(
       ylab.pos = 2.0,
       axis.cex = 0.9,
       lab.cex = 1.1,
-      lab.font = 1,     # CMplot defaults to 2; the app wants no bold anywhere
+      lab.font = 1,     # CMplot defaults to 2; the web database wants no bold anywhere
       chr.labels = present_chrs,
       threshold = thresholds,
       threshold.lty = if (length(thresholds) == 1L) 1 else c(1, 2),

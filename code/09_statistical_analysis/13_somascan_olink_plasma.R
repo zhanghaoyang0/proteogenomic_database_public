@@ -22,9 +22,10 @@ OUT_DIR <- if (length(args)) args[[1L]] else DEFAULT_OUT
 ANNOT <- "info/bf_protein/assay_annot.csv"
 CLUMP <- "info/bf_protein/clump_lead_pqtl.csv.gz"
 FINEMAP <- "info/bf_protein/finemap_lead_snps.csv"
-P_THRESHOLD <- 5e-8
-N_PRIMARY_ASSAYS <- 3538L
-TRANS_THRESHOLD <- P_THRESHOLD / N_PRIMARY_ASSAYS
+source("code/09_statistical_analysis/lib/cs_signals.R")   # P_GWS, N_ANALYSED_ASSAYS, TRANS_P
+P_THRESHOLD <- P_GWS
+N_PRIMARY_ASSAYS <- N_ANALYSED_ASSAYS
+TRANS_THRESHOLD <- TRANS_P
 LOCUS_WINDOW_BP <- 1e6
 
 for (f in c(ANNOT, CLUMP, FINEMAP)) if (!file.exists(f)) stop("missing input: ", f)

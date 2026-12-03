@@ -1,6 +1,6 @@
 #!/usr/bin/env Rscript
 # What the paired individual-level data add. Plotting only, from the summary tables the
-# Mac scripts in code/09_statistical_analysis/local/ write (10a, 10b), so it runs anywhere without the
+# individual-level scripts in code/09_statistical_analysis/local/ write (10a, 10b), so it runs anywhere without the
 # individual data.
 # make_a: CSF against plasma effect, drawn by 03c_plot_annotation.R (sourced).
 # make_b / make_ab: the two robustness checks of the paired classes, drawn as a and b of

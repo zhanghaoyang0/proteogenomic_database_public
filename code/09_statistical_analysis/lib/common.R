@@ -12,6 +12,7 @@ local({
   COLOC_PP4      <<- pg$PP4_STRONG
   coloc_reported <<- pg$coloc_reported
   FM_WINDOW_BP   <<- pg$FM_WINDOW_BP   # fine-mapping half-window around a clump lead
+  P_GWS          <<- pg$P_GWS          # genome-wide significance (5e-8)
   GWAS_BASE      <<- pg$GWAS_BASE      # data roots
   COLOC_ROOT     <<- pg$COLOC_ROOT
   MR_ROOT        <<- pg$MR_ROOT

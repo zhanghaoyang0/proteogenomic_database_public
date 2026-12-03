@@ -16,8 +16,8 @@
 # CSF only: plasma tier A is mostly trans signals UKB-PPP (34x our N) did not call,
 # which the novelty plan reads as likely false positives, not discoveries.
 #
-# This file is summary-level (no individual data) and is committed, so the Mac
-# picks it up with `git pull`.
+# This file is summary-level (no individual data) and is committed, so the machine with the
+# individual-level data picks it up with `git pull`.
 #
 # Usage: Rscript code/09_statistical_analysis/09a_novel_candidates.R
 
@@ -59,7 +59,7 @@ lead[, assoc_class := fcase(
   !is_cis, sub(":.*", "", novelty),
   is.na(novelty_primary_cis) | novelty_primary_cis == "", "secondary",   # fread reads S1 NA as ""
   # every unmatched primary (A and B, as Methods says; before 2026-12-03 B only)
-  substr(novelty_primary_cis, 1, 1) %in% c("A", "B") & (western_cs_min_p < 5e-8) %in% TRUE,
+  substr(novelty_primary_cis, 1, 1) %in% c("A", "B") & (western_cs_min_p < P_GWS) %in% TRUE,
     paste0(substr(novelty_primary_cis, 1, 1), ", detected in Western"),
   default = sub(":.*", "", novelty_primary_cis))]
 lead[, is_candidate := !in_mhc & ((is_cis & assoc_class %in% c("A", "B")) |

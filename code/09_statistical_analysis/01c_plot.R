@@ -2,7 +2,7 @@
 # The pQTL map, hotspot and replication figures listed below (the study overview is
 # the hand-made output/overview_plot/overview.png, used as is). Plotting only: every number here
 # comes from the tables written by 01a_pqtl_data.R, 01b_hotspot_data.R and 13, so a
-# layout change never re-runs the analysis, and this script runs on the Mac. Re-run 01a / 01b when the underlying data
+# layout change never re-runs the analysis, and this script runs on any machine. Re-run 01a / 01b when the underlying data
 # change, this script when the figures do.
 #   01_pqtl_architecture.png
 #     a  credible-set genome map, with the per-chromosome CSF/plasma proportion strip

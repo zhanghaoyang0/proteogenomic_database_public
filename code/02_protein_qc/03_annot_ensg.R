@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# RUN LOCATION: LOCAL (Mac) — reads ~/db/secure_data/ (individual-level data).
+# RUN LOCATION: LOCAL — reads ~/db/secure_data/ (individual-level data).
 # Outputs: info/bf_protein/ensg/{unmatched,assay_ensg,assay_cis_windows}.csv  (rename.csv is hand-curated input)
 #
 # Build protein -> ENSG/cis-window lookup for BF protein GWAS phenotypes.
