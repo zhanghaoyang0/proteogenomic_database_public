@@ -17,8 +17,12 @@ suppressPackageStartupMessages({
 })
 
 source(path.expand("code/lib/common.R"))   # GWAS_BASE, msg
-source(path.expand("code/08_mendelian_randomization/functions_mr.R"))   # harmonize, steiger_test
-MR_DIR      <- file.path(MR_ROOT, "protein2disease")
+source(path.expand("code/08_mendelian_randomization/functions_mr.R"))   # harmonize, steiger_test, run_mr, validate_mr
+# MR_ARM names the arm (MR_ARMS in ../lib/common.R); submit_mr_chunks.sh exports it.
+ARM <- Sys.getenv("MR_ARM", "")
+if (!ARM %in% MR_ARMS)
+  stop("set MR_ARM to one of ", paste(MR_ARMS, collapse = ", "), ", not '", ARM, "'", call. = FALSE)
+MR_DIR      <- file.path(MR_ROOT, ARM)
 TMP_DIR     <- file.path(MR_DIR, "tmp_chunks")
 PAIR_FILE   <- file.path(MR_DIR, "info", "mr_pair_todo.csv.gz")
 IV_FILE     <- file.path(MR_DIR, "info", "mr_iv.tsv.gz")
@@ -48,8 +52,10 @@ if (length(missing_expo)) stop(length(missing_expo), " exposures not in ", IV_FI
                                ", e.g. ", missing_expo[1])
 iv_all <- split(iv_all[!is.na(SNP)], by = "exposure_id", keep.by = FALSE)
 
+# The outcome type is the arm's suffix: disease (FinnGen/Other) or metabolite (BF2 CSF).
+OUT_TYPE <- sub("^[a-z]+2", "", ARM)
 outcome_path <- function(src, id) {
-  sub <- if (src == "Other") "other/clean" else "finngen/clean"
+  sub <- if (OUT_TYPE == "metabolite") "bf2/clean/metabolite" else if (src == "Other") "other/clean" else "finngen/clean"
   file.path(GWAS_BASE, sub, paste0(id, ".tsv.gz"))
 }
 
@@ -68,67 +74,7 @@ load_outcome <- function(id, src) {
   d
 }
 
-run_mr <- function(hm) {
-  dat <- data.frame(
-    SNP = hm$SNP,
-    beta.exposure = hm$BETA_e, se.exposure = hm$SE_e,
-    beta.outcome  = hm$BETA_o, se.outcome  = hm$SE_o,
-    effect_allele.exposure = hm$EA_e, other_allele.exposure = hm$NEA_e,
-    effect_allele.outcome  = hm$EA_e, other_allele.outcome  = hm$NEA_e,
-    pval.exposure = hm$P_e, pval.outcome = hm$P_o,
-    id.exposure = "x", id.outcome = "y",
-    exposure = "x", outcome = "y",
-    mr_keep = TRUE
-  )
-  g <- function(x, f) if (!is.null(x) && nrow(x) >= 1L) x[[f]][1L] else NA_real_
-  out <- list()
-  if (nrow(dat) == 1L) {
-    # Manual Wald ratio — skip TwoSampleMR overhead (data.frame + dispatch).
-    b  <- hm$BETA_o[1L] / hm$BETA_e[1L]
-    se <- abs(hm$SE_o[1L] / hm$BETA_e[1L])
-    out$ivw_b  <- b
-    out$ivw_se <- se
-    out$ivw_p  <- if (is.finite(b) && is.finite(se) && se > 0) 2 * pnorm(-abs(b/se)) else NA_real_
-    # Inline the single SNP, so the result table carries the whole n_iv == 1 analysis.
-    out$lead_snp <- hm$SNP[1L]
-    out$EA       <- hm$EA_e[1L]
-    out$NEA      <- hm$NEA_e[1L]
-    out$EAF      <- hm$EA_FREQ_o[1L]
-    out$beta_e   <- hm$BETA_e[1L]; out$se_e <- hm$SE_e[1L]; out$p_e <- hm$P_e[1L]
-    out$beta_o   <- hm$BETA_o[1L]; out$se_o <- hm$SE_o[1L]; out$p_o <- hm$P_o[1L]
-    out$N_o      <- hm$N_o[1L]
-  } else {
-    # suppressMessages: mr() prints "Analysing ..." per call, four calls per pair (the
-    # MR log dir had grown to 111 MB).
-    mr <- function(...) suppressMessages(TwoSampleMR::mr(...))
-    m_iv <- tryCatch(mr(dat, method_list = "mr_ivw"),               error = function(e) NULL)
-    m_eg <- tryCatch(mr(dat, method_list = "mr_egger_regression"),  error = function(e) NULL)
-    # Weighted median and mode bootstrap their SEs; a fixed seed per pair makes a rerun
-    # reproduce wm/wmode se and p (unseeded up to the 2026-10-26 run, whose values
-    # differ from the run before by a median 0.006 in wm_p).
-    set.seed(1L)
-    m_wm <- tryCatch(mr(dat, method_list = "mr_weighted_median"),   error = function(e) NULL)
-    m_wo <- tryCatch(mr(dat, method_list = "mr_weighted_mode"),     error = function(e) NULL)
-    hq   <- tryCatch(mr_heterogeneity(dat, method_list = "mr_ivw"), error = function(e) NULL)
-    pl   <- tryCatch(mr_pleiotropy_test(dat),                       error = function(e) NULL)
-    out$ivw_b      <- g(m_iv,"b"); out$ivw_se      <- g(m_iv,"se"); out$ivw_p      <- g(m_iv,"pval")
-    out$egger_b    <- g(m_eg,"b"); out$egger_se    <- g(m_eg,"se"); out$egger_p    <- g(m_eg,"pval")
-    out$wm_b       <- g(m_wm,"b"); out$wm_se       <- g(m_wm,"se"); out$wm_p       <- g(m_wm,"pval")
-    out$wmode_b    <- g(m_wo,"b"); out$wmode_se    <- g(m_wo,"se"); out$wmode_p    <- g(m_wo,"pval")
-    out$Q          <- g(hq, "Q");  out$Q_pval      <- g(hq, "Q_pval")
-    out$egger_intercept    <- g(pl, "egger_intercept")
-    out$egger_intercept_p  <- g(pl, "pval")
-  }
-  out
-}
-
-# "ok" only when the primary estimate exists. A failed or degenerate IVW fit (e.g. 2
-# IVs with NA se) used to be recorded "ok", so the ledger marked it done and never
-# retried it. Sensitivity methods may fail without invalidating the row.
-validate_mr <- function(x) {
-  if (!all(is.finite(c(x$ivw_b, x$ivw_se, x$ivw_p)))) return("invalid_ivw")
-  "ok"
-}
+# run_mr() and validate_mr() live in functions_mr.R (shared with 06_replicate_bf1.R).
 
 stub <- function(p, status, n_ivs = NA_integer_) {
   data.table(exposure_id = p$exposure_id, outcome_id = p$outcome_id,

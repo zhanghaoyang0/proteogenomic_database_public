@@ -28,6 +28,13 @@ plot_tissue_context <- function(output_dir) {
   counts[, block := factor(block_labels[fifelse(resource == "GTEx", paste(resource, tissue_class),
                                                 resource)], levels = block_labels)]
   stopifnot(!anyNA(counts$block))
+  counts[, label := tools::toTitleCase(gsub("_", " ", sub("^brain_", "", tissue)))]
+  counts[resource == "SingleBrain", label := CELLTYPE_LAB[tissue]]
+  counts[label == "Basalganglia", label := "Basal ganglia"]
+  counts[label == "Spinalcord", label := "Spinal cord"]
+  row_order <- counts[analysis == "head_to_head",
+                      .(total = sum(n)), by = .(block, label)][order(total), .(labels = list(label)), by = block]
+  row_order <- setNames(row_order$labels, row_order$block)
   base <- theme_bw(base_size = 7) + theme(panel.grid.minor = element_blank(),
     panel.grid.major.y = element_blank(), strip.background = element_blank(),
     strip.text.y = element_text(angle = 0, hjust = 0),
@@ -40,15 +47,12 @@ plot_tissue_context <- function(output_dir) {
   # by two resources (cortex in MetaBrain and GTEx) as two rows.
   dots <- function(d, title, counts_axis) {
     d <- copy(d)
-    d[, label := tools::toTitleCase(gsub("_", " ", sub("^brain_", "", tissue)))]
-    d[resource == "SingleBrain", label := CELLTYPE_LAB[tissue]]
-    d[label == "Basalganglia", label := "Basal ganglia"]
-    d[label == "Spinalcord", label := "Spinal cord"]
     d[, x := if (counts_axis) as.numeric(n) else 100 * n / denom]
     blocks <- levels(droplevels(d$block))
     ps <- lapply(seq_along(blocks), function(k) {
       db <- d[block == blocks[k]]
-      ord <- db[, .(total = sum(n)), by = label][order(total)]$label
+      ord <- row_order[[blocks[k]]]
+      stopifnot(setequal(db$label, ord))
       db[, row := factor(label, levels = ord)]
       seg <- dcast(db, block + row ~ fluid, value.var = "x")
       stopifnot(!anyNA(seg), nrow(db) == 2 * nrow(seg))

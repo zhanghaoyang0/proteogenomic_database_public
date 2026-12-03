@@ -376,16 +376,10 @@ feat_panel <- function(fl, first) {
 p_feat <- (feat_panel("CSF", TRUE) | feat_panel("Plasma", FALSE)) +
   plot_layout(guides = "collect") & theme(legend.position = "bottom")
 
-# The same estimates turned on their side for Supplementary Fig. (09f_plot_novelty.R):
-# features along x, the two models as rows and the fluids as columns, short enough for
-# panel b to sit beside it. p_feat above stays for conferences/202609_adpd_2027.
-# One title per panel, fluid and model together, instead of row and column strips.
+# Supplementary Fig. 2 uses features along x, with shared model rows and fluid columns.
 res_h <- copy(res)
-res_h[, panel := factor(paste(fluid, as.integer(model)),
-  levels = c("CSF 1", "Plasma 1", "CSF 2", "Plasma 2"),
-  labels = c("CSF, number of pQTL signals", "Plasma, number of pQTL signals",
-             "CSF, presence of any pQTL signal", "Plasma, presence of any pQTL signal"))]
-stopifnot(!anyNA(res_h$panel))
+model_row_labels <- c("Number of credible sets" = "Number of signals",
+                      "Presence of any credible set" = "Presence of signal")
 # Fuller labels than the short ones above, ordered by each feature's strongest P.
 H_LAB <- c(log2_length = "Sequence length", has_domain = "Annotated domain")
 res_h[, lab_h := fifelse(feature %in% names(H_LAB), H_LAB[feature], as.character(feature_label))]
@@ -397,7 +391,7 @@ p_feat_h <- ggplot(res_h, aes(lab_h, neglog10p, colour = col_key, fill = col_key
   geom_hline(yintercept = -log10(0.05 / nrow(res)), linetype = "dashed",
              colour = "grey45", linewidth = 0.35) +
   geom_point(size = 1.5, stroke = 0.25, position = position_dodge(width = 0.6)) +
-  facet_wrap(~ panel, ncol = 2) +
+  facet_grid(model ~ fluid, switch = "y", labeller = labeller(model = model_row_labels)) +
   scale_shape_manual(values = c(positive = 24, negative = 25), name = "Direction") +
   scale_colour_manual(values = feat_col, guide = "none") +
   # Key names all four colours, fluid and pQTL type together.
@@ -417,7 +411,11 @@ p_feat_h <- ggplot(res_h, aes(lab_h, neglog10p, colour = col_key, fill = col_key
         axis.text = element_text(size = 6),
         axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1)) +
   theme_pgd() +
-  theme(strip.text = element_text(size = 7), legend.position = "bottom")
+  theme(strip.text = element_text(size = 7),
+        strip.text.y.left = element_text(angle = 90),
+        strip.placement = "outside",
+        panel.spacing = unit(6, "pt"),
+        legend.position = "bottom")
 
 # No figure is written here: 09f_plot_novelty.R draws p_feat_h as the supplementary
 # figure, and conferences/202609_adpd_2027/code/prepare_figures.R takes p_feat (both source this

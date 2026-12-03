@@ -211,7 +211,7 @@ p_matrix <- ggplot() +
   geom_text(data = heads, aes(x, y, label = text, fontface = face),
             size = pt_size(7), family = FIG_FAMILY) +
   geom_tile(data = grid, aes(x, y), width = 1, height = 1,
-            fill = NA, colour = "grey30", linewidth = 0.2) +
+            fill = NA, colour = "grey60", linewidth = 0.2) +
   pt(long[sym == "Colocalization"], 0) +
   pt(long[sym == "MR positive"], -TRI_NUDGE) +
   pt(long[sym == "MR negative"], TRI_NUDGE) +

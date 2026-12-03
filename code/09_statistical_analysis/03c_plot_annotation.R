@@ -12,9 +12,8 @@
 # proportion bars were dropped, and the correlation/albumin panels moved to the supplement.
 #   03_supp_single_fluid          shared and single-fluid signals (supplement)
 #     a  single-fluid class shares by discovery strength (10_plot.R make_b)
-#     b  cross-fluid correlation of proteins by the signal classes of main a (10a resid_r)
-#     c  albumin-quotient effect on CSF level, divergent vs concordant-only proteins (10h)
-#     d  VEP consequences of shared and single-fluid signals
+#     b  cross-fluid protein correlation (10a) and albumin-quotient association (10h)
+#     c  VEP consequences of shared and single-fluid signals
 #   (beta in Abeta+ against Abeta- moved to Supplementary Fig. 1c, 09f / lib/repl_panel.R)
 # All source observations, consequence categories and matrix rows/columns are retained.
 # The Roadmap chromatin contrast (03b) is reported in the text only; its supplementary
@@ -67,10 +66,13 @@ pa <- ggplot(csq, aes(100 * share, class, fill = csq)) +
   geom_text(data = csq[csq == "Protein-altering"],
             aes(x = 100 * share / 2, label = sprintf("%.0f%%", 100 * share)),
             colour = "white", size = pt_size(5.5), fontface = "bold") +
-  # Column header for the signal counts, above the first row of the cis facet only.
-  geom_text(data = data.frame(type = "cis", y = length(CLASSES) + .5), aes(x = 102, y = y),
+  # Column header for the signal counts in each facet.
+  geom_text(data = data.frame(type = c("cis", "trans"), y = length(CLASSES) + .36), aes(x = 102, y = y),
             label = "n", inherit.aes = FALSE, hjust = 0, size = pt_size(5.5), fontface = "italic") +
-  facet_wrap(~ type, ncol = 1, labeller = as_labeller(TYPE_LAB)) +
+  annotate("segment", x = 0, xend = 110, y = length(CLASSES) + .65,
+           yend = length(CLASSES) + .65, linewidth = .3, colour = "grey45") +
+  scale_y_discrete(expand = expansion(add = c(.6, .65))) +
+  facet_grid(. ~ type, labeller = as_labeller(TYPE_LAB)) +
   scale_fill_manual(values = GRP_COL, breaks = GRP_LV, name = NULL) +
   scale_x_continuous(limits = c(0, 110), breaks = seq(0, 100, 25), expand = c(0, 0)) +
   coord_cartesian(clip = "off") +
@@ -128,11 +130,12 @@ vep_supp <- an$pa + theme_compact() +
   scale_fill_manual(values = GRP_COL, breaks = GRP_LV, name = NULL) +
   labs(tag = NULL, title = NULL, subtitle = NULL,
        x = "Fine-mapped probability (%)") +
-  # Full width (2026-11-12): the key runs in one row under the bars.
+  # The key runs in one row under the two facets.
   guides(fill = guide_legend(nrow = 1,
                              label.position = "right")) +
   theme(legend.position = "bottom", axis.line.y = element_blank(), axis.ticks.y = element_blank(),
-        strip.text = element_text(size = 6, hjust = 0), panel.spacing.y = unit(3, "pt"),
+        strip.text = element_text(size = 6, hjust = .5, margin = margin(1, 0, 2, 0)),
+        legend.box.spacing = unit(0, "pt"), panel.spacing.x = unit(10, "pt"),
         legend.text = element_text(size = 6), legend.key.size = unit(8, "pt"),
         legend.justification = "center",
         plot.margin = margin(3, 1, 3, 2))
@@ -178,25 +181,35 @@ f4b <- ggplot(fp, aes(b, y, colour = fluid)) +
   coord_cartesian(clip = "off") +
   labs(tag = "b", x = "pQTL effect (β, 95% CI)", y = NULL) +
   guides(colour = guide_legend(nrow = 1)) +
-  theme(legend.position = "bottom",
+  # key at the top right, so nothing sits under b and its x-axis title lines up with a's
+  theme(legend.position = "top", legend.justification = c(1, 0),
+        legend.margin = margin(0, 0, 0, 0), legend.box.spacing = unit(1, "pt"),
         axis.text.y = element_text(size = 5.8, colour = "transparent", lineheight = 1.1),
         axis.ticks.y = element_blank(), axis.line.y = element_blank(),
         strip.text = element_text(size = 6.4, margin = margin(1, 0, 9, 0)),
         panel.spacing.x = unit(6, "pt"))
 
 # ---- c: GTEx brain colocalization by detection class ---------------------------------
-# n under each class name (as b's n), key in one row below.
+# Horizontal bars under a (three classes do not need a column of their own), plasma only
+# on top; n inside the right (grey, peripheral-only) end of each bar, so the class labels stay
+# as narrow as a's y axis; key in one row above the bars.
 nbc <- reg$n_by_class
-c_lab <- setNames(sprintf("%s\n(n = %d)", as.character(nbc$class), nbc$n_proteins), as.character(nbc$class))
-f4c <- reg$bridge + theme_compact() +
+stopifnot(reg$gb[where == "Peripheral only", all(n / n_proteins > .3)])   # room for the n label
+c_lab <- setNames(as.character(nbc$class), as.character(nbc$class))
+C_ORDER <- c("Plasma only", "Both fluids", "CSF only")   # top to bottom, as in the text
+stopifnot(setequal(as.character(nbc$class), C_ORDER))
+f4c <- reg$bridge + theme_compact() + coord_flip(ylim = c(0, 1), clip = "off") +
+  geom_text(data = nbc, aes(x = class, y = .98, label = sprintf("n = %d", n_proteins)),
+            inherit.aes = FALSE, hjust = 1, size = pt_size(5.5), colour = "grey20") +
   labs(tag = "c", title = NULL, subtitle = NULL, x = NULL, y = "Proportion of proteins") +
-  scale_x_discrete(labels = c_lab) +
+  scale_x_discrete(labels = c_lab, limits = rev(C_ORDER)) +
   scale_fill_manual(values = reg$WHERE_COL, name = NULL,
                     breaks = c("Brain only", "Brain + peripheral", "Peripheral only")) +
   guides(fill = guide_legend(nrow = 1)) +
-  theme(legend.position = "bottom", axis.line.x = element_blank(), axis.ticks.x = element_blank(),
-        axis.text.x = element_text(size = 6), legend.text = element_text(size = 5.8),
-        legend.key.spacing.x = unit(3, "pt"))
+  theme(legend.position = "top", axis.line.y = element_blank(), axis.ticks.y = element_blank(),
+        axis.line.x = element_line(linewidth = .3), axis.text.y = element_text(size = 6),
+        legend.text = element_text(size = 5.8), legend.key.size = unit(6, "pt"),
+        legend.key.spacing.x = unit(3, "pt"), legend.box.spacing = unit(2, "pt"))
 
 # ---- d: brain colocalization matrix (its per-row proportion bars dropped) --------------
 f4d <- reg$heat + theme_compact() +
@@ -205,7 +218,7 @@ f4d <- reg$heat + theme_compact() +
                     breaks = c("Both fluids", "CSF only", "Plasma only")) +
   guides(fill = guide_legend(nrow = 1, title.position = "left")) +
   theme(axis.line = element_blank(), axis.ticks.y = element_blank(),
-        axis.text.x.top = element_text(size = 5.5, angle = 90, hjust = 0, vjust = .5, face = "italic"),
+        axis.text.x.top = element_text(size = 5.5, angle = 0, hjust = .5, vjust = 0, face = "italic"),
         axis.text.y = element_text(size = 6.2),
         strip.text.y.left = element_text(size = 5.7, angle = 90),
         strip.placement = "outside", panel.spacing.y = unit(1.5, "pt"),
@@ -216,25 +229,23 @@ f4d <- reg$heat + theme_compact() +
         plot.margin = margin(1, 4, 3, 3))
 
 # ---- layout ---------------------------------------------------------------------------
-# Row 1 in one patchwork, so a and b share their panel edges. Row 2 wraps c and d apart, so
-# c's key does not stretch the matrix. Tags at the top left of each plot.
+# Row 1 in one patchwork: a over c on the left, b spanning both, so b's panels share a's
+# top edge and c's bottom edge. d takes the full width of row 2. Tags at the top left of
+# each plot. b has a wider left margin, clear of the c key; c a top margin, clear of a.
 row_th <- theme(plot.tag = element_text(size = 8, face = "bold", family = FONT),
                 plot.tag.position = c(0.02, 1), plot.tag.location = "plot",
                 plot.margin = margin(0, 3, 3, 3),
                 legend.justification = c(0.5, 1))
-row1 <- (f4a + row_th + a_key) + (f4b + row_th) + plot_layout(nrow = 1, widths = c(2.85, 7.15))
-row2 <- wrap_plots(wrap_elements(full = f4c + row_th + theme(plot.margin = margin(9, 3, 3, 3))),
-                   wrap_elements(full = f4d), nrow = 1, widths = c(2.5, 4.75))
-fig4 <- wrap_plots(wrap_elements(full = row1), row2, ncol = 1, heights = c(61, 59))
+row1 <- (f4a + row_th + a_key) + (f4b + row_th + theme(plot.margin = margin(0, 3, 3, 14))) + (f4c + row_th + theme(plot.margin = margin(7, 3, 3, 3))) +
+  plot_layout(design = "AB\nCB", widths = c(2.45, 7.55), heights = c(3.4, 1))
+fig4 <- wrap_plots(wrap_elements(full = row1), wrap_elements(full = f4d), ncol = 1, heights = c(76, 44))
 save_fig(fig4, file.path(OUT_DIR, "figures"), "03_variant_annotation", 120, dpi = 350, raster_device = "ragg")
 
 # ---- supplementary: shared and single-fluid signals -----------------------------------
-# b and c compare the same mutually exclusive protein groups (2026-11-26; b counted a protein
-# in each class it carried before, so its groups overlapped): divergent = any divergent signal,
-# else concordant = any concordant signal, else both fluids (shared signals only). This is
-# 10h's rule for c's two groups, and the qmd's (sec2-numbers chunk) for b's test.
-# b, 10a resid_r, constant within a protein; P, divergent versus both fluids. c, 10h's
-# albumin-quotient effect; its n and P must be 10h's summary row.
+# Panel b uses mutually exclusive groups: divergent = any divergent signal, else
+# concordant = any concordant signal, else both fluids (shared signals only).
+# Left: 10a resid_r, constant within a protein; P compares divergent versus both fluids.
+# Right: 10h albumin-quotient effect and its summary test for the two groups shown.
 BOX_LV <- c(shared = "Both fluids", present = "Concordant", `effect-specific` = "Divergent")
 rr_u <- fh[class %in% names(BOX_LV),
            .(class = if (any(class == "effect-specific")) "effect-specific" else if (any(class == "present")) "present" else "shared",
@@ -242,52 +253,66 @@ rr_u <- fh[class %in% names(BOX_LV),
 stopifnot(!anyDuplicated(rr_u$gene), !anyNA(rr_u$y))
 rr_p <- wilcox.test(y ~ class, data = rr_u[class != "present"])$p.value
 alb <- fread(file.path(OUT_DIR, "10h_albumin_protein.csv"))[
-  signal_group %in% c("concordant", "divergent") & !is.na(p_int)]
+  signal_group %in% c("concordant", "divergent") & !is.na(p_qalb)]
 alb[, `:=`(class = fifelse(signal_group == "divergent", "effect-specific", "present"), y = b_qalb)]
 alb_s <- fread(file.path(OUT_DIR, "10h_albumin_summary.csv"))[statistic == "b_qalb"]
 stopifnot(nrow(alb_s) == 1, alb[class == "effect-specific", .N] == alb_s$n_divergent,
           alb[class == "present", .N] == alb_s$n_concordant,
           # c's groups are b's divergent and concordant proteins
           all(merge(alb[, .(gene, class)], rr_u[, .(gene, cb = class)], by = "gene")[, class == cb]))
-# Boxes over jittered proteins, n under each group; a bracket from the first to the last box
-# carries the P.
-box_panel <- function(d, p, ylab, tag, ref = NULL) {
-  d <- copy(d)[, class := droplevels(factor(class, names(BOX_LV), BOX_LV))]
-  cols <- setNames(CLASS_COL[names(BOX_LV)], BOX_LV)
-  nl <- d[, .N, keyby = class][, setNames(sprintf("%s\n(n = %d)", class, N), class)]
-  k <- nlevels(d$class)
-  top <- max(d$y) + .06 * diff(range(d$y))
-  g <- ggplot(d, aes(class, y))
-  if (!is.null(ref)) g <- g + geom_hline(yintercept = ref, colour = "grey70",
-                                         linetype = "dashed", linewidth = .25)
-  g + geom_point(aes(colour = class), position = position_jitter(width = .22, height = 0, seed = 1),
-                 size = .4, alpha = .5, stroke = 0) +
-    geom_boxplot(aes(fill = class), outlier.shape = NA, width = .55, alpha = .35,
-                 linewidth = .3, colour = "grey25") +
-    annotate("segment", x = 1, xend = k, y = top, yend = top, linewidth = .25, colour = "grey25") +
-    annotate("text", x = (1 + k) / 2, y = top, label = p_expr(p), parse = TRUE, vjust = -.4,
-             size = pt_size(6), family = FONT) +
-    scale_x_discrete(labels = nl) +
-    scale_colour_manual(values = cols, guide = "none") +
-    scale_fill_manual(values = cols, guide = "none") +
-    scale_y_continuous(expand = expansion(mult = c(.03, .14))) +
-    labs(tag = tag, x = NULL, y = ylab) +
-    theme(axis.line.x = element_blank(), axis.ticks.x = element_blank(),
-          axis.text.x = element_text(size = 5.8))
+# Shared rows keep the two measurements aligned, including the empty albumin row.
+cor_n <- rr_u[, .N, by = class]
+alb_n <- alb[, .N, by = class]
+group_n <- merge(cor_n, alb_n, by = "class", all.x = TRUE, suffixes = c("_cor", "_alb"))
+group_n[, label := fifelse(is.na(N_alb) | N_cor == N_alb,
+                          sprintf("%s\n(n = %d)", BOX_LV[class], N_cor),
+                          sprintf("%s\n(n = %d / %d)", BOX_LV[class], N_cor, N_alb))]
+group_labels <- setNames(group_n$label, group_n$class)
+box_panel <- function(d, p, title, xlab, show_groups = TRUE) {
+  ggplot(d, aes(y, class)) +
+    geom_vline(xintercept = 0, colour = "grey70", linetype = "dashed", linewidth = .25) +
+    geom_point(aes(colour = class), position = position_jitter(width = 0, height = .22, seed = 1),
+               size = .4, alpha = .5, stroke = 0) +
+    geom_boxplot(aes(fill = class), orientation = "y", outlier.shape = NA, width = .55,
+                 alpha = .35, linewidth = .3, colour = "grey25") +
+    scale_y_discrete(limits = rev(names(BOX_LV)), labels = group_labels) +
+    scale_colour_manual(values = CLASS_COL[names(BOX_LV)], guide = "none") +
+    scale_fill_manual(values = CLASS_COL[names(BOX_LV)], guide = "none") +
+    annotate("text", x = Inf, y = Inf, label = p_expr(p), parse = TRUE,
+             hjust = 1.1, vjust = 1.2, size = pt_size(6), family = FONT) +
+    labs(title = title, x = xlab, y = NULL) +
+    theme(axis.line.y = element_blank(), axis.ticks.y = element_blank(),
+          axis.text.y = if (show_groups) element_text(size = 5.8) else element_blank(),
+          plot.title = element_text(hjust = .5, margin = margin(t = 4)))
 }
 supp_tag <- theme(plot.tag = element_text(size = 8, face = "bold", family = FONT))
 # Open axes, no panel boxes, as in the main figures (2026-11-12).
 open_axes <- theme(panel.border = element_blank(),
                    axis.line = element_line(linewidth = .3, colour = "grey30"))
-s_a <- make_b() + labs(subtitle = NULL, tag = "a") + theme(legend.position = "bottom") +
-  guides(fill = guide_legend(nrow = 1)) + theme_pgd() + open_axes + supp_tag
-s_b <- box_panel(rr_u, rr_p, "Cross-fluid protein correlation (r)", "b", ref = 0) + supp_tag
-s_c <- box_panel(alb, alb_s$p, "Association of albumin quotient\nwith CSF protein level (β)", "c", ref = 0) + supp_tag
-# d's four consequence groups in one row under the full width.
-s_d <- vep_supp + labs(tag = "d") + guides(fill = guide_legend(nrow = 1)) + supp_tag
-SUPP_SF_MM <- 130
-supp_sf <- wrap_plots((s_a | s_b | s_c) + plot_layout(widths = c(2, 1.6, 1.2)), s_d,
-                      ncol = 1, heights = c(1.15, 1))
+s_a <- make_b() + labs(subtitle = NULL, tag = "a") +
+  guides(fill = guide_legend(nrow = 1)) + theme_pgd() + open_axes + supp_tag +
+  theme(legend.position = "top", legend.box.spacing = unit(0, "pt"),
+        legend.margin = margin(0, 0, 0, 0))
+s_b <- box_panel(rr_u, rr_p, "Cross-fluid protein correlation", "Correlation (r)") +
+  labs(tag = "b") + supp_tag
+s_b_alb <- box_panel(alb, alb_s$p, "Albumin quotient association", "Association (β)",
+                     show_groups = FALSE)
+s_c <- vep_supp + labs(tag = "c") + supp_tag
+SUPP_SF_MM <- 94
+supp_top <- (s_a | s_b | s_b_alb) + plot_layout(widths = c(1.25, 1, 1))
+supp_sf <- patchworkGrob(wrap_plots(supp_top, s_c, ncol = 1, heights = c(1.55, 1)))
+# Move the two b titles into the top row occupied by the a legend.
+top_index <- which(supp_sf$layout$name == "patchwork-table-1")
+top_table <- supp_sf$grobs[[top_index]]
+legend_row <- top_table$layout$t[top_table$layout$name == "guide-box-top-1"]
+title_cells <- top_table$layout$name %in% c("title-2", "title-3")
+title_row <- unique(top_table$layout$t[title_cells])
+stopifnot(length(legend_row) == 1, sum(title_cells) == 2, length(title_row) == 1)
+top_table$heights[legend_row] <- grid::unit.pmax(top_table$heights[legend_row],
+                                               top_table$heights[title_row])
+top_table$heights[title_row] <- unit(0, "pt")
+top_table$layout[title_cells, c("t", "b")] <- legend_row
+supp_sf$grobs[[top_index]] <- top_table
 save_fig(supp_sf, file.path(OUT_DIR, "figures"), "03_supp_single_fluid", SUPP_SF_MM, dpi = 350,
          raster_device = "ragg", max_h_mm = FIG_H_MAX_SUPP_MM)
 message("03c_plot_annotation.R done")

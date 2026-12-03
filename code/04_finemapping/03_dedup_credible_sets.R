@@ -40,6 +40,7 @@ suppressMessages(library(data.table))
 a <- commandArgs(TRUE)
 here <- tryCatch(dirname(normalizePath(sub("^--file=", "",
          grep("^--file=", commandArgs(FALSE), value = TRUE)[1]))), error = function(e) ".")
+source(file.path(here, "..", "lib", "common.R"))   # LD_REF, GWAS_BASE (the defaults below)
 # "cs_dedup_map", not "cs_signal_map": its signal_group_id is a DEDUPLICATED
 # GROUP of credible sets, a different partition from the discovery signals in
 # info/bf_protein/signals.tsv.gz. Two files both offering a "signal_id" invited a

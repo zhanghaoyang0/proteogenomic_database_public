@@ -1,8 +1,9 @@
 #!/usr/bin/env Rscript
 
 # Extract the MR instruments once per run, for every exposure in mr_pair_todo.csv.gz.
-# IVs: clump lead SNPs (5e-8/1000kb/0.01r2) restricted to the cis window (follow
-#      Eldjarn et al.); effect sizes pulled from clean protein sumstats.
+# IVs: clump lead SNPs (5e-8/1000kb/0.01r2) outside the MHC, effect sizes from the clean
+#      sumstats. A protein exposure keeps only leads in its cis window (follow
+#      Eldjarn et al.); a metabolite exposure has no cis gene and keeps every lead.
 # Each 03 chunk used to read every exposure's clean file in full (7.5M rows) to pull a
 # few SNPs: ~5.8 h of an ~8 h chunk, repeated in all 80 chunks (~460 CPU-h, 2026-10-01).
 # Output: info/mr_iv.tsv.gz, one row per (exposure, IV); an exposure without an IV
@@ -10,8 +11,8 @@
 #         Merged, not overwritten: this run's exposures replace their rows, all others
 #         are kept. A todo-only run (2026-10-23, 18 multi-subunit exposures) used to
 #         overwrite the table, losing the instruments behind every earlier MR result.
-# Env:    MR_PAIR_FILE, MR_IV_FILE override the paths (tests); cores from
-#         SLURM_CPUS_PER_TASK.
+# Env:    MR_ARM (an arm in MR_ARMS, ../lib/common.R; required); MR_PAIR_FILE,
+#         MR_IV_FILE override the paths (tests); cores from SLURM_CPUS_PER_TASK.
 
 suppressPackageStartupMessages({
   library(data.table)
@@ -21,7 +22,12 @@ suppressPackageStartupMessages({
 INFO_DIR  <- path.expand("./info")
 source(path.expand("code/lib/common.R"))   # GWAS_BASE, CLUMP_SUBDIR, msg
 source(path.expand("code/lib/mhc.R"))
-MR_DIR    <- file.path(MR_ROOT, "protein2disease")
+ARM <- Sys.getenv("MR_ARM", "")
+if (!ARM %in% MR_ARMS)
+  stop("set MR_ARM to one of ", paste(MR_ARMS, collapse = ", "), ", not '", ARM, "'", call. = FALSE)
+TYPE      <- sub("2[a-z]+$", "", ARM)   # exposure type, protein | metabolite: the clump/ and clean/ subdir
+CIS_ONLY  <- TYPE == "protein"
+MR_DIR    <- file.path(MR_ROOT, ARM)
 PAIR_FILE <- Sys.getenv("MR_PAIR_FILE", file.path(MR_DIR, "info", "mr_pair_todo.csv.gz"))
 IV_FILE   <- Sys.getenv("MR_IV_FILE",   file.path(MR_DIR, "info", "mr_iv.tsv.gz"))
 # When each exposure's rows were extracted (exposure_id, extracted_at in epoch seconds).
@@ -39,9 +45,9 @@ cis_win <- cis_win[!mhc_cis_window(chr, cis_start, cis_end)]
 
 cohort_of   <- function(src) if (src == "BioFINDER1") "bf1" else "bf2"
 clump_path  <- function(src, id) file.path(GWAS_BASE, cohort_of(src),
-  "clump/protein", CLUMP_SUBDIR, paste0(id, ".clumped"))
+  "clump", TYPE, CLUMP_SUBDIR, paste0(id, ".clumped"))
 clean_path  <- function(src, id) file.path(GWAS_BASE, cohort_of(src),
-  "clean/protein", paste0(id, ".tsv.gz"))
+  "clean", TYPE, paste0(id, ".tsv.gz"))
 
 load_iv <- function(id, src) {
   # Clump-based cis-pQTL instruments (follow Eldjarn et al.): independent
@@ -57,7 +63,7 @@ load_iv <- function(id, src) {
   cl <- fread(cf)
   if (!nrow(cl)) return(NULL)
   pa <- sub("^bf[12]__", "", id)
-  in_cis <- in_cis_window(rep(pa, nrow(cl)), cl$CHR, cl$BP, cis_win)
+  in_cis <- if (CIS_ONLY) in_cis_window(rep(pa, nrow(cl)), cl$CHR, cl$BP, cis_win) else TRUE
   cl <- cl[in_cis & !mhc_variant(cl$CHR, cl$BP)]
   if (!nrow(cl)) return(NULL)
   ss <- fread(clean_path(src, id),
@@ -82,7 +88,7 @@ if (file.exists(IV_FILE)) {
   have[, t := times$extracted_at[match(exposure_id, times$exposure_id)]]
   have[is.na(t), t := as.numeric(file.mtime(IV_FILE))]
   mt <- function(f) if (file.exists(f)) as.numeric(file.mtime(f)) else -Inf
-  win_t <- mt(file.path(REPO_ROOT, "info/bf_protein/ensg/assay_cis_windows.csv"))
+  win_t <- if (CIS_ONLY) mt(file.path(REPO_ROOT, "info/bf_protein/ensg/assay_cis_windows.csv")) else -Inf
   t_ex  <- have$t[match(expo$exposure_id, have$exposure_id)]
   src_t <- mapply(function(id, src) max(mt(clean_path(src, id)), mt(clump_path(src, id)), win_t),
                   expo$exposure_id, expo$exposure_source)

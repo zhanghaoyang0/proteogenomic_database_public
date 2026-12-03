@@ -2,11 +2,14 @@
 # LOCAL (Mac). Does barrier permeability shape how CSF follows plasma? (review 1121-N3)
 # For each protein assayed in both fluids in BioFINDER-2, in participants with the CSF/plasma
 # albumin quotient (QAlb):
-#   CSF ~ plasma * qalb + age + sex + mean_protein of both panels
-# with every variable on the project's INT scale (proteins as in the GWAS, and QAlb too). The plasma x qalb
-# term asks whether CSF tracks plasma more closely when the barrier is more permeable; the
-# qalb term whether CSF levels rise with permeability at a given plasma level. The partial
-# CSF-plasma correlation is also given below and above the QAlb median.
+#   main         CSF ~ plasma + qalb + age + sex
+#   sensitivity  the same + mean_protein of both panels (the GWAS covariate; suffix _pm)
+# with every variable on the project's INT scale (proteins as in the GWAS, and QAlb too). The
+# qalb term asks whether CSF levels rise with permeability at a given plasma level. Passive
+# transfer is additive on a log scale, so no plasma x qalb term (dropped 2026-11-29). The panel
+# mean is not in the main model: a leakier barrier raises CSF total protein and so likely the
+# CSF panel mean, and adjusting for it would remove the QAlb effect shared by all proteins
+# (the panel-mean-QAlb correlations are logged). Both fits use the same participants.
 # No genotypes: this is about the fluids, not about the pQTLs.
 #
 # Writes per-protein summary statistics only (PILOT=1: 20 proteins, to tmp/proteogenomic_database/):
@@ -64,23 +67,32 @@ pv  <- load_proteins(prot_info, cov)
 dat <- merge(merge(cov, pv, by = "sid"), q[, .(sid, qalb)], by = "sid")
 message(sprintf("analysis table: %d participants with covariates, proteins and QAlb", nrow(dat)))
 
+# Does the CSF panel mean rise with QAlb? (the reason it is left out of the main model)
+for (tg in unique(pairs$csf_tag)) {
+  mp <- paste0("mean_protein_", tg)
+  if (mp %in% names(dat))
+    message(sprintf("cor(%s, QAlb) = %.3f (n = %d)", mp, cor(dat[[mp]], dat$qalb, use = "complete.obs"),
+                    dat[!is.na(get(mp)) & !is.na(qalb), .N]))
+}
+
 # ---- models -------------------------------------------------------------------------
 term <- function(cf, nm) if (nm %in% rownames(cf)) cf[nm, c(1, 2, 4)] else rep(NA_real_, 3)
 fit_one <- function(r) {
   yc <- dat[[r$csf_assay]]; yp <- dat[[r$plasma_assay]]; qa <- dat$qalb
-  X <- cov_matrix(dat, unique(c(protein_covars(r$csf_tag, cov), protein_covars(r$plasma_tag, cov))))
-  ok <- complete.cases(yc, yp, qa, X)
+  X  <- cov_matrix(dat, c("age", "sex"))
+  Xp <- cov_matrix(dat, unique(c(protein_covars(r$csf_tag, cov), protein_covars(r$plasma_tag, cov))))
+  ok <- complete.cases(yc, yp, qa, Xp)
   out <- data.table(n = sum(ok))
   if (sum(ok) < N_MIN) return(out)
-  yc <- yc[ok]; yp <- yp[ok]; qa <- qa[ok]; X <- X[ok, , drop = FALSE]
-  cf <- summary(lm(yc ~ yp * qa + X))$coefficients
-  b_p <- term(cf, "yp"); b_q <- term(cf, "qa"); b_i <- term(cf, "yp:qa")
-  if (anyNA(b_i)) stop("plasma x qalb term dropped for ", r$csf_assay)
-  # partial CSF-plasma correlation after the covariates, below and above the QAlb median
-  rc <- resid(lm(yc ~ X)); rp <- resid(lm(yp ~ X)); hi <- qa > median(qa)
+  yc <- yc[ok]; yp <- yp[ok]; qa <- qa[ok]; X <- X[ok, , drop = FALSE]; Xp <- Xp[ok, , drop = FALSE]
+  cf  <- summary(lm(yc ~ yp + qa + X))$coefficients
+  cfp <- summary(lm(yc ~ yp + qa + Xp))$coefficients
+  b_p <- term(cf, "yp"); b_q <- term(cf, "qa"); b_qp <- term(cfp, "qa")
+  if (anyNA(b_q) || anyNA(b_qp)) stop("qalb term dropped for ", r$csf_assay)
+  # partial CSF-plasma correlation after age and sex
+  rc <- resid(lm(yc ~ X)); rp <- resid(lm(yp ~ X))
   out[, `:=`(b_plasma = b_p[1], b_qalb = b_q[1], se_qalb = b_q[2], p_qalb = b_q[3],
-             b_int = b_i[1], se_int = b_i[2], p_int = b_i[3],
-             r_all = cor(rc, rp), r_low = cor(rc[!hi], rp[!hi]), r_high = cor(rc[hi], rp[hi]))]
+             b_qalb_pm = b_qp[1], se_qalb_pm = b_qp[2], p_qalb_pm = b_qp[3], r_all = cor(rc, rp))]
   out
 }
 
@@ -90,16 +102,16 @@ res <- rbindlist(lapply(seq_len(nrow(pairs)), function(i) {
   cbind(pairs[i, .(ensembl_gene_id, gene, csf_assay, plasma_assay)], fit_one(pairs[i]))
 }), fill = TRUE)
 message(sprintf("fitted in %.1f min", as.numeric(difftime(Sys.time(), t0, units = "mins"))))
-if (res[!is.na(p_int), .N] == 0) stop("no protein fitted")
-res[!is.na(p_qalb), fdr_qalb := p.adjust(p_qalb, "BH")]
-res[!is.na(p_int),  fdr_int  := p.adjust(p_int, "BH")]
+if (res[!is.na(p_qalb), .N] == 0) stop("no protein fitted")
+res[!is.na(p_qalb),    fdr_qalb    := p.adjust(p_qalb, "BH")]
+res[!is.na(p_qalb_pm), fdr_qalb_pm := p.adjust(p_qalb_pm, "BH")]
 
-message(sprintf("fitted %d of %d proteins (n >= %d); FDR < 0.05: qalb %d (positive %d), plasma x qalb %d (positive %d)",
-                res[!is.na(p_int), .N], nrow(res), N_MIN,
+message(sprintf("fitted %d of %d proteins (n >= %d); qalb FDR < 0.05: main %d (positive %d), with panel mean %d (positive %d)",
+                res[!is.na(p_qalb), .N], nrow(res), N_MIN,
                 res[fdr_qalb < 0.05, .N], res[fdr_qalb < 0.05 & b_qalb > 0, .N],
-                res[fdr_int < 0.05, .N], res[fdr_int < 0.05 & b_int > 0, .N]))
-message(sprintf("median partial CSF-plasma r: all %.3f, QAlb below median %.3f, above %.3f",
-                median(res$r_all, na.rm = TRUE), median(res$r_low, na.rm = TRUE), median(res$r_high, na.rm = TRUE)))
+                res[fdr_qalb_pm < 0.05, .N], res[fdr_qalb_pm < 0.05 & b_qalb_pm > 0, .N]))
+message(sprintf("median b_qalb: main %.3f, with panel mean %.3f; median partial CSF-plasma r %.3f",
+                median(res$b_qalb, na.rm = TRUE), median(res$b_qalb_pm, na.rm = TRUE), median(res$r_all, na.rm = TRUE)))
 
 f_res <- file.path(OUT_DIR, "10g_albumin_quotient.csv")
 fwrite(res, f_res)

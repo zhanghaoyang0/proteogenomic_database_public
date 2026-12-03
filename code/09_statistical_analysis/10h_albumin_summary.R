@@ -9,11 +9,10 @@
 #   concordant  concordant (attenuated or detection-limited) signals only
 # (proteins with only undetermined single-fluid signals are left out).
 #
-# Tests (as agreed 2026-11-21; three Wilcoxon tests and one Fisher test, reported as is):
-#   b_qalb  CSF ~ QAlb at a given plasma level (10g main effect)
-#   b_int   plasma x QAlb (does CSF follow plasma more closely with a leakier barrier)
+# Tests (Wilcoxon; 2026-11-29: interaction and Fisher test dropped, no panel mean -- see 10g):
+#   b_qalb  CSF ~ QAlb at a given plasma level (10g main model, age and sex)
 #   r_all   partial CSF-plasma correlation
-#   Fisher  divergent share among proteins with a positive QAlb effect (FDR < 0.05) vs the rest
+# The 10g panel-mean fit (_pm columns) only informed that choice and is not carried forward.
 #
 # Output: output/10h_albumin_summary.csv, one row per statistic (medians by group, n, P), and
 #         output/10h_albumin_protein.csv, the 10g statistics of every protein with its group
@@ -33,12 +32,13 @@ a <- fread(F10A)[apoe_region == FALSE & class %in% c("effect-specific", "attenua
 grp <- a[, .(group = fifelse(any(class == "effect-specific"), "divergent", "concordant")), by = ensembl_gene_id]
 
 n0 <- nrow(grp)
-d <- merge(grp, g[!is.na(p_int), .(ensembl_gene_id, b_qalb, b_int, r_all, fdr_qalb)], by = "ensembl_gene_id")
+g <- g[, !grepl("_pm$", names(g)), with = FALSE]
+d <- merge(grp, g[!is.na(p_qalb), .(ensembl_gene_id, b_qalb, r_all)], by = "ensembl_gene_id")
 message(sprintf("proteins with a divergent or concordant single-fluid signal: %d; with a 10g model: %d (%d divergent, %d concordant)",
                 n0, nrow(d), d[group == "divergent", .N], d[group == "concordant", .N]))
 stopifnot(nrow(d) > 100, d[, uniqueN(group)] == 2)
 
-wil <- rbindlist(lapply(c("b_qalb", "b_int", "r_all"), function(v) data.table(
+out <- rbindlist(lapply(c("b_qalb", "r_all"), function(v) data.table(
   statistic = v,
   n_divergent = d[group == "divergent", sum(!is.na(get(v)))],
   n_concordant = d[group == "concordant", sum(!is.na(get(v)))],
@@ -46,16 +46,6 @@ wil <- rbindlist(lapply(c("b_qalb", "b_int", "r_all"), function(v) data.table(
   median_concordant = d[group == "concordant", median(get(v), na.rm = TRUE)],
   p = wilcox.test(d[group == "divergent", get(v)], d[group == "concordant", get(v)])$p.value)))
 
-d[, qalb_pos := (fdr_qalb < 0.05 & b_qalb > 0) %in% TRUE]
-tab <- table(d$qalb_pos, d$group == "divergent")
-fis <- data.table(statistic = "divergent share by positive QAlb effect",
-                  n_divergent = d[qalb_pos == TRUE, .N], n_concordant = d[qalb_pos == FALSE, .N],
-                  median_divergent = d[qalb_pos == TRUE, mean(group == "divergent")],
-                  median_concordant = d[qalb_pos == FALSE, mean(group == "divergent")],
-                  p = fisher.test(tab)$p.value)
-# In the Fisher row the two n columns are the proteins with and without a positive QAlb
-# effect, and the two "median" columns their divergent shares.
-out <- rbind(wil, fis)
 print(out[, lapply(.SD, function(x) if (is.numeric(x)) signif(x, 3) else x)])
 f_out <- file.path(OUT_DIR, "10h_albumin_summary.csv")
 fwrite(out, f_out)

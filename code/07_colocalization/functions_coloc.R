@@ -36,13 +36,24 @@ protein_susie_path <- function(src, id, lead) {   # vectorised
                 "bf2/finemapping/protein/susie_rds")
   file.path(GWAS_BASE, sub, paste0(id, "__", lead, ".susie.rds"))
 }
+# BF2 CSF metabolites, the exposure side of metabolite_x_disease (bf2 only, so no src).
+metabolite_finemap_path <- function(id) {   # vectorised
+  file.path(GWAS_BASE, "bf2/finemapping/metabolite", paste0(id, ".finemapped.tsv.gz"))
+}
+metabolite_susie_path <- function(id, lead) {   # vectorised
+  file.path(GWAS_BASE, "bf2/finemapping/metabolite/susie_rds", paste0(id, "__", lead, ".susie.rds"))
+}
+# The outcome side of the "x disease" body. outcome_source "Metabolite" (BF2 CSF
+# metabolites) lets protein_x_metabolite reuse that body with a metabolite as outcome.
+outcome_fm_dir <- function(src) {   # vectorised
+  ifelse(src == "Other", "other/finemapping",
+         ifelse(src == "Metabolite", "bf2/finemapping/metabolite", "finngen/finemapping"))
+}
 disease_finemap_path <- function(src, id) {   # vectorised over src and id
-  sub <- ifelse(src == "Other", "other/finemapping", "finngen/finemapping")
-  file.path(GWAS_BASE, sub, paste0(id, ".finemapped.tsv.gz"))
+  file.path(GWAS_BASE, outcome_fm_dir(src), paste0(id, ".finemapped.tsv.gz"))
 }
 disease_susie_path <- function(src, id, lead) {   # vectorised
-  sub <- ifelse(src == "Other", "other/finemapping/susie_rds", "finngen/finemapping/susie_rds")
-  file.path(GWAS_BASE, sub, paste0(id, "__", lead, ".susie.rds"))
+  file.path(GWAS_BASE, outcome_fm_dir(src), "susie_rds", paste0(id, "__", lead, ".susie.rds"))
 }
 # MetaBrain eQTL side: one finemap locus per (tissue, ENSG); same susie/finemap layout.
 metabrain_susie_path <- function(tissue, ensg, lead) {

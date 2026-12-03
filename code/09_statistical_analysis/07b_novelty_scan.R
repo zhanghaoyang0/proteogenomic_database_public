@@ -35,6 +35,7 @@
 suppressPackageStartupMessages(library(data.table))
 source("code/09_statistical_analysis/lib/cs_signals.R")
 source("code/09_statistical_analysis/lib/common.R")   # add_novelty
+source("code/lib/cis_windows.R")                            # read_cis_windows, in_cis_window
 
 OUT_DIR  <- "output"
 TMP_DIR  <- "tmp/proteogenomic_database"
@@ -191,10 +192,17 @@ best <- cand[order(-R2, na.last = TRUE),
 
 # protein-level cis view: did the reference report any cis signal for this protein,
 # LD aside? This is the robust reading for cis, where the claim is about the protein.
-prot_cis <- unique(ref[ref_cis_trans %like% "cis", .(fluid, match_id = uniprot_id, ref_name)])
-prot_cis <- merge(keys, prot_cis, by = c("fluid", "match_id"))[
-  , .(ref_protein_cis = TRUE, ref_protein_cis_by = paste(sort(unique(ref_name)), collapse = ";")),
-  by = cs_key]
+# A reference sentinel counts as cis when the reference labels it cis OR it lies in our cis
+# window of the assay (the rule that sets is_cis). The label alone missed leads inside long
+# genes: Western calls cis within 1 Mb of the gene start whatever the strand, so ERBB4 and
+# ROBO2 were "trans" (Cruchaga's LILRA3 too) and came out A. The window alone would miss a
+# sentinel whose liftover failed (no pos_hg19: CEACAM16 would turn A). Handoff r052, 2026-12-03.
+pc <- merge(merge(keys, sent[, .(cs_key, protein_assay)], by = "cs_key"),
+            ref[, .(fluid, match_id = uniprot_id, ref_name, ref_chr, ref_pos, ref_cis_trans)],
+            by = c("fluid", "match_id"), allow.cartesian = TRUE)
+pc <- pc[ref_cis_trans %like% "cis" | in_cis_window(protein_assay, ref_chr, ref_pos, read_cis_windows("."))]
+prot_cis <- pc[, .(ref_protein_cis = TRUE, ref_protein_cis_by = paste(sort(unique(ref_name)), collapse = ";")),
+               by = cs_key]
 
 out <- merge(sent, best, by = "cs_key", all.x = TRUE)
 out <- merge(out, prot_cis, by = "cs_key", all.x = TRUE)

@@ -81,11 +81,13 @@
     "ld_top_pip": "LD (r²) to top-PIP variant",
     "ld_coloc": "LD (r²) to the pQTL top-PIP variant",
     "ld_coloc_eqtl": "LD (r²) to the eQTL top-PIP variant",
+    "ld_coloc_mqtl": "LD (r²) to the mQTL top-PIP variant",
     "_ld_coloc_note": "Which one applies follows the EXPOSURE: plot_coloc_loci.R anchors LD on the exposure's top-PIP variant, and in mb_x_disease the exposure is a brain eQTL, not a pQTL.",
     "top_variant_key": "◆ panel top-PIP variant",
     "xlabel": "Chr {chr} position (Mb)",
     "panel_pqtl": "Protein pQTL ({source})",
     "panel_eqtl": "Gene eQTL ({source})",
+    "panel_mqtl": "Metabolite mQTL ({source})",
     "panel_finemap": "Fine-mapping",
     "stat_pp4": "PP4 = {pp4}",
     "_panel_note": "The entity is generic, the data source is not. Which protein or gene this is, the page says; which cohort, fluid, resource or tissue the track came from, only the image can carry once it is exported. So 'Protein pQTL (BioFINDER-2, Plasma)' and 'Gene eQTL (GTEx, artery aorta)', never 'GRN pQTL' or 'AAMDC eQTL'. A disease panel is labelled with the study's own trait name instead, which already reads as name-plus-source ('Lewy body dementia (Chia 2021)'). Every figure carries panel labels, including the single-panel fine-mapping ones, so the band between the legend and the data reads the same everywhere; the PIP panel is derived rather than a data source, so it is just 'Fine-mapping'."

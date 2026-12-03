@@ -2,6 +2,9 @@
 # The six apparently unreported CSF-supported protein-disease pairs, flagged in
 # Supplementary Table 4 (no_prior_report; their forest panel was dropped 2026-11-13),
 # and the record of why these pairs and not others.
+# Since 2026-12-03 the manuscript no longer calls them unreported: they were picked and
+# their novelty judged without a reproducible search (partly LLM-assisted), so the text
+# names three of them only as examples of CSF-only links, and S-Table no_prior_report is gone.
 # It computes the evidence; 05a_disease_data.R decides what is supported.
 #
 # (Until 2026-10-29 this file also wrote the three PIP loci of an earlier panel,

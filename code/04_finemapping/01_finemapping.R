@@ -18,6 +18,9 @@ WINDOW   <- FM_WINDOW_BP
 P_THRESH <- P_GWS
 # MHC loci are not fine-mapped, for every resource (rule: ../lib/mhc.R).
 source(path.expand("code/lib/mhc.R"))
+# FORCE=1 refits every locus (after a change to this script); otherwise a locus's saved
+# SuSiE fit is reused when it is not older than the clean GWAS (fmap_locus).
+FORCE <- Sys.getenv("FORCE", "0") == "1"
 
 trait <- sub("\\.clumped$", "", basename(clump_file))
 cat("Processing:", trait, "\n")
@@ -107,6 +110,7 @@ fmap_locus <- function(i) {
   # and the top-PIP variant is the best estimate of where each signal sits. (Until
   # 2026-10-06 every set took the clump lead's status; 348 of 12,887 BF2 sets differed.)
   in_cis <- function(chr, pos) in_cis_window(pa_str, chr, pos, cis_win)
+  cs_result <- function(fit, ss_ordered) cs_result_impl(fit, ss_ordered, trait, lead_snp, in_cis, result)
 
   reg_start <- max(1, lead_bp - WINDOW)
   reg_end   <- lead_bp + WINDOW
@@ -115,6 +119,21 @@ fmap_locus <- function(i) {
   ss_win <- ss[CHR == lead_chr & POS >= reg_start & POS <= reg_end]
   ss_win[, pos_key := paste(CHR, POS, sep = ":")]
   ss_win <- ss_win[!duplicated(pos_key)]
+
+  # Reuse this locus's saved fit: loci are independent, so a trait that gains leads (a
+  # re-clump, a wider staging) fits only its new loci and keeps the others' fit files,
+  # whose times coloc reads. The fit stores its SNP order (fit$snp), which is all the
+  # credible-set rows need. Whole seconds, as fm_is_current (C92). A locus without a
+  # credible set has no fit file and is always refitted.
+  rds_file <- file.path(out_dir, "susie_rds", paste0(trait, "__", lead_snp, ".susie.rds"))
+  if (!FORCE && file.exists(rds_file) &&
+      floor(as.numeric(file.mtime(rds_file))) >= floor(as.numeric(file.mtime(clean_file)))) {
+    fit <- readRDS(rds_file)
+    m   <- match(fit$snp, ss_win$SNP)
+    if (!anyNA(m) && sum(ss_win$SNP %in% fit$snp) == length(fit$snp))
+      return(cs_result(fit, ss_win[m]))
+    cat("  ", lead_snp, ": saved fit does not match the clean GWAS, refitting\n", sep = "")
+  }
 
   # SuSiE-RSS takes one n for the whole region. In a meta-analysis (MetaBrain) N varies
   # per SNP -- in cortex windows the smallest is ~4% of the largest -- and z-scores from
@@ -250,14 +269,17 @@ fmap_locus <- function(i) {
   }
 
   # Save SuSiE fit object for coloc.susie() downstream
-  rds_dir <- file.path(out_dir, "susie_rds")
-  dir.create(rds_dir, recursive = TRUE, showWarnings = FALSE)
-  rds_file <- file.path(rds_dir, paste0(trait, "__", lead_snp, ".susie.rds"))
+  dir.create(dirname(rds_file), recursive = TRUE, showWarnings = FALSE)
   fit$snp <- ss_ordered$SNP  # attach SNP names so coloc can match
   tmp_rds <- paste0(rds_file, ".tmp.", Sys.getpid())
   saveRDS(fit, tmp_rds)
   if (!file.rename(tmp_rds, rds_file)) stop("could not rename ", tmp_rds, " -> ", rds_file)
+  cs_result(fit, ss_ordered)
+}
 
+# Credible-set rows of one fitted locus. fit$snp and ss_ordered are in the same order;
+# called for a new fit and for a reused one, so both give the same rows.
+cs_result_impl <- function(fit, ss_ordered, trait, lead_snp, in_cis, result) {
   pip_vec  <- fit$pip
   cs_list  <- fit$sets$cs
   purity   <- fit$sets$purity  # data.frame: min.abs.corr, mean.abs.corr, median.abs.corr
@@ -294,9 +316,9 @@ fmap_locus <- function(i) {
       converged   = isTRUE(fit$converged)
     )
   }
-  if (length(locus_cs)) result("credible_set", cs = locus_cs, n_snps = length(z))
+  if (length(locus_cs)) result("credible_set", cs = locus_cs, n_snps = nrow(ss_ordered))
   else result("no_credible_set", "no credible set passed the genome-wide-significance filter",
-              n_snps = length(z))
+              n_snps = nrow(ss_ordered))
 }
 
 # Run loci: parallel within-trait when FINEMAP_LOCI_CORES > 1 (default 1 = old

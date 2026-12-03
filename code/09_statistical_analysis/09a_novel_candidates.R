@@ -58,8 +58,9 @@ if (!all(c("novelty_primary_cis", "western_cs_min_p") %in% names(s1)))
 lead[, assoc_class := fcase(
   !is_cis, sub(":.*", "", novelty),
   is.na(novelty_primary_cis) | novelty_primary_cis == "", "secondary",   # fread reads S1 NA as ""
-  startsWith(novelty_primary_cis, "B") & (western_cs_min_p < 5e-8) %in% TRUE,
-    "B, detected in Western",
+  # every unmatched primary (A and B, as Methods says; before 2026-12-03 B only)
+  substr(novelty_primary_cis, 1, 1) %in% c("A", "B") & (western_cs_min_p < 5e-8) %in% TRUE,
+    paste0(substr(novelty_primary_cis, 1, 1), ", detected in Western"),
   default = sub(":.*", "", novelty_primary_cis))]
 lead[, is_candidate := !in_mhc & ((is_cis & assoc_class %in% c("A", "B")) |
                                   (!is_cis & startsWith(novelty, "A:")))]

@@ -9,9 +9,10 @@
 #        (09e_lrrc25_alleles.csv) and, for the pQTLs, PP4 with the AD GWAS. Since 2026-11-26
 #        the former c (the same effects as a separate forest) is folded into b, and a
 #        replication panel was tried and dropped (the rates are in the text).
-#     c  (under a, 2026-11-28) schematic of the hypothesis stated in the Discussion: risk
-#        allele -> lower LRRC25 -> inflammatory activation of microglia -> AD risk, all
-#        arrows dashed (no link is a tested causal effect)
+#        Under b's gene track (part of b; c under a on 2026-11-28, folded into b 2026-11-29),
+#        the working model of the Discussion: risk allele -> lower LRRC25 and risk allele ->
+#        AD (observed, solid), lower LRRC25 -> inflammatory activation of microglia -> AD
+#        (hypothesized, dashed)
 #   Supplementary Fig. 1 (09_supp_replication.png)
 #     a  BF2 vs BF1 effect sizes of all credible-set sentinels (lib/repl_panel.R, 01a table)
 #     b  BF2 vs Olink CSF study effects (07c), unmatched and BF1-untestable CSF signals
@@ -29,14 +30,16 @@ FONT <- FIG_FAMILY
 WINE <- NOVEL_COL[["novel"]]
 MATCH <- NOVELTY_CLS_COL[["known"]]
 # 09a classes in four display groups: the three that could not be called reported or
-# unreported (detected in Western, unresolved, not measured) share one light grey. Matched
-# is a light blue drawn underneath, so the red and light-red unmatched points stand out.
+# unreported (detected in Western, unresolved, not measured) share one light grey. Reported
+# signals are a light blue drawn underneath, so the two unreported groups stand out, each
+# in its own clearly different colour (red, teal; a lighter red was hard to tell apart).
+L_REP <- "Previously reported signal"; L_FIRST <- "First cis-pQTL for protein"
+L_NEW <- "New signal for known pQTL protein"; L_UND <- "Undetermined"
 CLS <- data.table(
-  assoc_class = c("known", "A", "B", "B, detected in Western", "unresolved", "C"),
-  label = c("Matched", "No reported cis-pQTL", "Reported cis-pQTL, other signal",
-            rep("Not classified", 3)))
-DISP_COL <- c(Matched = NOVELTY_CLS_COL[["known"]], `No reported cis-pQTL` = WINE,
-              `Reported cis-pQTL, other signal` = NOVELTY_CLS_COL[["B"]], `Not classified` = "grey88")
+  assoc_class = c("known", "A", "B", "A, detected in Western", "B, detected in Western", "unresolved", "C"),
+  label = c(L_REP, L_FIRST, L_NEW, rep(L_UND, 4)))
+DISP_COL <- setNames(c(NOVELTY_CLS_COL[["known"]], WINE, "#1B9E77", "grey88"),
+                     c(L_REP, L_FIRST, L_NEW, L_UND))
 GROUP_COL <- c(Unmatched = WINE, Matched = MATCH)
 theme_set(theme_compact())
 update_geom_defaults("text", list(family = FONT))
@@ -69,6 +72,7 @@ cnt <- pri[, .N, by = label]
 stopifnot(sum(cnt$N) == n0, setequal(cnt$label, names(DISP_COL)))
 cnt[, row := factor(label, rev(names(DISP_COL)))]
 fwrite(pri[, .N, by = .(assoc_class, label)], file.path(out, "09f_primary_classes.csv"))
+# The inset is a's key: each bar in its class colour.
 inset <- ggplot(cnt, aes(N, row, fill = label)) +
   geom_col(width = .72) +
   geom_text(aes(label = N), hjust = -.2, size = pt_size(6.5), family = FONT) +
@@ -76,13 +80,13 @@ inset <- ggplot(cnt, aes(N, row, fill = label)) +
   # cis in italics, as in the text.
   scale_y_discrete(labels = function(x) lapply(x, function(l) if (grepl("cis-pQTL", l))
     bquote(.(sub(" cis-pQTL.*", "", l)) ~ italic("cis") * "-pQTL" * .(sub(".*cis-pQTL", "", l))) else l)) +
-  scale_x_continuous(limits = c(0, 820), expand = c(0, 0)) +
+  scale_x_continuous(limits = c(0, 900), expand = c(0, 0)) +
   labs(x = NULL, y = NULL) +
   theme(axis.line = element_blank(), axis.ticks = element_blank(), axis.text.x = element_blank(),
         axis.text.y = element_text(size = 6.5),
         plot.background = element_rect(fill = "white", colour = NA))
 sc <- pri[!is.na(maf)]
-sc[, top := label %in% c("No reported cis-pQTL", "Reported cis-pQTL, other signal")]
+sc[, top := label %in% c(L_FIRST, L_NEW)]
 setorder(sc, top)
 # The CSF LRRC25 association shown in b, drawn as b's lead diamond and labelled with a short
 # leader into the sparser area below it.
@@ -102,7 +106,7 @@ f3a <- ggplot(sc, aes(maf, beta, fill = label)) +
   scale_alpha_manual(values = c(`FALSE` = .8, `TRUE` = 1), guide = "none") +
   scale_x_continuous(limits = c(0, .5), breaks = seq(0, .5, .1), expand = c(.01, 0)) +
   labs(tag = "a", x = "Minor allele frequency", y = "Effect (s.d. per effect allele)") +
-  inset_element(inset, left = .38, bottom = .74, right = 1, top = 1.02, align_to = "panel")
+  inset_element(inset, left = .33, bottom = .74, right = 1, top = 1.02, align_to = "panel")
 
 # ---- b: LRRC25 locus, four tracks, each with the rs1985157-C effect --------------------
 tr <- fread(file.path(input, "09e_lrrc25_tracks.csv.gz"))
@@ -138,9 +142,9 @@ f3b <- ggplot(tr, aes(POS / 1e6, mlp)) +
   geom_point(aes(colour = ld), size = 1, alpha = .8, stroke = 0) +
   geom_point(data = tr[lead_variant == TRUE], shape = 23, size = 2.1,
              fill = LEAD_COL, colour = "grey20", stroke = .3) +
-  geom_text(data = tr[lead_variant == TRUE & track == "AD GWAS"],
-            label = "rs1985157", nudge_x = .006, nudge_y = .8, hjust = 0,
-            size = pt_size(6), family = FONT) +
+  # the variant named once, above its diamond in the AD track (as rs5848 in Fig. 5c)
+  geom_text(data = tr[lead_variant == TRUE & track == "AD GWAS"], label = al$snp[1],
+            vjust = -0.9, size = pt_size(6), family = FONT) +
   geom_text(data = al, aes(x = xr[2] - .003, y = Inf, label = lab), hjust = 1, vjust = 1.15,
             lineheight = .95, size = pt_size(6), family = FONT, inherit.aes = FALSE) +
   scale_colour_manual(values = setNames(LD_COLS, LD_LABELS), drop = FALSE,
@@ -151,45 +155,78 @@ f3b <- ggplot(tr, aes(POS / 1e6, mlp)) +
   scale_x_continuous(limits = xr, breaks = scales::breaks_pretty(4), expand = c(0, 0)) +
   scale_y_continuous(breaks = function(l) pretty(c(0, l[2] * .7), 3),
                      expand = expansion(mult = c(.04, .45))) +
-  # Title names the locus; the effect allele of every label sits on the title line, right
-  # (the subtitle pulled up onto it). The other allele is in the caption.
-  labs(tag = "b", title = expression(italic("LRRC25")~"locus"),
-       subtitle = sprintf("Effect allele: %s-%s", al$snp[1], al$ea[1]),
-       x = "Chromosome 19 (Mb, GRCh37)", y = "−log₁₀ P") +
+  # No title: the track names say the locus, and the effect allele (C, every label) is in
+  # the caption. The LD key centred on top; the x axis sits under the gene track below.
+  labs(tag = "b", x = NULL, y = "−log₁₀ P") +
   theme(strip.text = element_text(size = 6.5, hjust = 0.5, margin = margin(b = 1)),
-        plot.title = element_text(size = 6.5, hjust = 0), panel.spacing.y = unit(4, "pt"),
-        plot.subtitle = element_text(size = 6, hjust = 1, colour = "grey30", margin = margin(t = -9, b = 3)),
-        legend.position = "bottom", legend.title = element_text(size = 6.5),
+        panel.spacing.y = unit(4, "pt"),
+        axis.text.x = element_blank(), axis.ticks.x = element_blank(),
+        legend.position = "top", legend.justification = "center", legend.title = element_text(size = 6.5),
         legend.key.width = unit(5, "pt"), legend.spacing.x = unit(1, "pt"),
-        legend.margin = margin(0, 0, 0, 0))
+        legend.margin = margin(0, 0, 0, 0), legend.box.spacing = unit(2, "pt"))
 stopifnot(lr_pt$snp == al$snp[1])   # a marks the same variant as b
+# Gene track under b: the protein's own gene only, as in Fig. 5b,c (GRCh37, info/gene_info.csv).
+gi <- fread("info/gene_info.csv")[gene_symbol == "LRRC25"]
+stopifnot(nrow(gi) == 1, gi$chr == "19", gi$gene_start / 1e6 > xr[1], gi$gene_end / 1e6 < xr[2])
+f3g <- ggplot(gi) +
+  geom_segment(aes(x = gene_start / 1e6, xend = gene_end / 1e6, y = 0, yend = 0),
+               colour = "grey15", linewidth = 1.2) +
+  geom_text(aes(x = (gene_start + gene_end) / 2e6, y = -0.35, label = gene_symbol), vjust = 1,
+            fontface = "bold.italic", colour = "grey15", size = pt_size(5.5), family = FONT) +
+  scale_x_continuous(limits = xr, breaks = scales::breaks_pretty(4), expand = c(0, 0)) +
+  scale_y_continuous(limits = c(-1, 0.4)) + coord_cartesian(clip = "off") +
+  labs(x = "Chromosome 19 (Mb, GRCh37)", y = NULL) +
+  theme(axis.text.y = element_blank(), axis.ticks.y = element_blank(), axis.line.y = element_blank())
 
-# ---- c: proposed model at the LRRC25 locus --------------------------------------------
-# The hypothesis of the Discussion as a schematic. Every arrow is dashed: no link is a tested
-# causal effect, and the microglial step has no data here (grey text, question mark).
+# ---- b, bottom: working model at the LRRC25 locus --------------------------------------
+# The hypothesis of the Discussion under b's gene track, as part of b (2026-11-29; was c under
+# a). Solid arrows are observed associations: the risk allele with lower LRRC25 (pQTLs,
+# eQTL) and with Alzheimer's disease (GWAS, the arc over the top). Dashed arrows and the
+# dashed box are the hypothesized mechanism; the microglial step has no data here.
 NODE <- data.table(x = 1:4,
   lab = c(sprintf("%s-%s\n(risk allele)", al$snp[1], al$ea[1]), "Lower LRRC25\nin microglia,\nCSF, plasma",
           "Inflammatory\nactivation of\nmicroglia?", "Higher\nAlzheimer's\ndisease risk"),
-  edge = c(LEAD_COL, "grey40", "grey60", "grey40"), txt = c("grey10", "grey10", "grey45", "grey10"))
-BW <- .35   # half box width, x units
-ARR <- data.table(x = NODE$x[-4] + BW + .03, xend = NODE$x[-1] - BW - .03)
-f3c <- ggplot(NODE) +
-  geom_rect(aes(xmin = x - BW, xmax = x + BW, ymin = -.5, ymax = .5, colour = edge),
+  edge = c(LEAD_COL, "grey40", "grey55", "grey40"), txt = c("grey10", "grey10", "grey40", "grey10"),
+  lty = c("solid", "solid", "22", "solid"))
+BW <- .38    # half box width, x units
+GAP <- .03   # space between an arrow and a box
+ARR <- data.table(x = NODE$x[-4] + BW + GAP, xend = NODE$x[-1] - BW - GAP,
+                  lty = c("solid", "22", "22"))
+HEAD <- arrow(length = unit(2.5, "pt"), type = "closed")
+ARC_Y <- .78
+LEG_Y <- -.86
+LEG <- data.table(x = c(1 - BW, 2.55), lty = c("solid", "22"),
+                  lab = c("Observed association", "Hypothesized mechanism"))
+f3m <- ggplot(NODE) +
+  geom_rect(aes(xmin = x - BW, xmax = x + BW, ymin = -.5, ymax = .5, colour = edge, linetype = lty),
             fill = "white", linewidth = .3) +
-  geom_text(aes(x, 0, label = lab, colour = txt), size = pt_size(6), lineheight = .95, family = FONT) +
-  # dashed shaft, then a short solid piece that carries the head (a dashed head draws broken)
-  geom_segment(data = ARR, aes(x = x, xend = xend - .04, y = 0, yend = 0),
-               linetype = "22", linewidth = .35, colour = "grey30") +
-  geom_segment(data = ARR, aes(x = xend - .05, xend = xend, y = 0, yend = 0), linewidth = .35,
-               colour = "grey30", arrow = arrow(length = unit(3, "pt"), type = "closed")) +
-  scale_colour_identity() +
-  coord_cartesian(xlim = c(1 - BW - .02, 4 + BW + .02), ylim = c(-.52, .52), expand = FALSE) +
-  labs(tag = "c") +
-  theme_void() + theme(plot.tag = theme_get()$plot.tag, plot.margin = theme_get()$plot.margin)
+  geom_text(aes(x, 0, label = lab, colour = txt), size = pt_size(5.5), lineheight = .95, family = FONT) +
+  # arrows between boxes: a dashed shaft ends in a short solid piece that carries the head
+  # (a dashed head draws broken)
+  geom_segment(data = ARR, aes(x = x, xend = xend - .05, y = 0, yend = 0, linetype = lty),
+               linewidth = .35, colour = "grey30") +
+  geom_segment(data = ARR, aes(x = xend - .06, xend = xend, y = 0, yend = 0), linewidth = .35,
+               colour = "grey30", arrow = HEAD) +
+  # observed genetic association of the risk allele with the disease, over the top
+  annotate("segment", x = 1, xend = 1, y = .5, yend = ARC_Y, linewidth = .35, colour = "grey30") +
+  annotate("segment", x = 1, xend = 4, y = ARC_Y, yend = ARC_Y, linewidth = .35, colour = "grey30") +
+  annotate("segment", x = 4, xend = 4, y = ARC_Y, yend = .5 + GAP, linewidth = .35, colour = "grey30",
+           arrow = HEAD) +
+  annotate("text", x = 2.5, y = ARC_Y, label = "Genetic association", vjust = -.4,
+           size = pt_size(5.5), colour = "grey20", family = FONT) +
+  # line-type key
+  geom_segment(data = LEG, aes(x = x, xend = x + .3, y = LEG_Y, yend = LEG_Y, linetype = lty),
+               linewidth = .35, colour = "grey30") +
+  geom_text(data = LEG, aes(x = x + .36, y = LEG_Y, label = lab), hjust = 0,
+            size = pt_size(5.5), colour = "grey20", family = FONT) +
+  scale_colour_identity() + scale_linetype_identity() +
+  coord_cartesian(xlim = c(1 - BW - .02, 4 + BW + .02), ylim = c(-1, 1.02), expand = FALSE, clip = "off") +
+  theme_void()
 
-# a over c on the left, the locus (b) on the right.
-left <- wrap_elements(full = f3a) / wrap_elements(full = f3c) + plot_layout(heights = c(6.5, 1))
-fig3 <- (wrap_elements(full = left) | wrap_elements(full = f3b)) + plot_layout(widths = c(100, 83))
+# a on the left spanning the full height; on the right b's tracks, its gene track and the
+# working model, all one panel (b).
+fig3 <- f3a + f3b + f3g + f3m +
+  plot_layout(design = "AB\nAC\nAD", widths = c(100, 83), heights = c(1, 0.07, 0.3))
 save_fig(fig3, file.path(out, "figures"), "09_novelty", 125, dpi = 350, raster_device = "ragg")
 
 # ---- supplementary: replication and protein features -------------------------------
@@ -218,39 +255,34 @@ stopifnot(wb[grp == "Unmatched", .N] == rd[study == "External Olink", n],
           !anyNA(wb[, .(beta_bf2, beta_western)]))
 ws <- wb[, .(r = cor(beta_bf2, beta_western), pct = 100 * mean(western_status == "replicated")),
          keyby = grp]
-# Key below the panel, as in a, so the long group names fit on one line with r and %.
+# Key below the panel, as in a; short group names (defined in the caption).
 W_COL <- c(Unmatched = WINE, Other = "grey60")
-W_LAB <- c(Unmatched = "Unmatched to prior CSF reports", Other = "Other signals not testable in BioFINDER-1")
-w_keys <- setNames(sprintf('"%s"~~italic(r) == "%.2f"*","~~"%.0f%%"', W_LAB[ws$grp], ws$r, ws$pct), ws$grp)
+W_LAB <- c(Unmatched = "Unmatched", Other = "Other untestable")
+w_keys <- setNames(sprintf('"%s:"~italic(r) == "%.2f"*","~"%.0f%%"', W_LAB[ws$grp], ws$r, ws$pct), ws$grp)
 setorder(wb, -grp)   # unmatched drawn on top
 s_a <- ggplot(wb, aes(beta_western, beta_bf2, colour = grp)) +
   geom_hline(yintercept = 0, linewidth = .2, colour = "grey70") +
   geom_vline(xintercept = 0, linewidth = .2, colour = "grey70") +
-  geom_point(size = 1.2, alpha = .75, shape = 16) +
+  geom_point(size = .9, alpha = .75, shape = 16) +
   scale_colour_manual(values = W_COL, breaks = c("Unmatched", "Other"),
-                      labels = function(x) parse(text = w_keys[x]), name = "Correlation, % replicated",
+                      labels = function(x) parse(text = w_keys[x]), name = NULL,
                       guide = guide_legend(override.aes = list(size = 2, alpha = 1))) +
   labs(tag = "b", title = "CSF", x = "Olink CSF study effect (replication)",
        y = "BioFINDER-2 effect (discovery)") +
   theme_bw(base_size = 7) +
   theme(panel.grid = element_blank(), axis.title = element_text(size = 7),
         axis.text = element_text(size = 6), plot.title = element_text(size = 7, hjust = .5),
-        # Right-aligned: the key is about as wide as the whole column.
-        legend.position = "bottom", legend.direction = "vertical", legend.justification = "right",
-        legend.text = element_text(size = 6), legend.title = element_text(size = 6, hjust = 0),
-        legend.key.size = unit(.6, "lines"), legend.key.spacing.y = unit(0, "pt"),
-        aspect.ratio = 1) + legend_box
+        axis.title.x = element_text(margin = margin(t = 2)), aspect.ratio = 1) + KEY_BELOW
 
 # BioFINDER-1 replication (a, two squares) and the Olink CSF study (b) in the first row,
 # amyloid-negative vs amyloid-positive (c, two squares) in the second: equal squares on a
 # 3-column grid so that they align, the last cell left empty.
-rp <- make_repl(read_repl(input), key_below = TRUE)
+rp <- make_repl(read_repl(input))
 am <- make_amyloid(input)
-s_fig <- ((rp[[1]] + labs(tag = "a")) + rp[[2]] + s_a +
-            (am[[1]] + labs(tag = "c")) + am[[2]] + plot_spacer()) +
-  plot_layout(ncol = 3, widths = c(1, 1, 1)) &
+rp[[1]] <- rp[[1]] + labs(tag = "a"); am[[1]] <- am[[1]] + labs(tag = "c")
+s_fig <- wrap_plots(rp, s_a, am, plot_spacer(), design = "AAB\nCCD") &
   theme_pgd() & theme(plot.tag = element_text(size = 8, face = "bold"))
-save_fig(s_fig, file.path(out, "figures"), "09_supp_replication", 160, dpi = 350, raster_device = "ragg",
+save_fig(s_fig, file.path(out, "figures"), "09_supp_replication", 140, dpi = 350, raster_device = "ragg",
          max_h_mm = FIG_H_MAX_SUPP_MM)
 
 # Protein features: all proteins by whether they carry a pQTL (from 02, sourced in its own

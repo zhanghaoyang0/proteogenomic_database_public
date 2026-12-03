@@ -23,7 +23,9 @@ highest clinical stage over the matching drug-disease indications.
 
 Outputs (output/):
   05b_drug_by_fluid_support.csv  matching drug evidence by mutually exclusive
-                                  CSF-only, plasma-only and shared support classes
+                                  CSF-only, plasma-only and shared support classes;
+                                  n_not_evaluable = supported pairs left out because
+                                  their outcome is not in the Open Targets study index
   05b_drug_supported.csv   supported pairs whose gene is a drug target, with the drugs
 """
 from __future__ import annotations
@@ -91,11 +93,24 @@ study["phenocode"] = study["studyId"].str.replace("FINNGEN_R12_", "", regex=Fals
 outc = pd.DataFrame({"outcome_id": pairs["outcome_id"].unique()})
 outc["phenocode"] = (outc["outcome_id"].str.replace(r"^finngen_R12_", "", regex=True)
                                        .str.replace(r"_meta_.*$", "", regex=True))
+# The Alzheimer's disease outcome is not a FinnGen study (05a replaces the FinnGen AD
+# endpoints with Uffelmann 2026); it takes the terms of FinnGen's own AD endpoint, the one
+# it replaced (review 2026-11-29 C4).
+outc.loc[outc["outcome_id"] == "ad_uffelmann_2026", "phenocode"] = "G6_ALZHEIMER"
 outc = outc.merge(study[["phenocode", "diseaseIds"]], on="phenocode", how="left")
 n_map = outc["diseaseIds"].map(lambda x: not isinstance(x, float) and x is not None and len(x) > 0).sum()
 print(f"outcomes mapped to an ontology term: {n_map} of {len(outc)}")
 if n_map < 0.8 * len(outc):
     die("fewer than 80% of outcomes map to Open Targets FinnGen R12 studies")
+# An outcome absent from the Open Targets study index has no terms, so its drug evidence
+# cannot be evaluated; counted as "no drug" it understated drug support (review 2026-11-29
+# C4). Open Targets' mapping is used as is, with no hand-made terms: such pairs are left
+# out of both output tables and counted per support class (n_not_evaluable).
+mapped = set(outc.loc[outc["diseaseIds"].map(
+    lambda x: not isinstance(x, float) and x is not None and len(x) > 0), "outcome_id"])
+pairs["drug_evaluable"] = pairs["outcome_id"].isin(mapped)
+unmapped = sorted(set(pairs.loc[pairs["supported"] & ~pairs["drug_evaluable"], "outcome_id"]))
+print(f"supported outcomes not in the Open Targets study index ({len(unmapped)}): {', '.join(unmapped)}")
 # The endpoint's own terms only, no descendants (see the docstring).
 outc_terms = (outc.explode("diseaseIds").dropna(subset=["diseaseIds"])
                   .rename(columns={"diseaseIds": "term"})[["outcome_id", "term"]].drop_duplicates())
@@ -143,9 +158,10 @@ if len(by_fluid) != int(pairs["supported"].sum()):
 
 fluid_rows = []
 for support in ["CSF-supported only", "Plasma-supported only", "Supported in both"]:
-    sub = by_fluid[by_fluid["support_class"] == support]
+    in_class = by_fluid["support_class"] == support
+    sub = by_fluid[in_class & by_fluid["drug_evaluable"]]
     if sub.empty:
-        die(f"no supported pairs in {support}")
+        die(f"no evaluable supported pairs in {support}")
     for label, cut in [("Clinical-stage drug", CLINICAL), ("Approved drug", APPROVED)]:
         n_with_drug = int((sub["drug_stage"] >= cut).sum())
         fluid_rows.append(dict(
@@ -154,6 +170,7 @@ for support in ["CSF-supported only", "Plasma-supported only", "Supported in bot
             n_pairs=len(sub),
             n_with_drug=n_with_drug,
             percent=100 * n_with_drug / len(sub),
+            n_not_evaluable=int((in_class & ~by_fluid["drug_evaluable"]).sum()),
         ))
 by_fluid_out = pd.DataFrame(fluid_rows)
 by_fluid_out.to_csv(OUT / "05b_drug_by_fluid_support.csv", index=False)
@@ -175,7 +192,7 @@ gdn = gd.merge(names, on="drug_id").sort_values(["stage", "drug_name"], ascendin
 gdn["label"] = gdn["drug_name"] + " (" + gdn["action"].str.lower() + ", " + gdn["stage"].map(STAGE_NAME) + ")"
 match = (gdn.groupby(key)["label"].agg(lambda s: "; ".join(list(s)[:5]))
             .rename("matching_drugs").reset_index())
-sup = (pairs[pairs["supported"] & pairs["is_target"]]
+sup = (pairs[pairs["supported"] & pairs["is_target"] & pairs["drug_evaluable"]]
          .merge(direction, on=key, how="left").merge(match, on=key, how="left")
          .merge(appr_any, on="ensembl_gene_id", how="left"))
 sup = sup.sort_values(["drug_stage", "gene"], ascending=[False, True])

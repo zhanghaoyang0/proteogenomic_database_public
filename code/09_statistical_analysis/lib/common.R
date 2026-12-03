@@ -169,11 +169,14 @@ norm_ids <- function(x)
          function(p) paste(sort(unique(p[p != ""])), collapse = "_"), character(1))
 
 # Brain eQTL colocalization of a CSF protein's own gene, from 04's tissue table (09d,
-# 09e): tested = a cognate coloc ran (status ok; no_sig_coloc means the eQTL had no
-# signal, so not tested); hit = a retained row with PP4 > COLOC_PP4.
+# 09e): tested = a cognate coloc ran, status "ok" or "no_sig_coloc" (a completed test
+# below the retention threshold, code/07_colocalization/functions_coloc.R pair_status;
+# review 2026-11-29 C3); hit = a retained row with PP4 > COLOC_PP4. The export keeps
+# one best row per unit, so tested counts identifiable completed tests, not every
+# tissue-level attempt.
 brain_coloc_sets <- function(tis_file) {
   tis <- fread(tis_file)[fluid == "CSF" & tissue_class == "Brain"]
   list(tis    = tis,
-       tested = tis[status == "ok" & cognate == TRUE, unique(protein_assay)],
+       tested = tis[status %in% c("ok", "no_sig_coloc") & cognate == TRUE, unique(protein_assay)],
        hit    = tis[coloc_retained == TRUE & PP4 > COLOC_PP4, unique(protein_assay)])
 }

@@ -16,6 +16,10 @@
 #   gwas/bf2/finemapping/protein/<trait>.finemapped.tsv.gz       CS members + PIP
 #   info/bf_protein/cs_dedup_map.tsv.gz     cross-window dedup (see 04_dedup_*.R)
 #
+# TYPE=metabolite (default protein) builds the same two tables under info/bf_metabolite/
+# from the metabolite .clumped files: a metabolite has no gene, so is_cis is FALSE and
+# gene/ensembl_gene_id are NA.
+#
 # The clump table is the authority on which loci exist. The identity
 #   (loci with >=1 CS) + (loci with none) == (distinct clump leads)
 # must hold exactly; we stop() if it does not rather than silently intersecting.
@@ -23,12 +27,16 @@
 suppressPackageStartupMessages(library(data.table))
 source(path.expand("code/lib/common.R"))   # FM_WINDOW_BP
 
-INFO      <- path.expand("./info/bf_protein")
+TYPE      <- Sys.getenv("TYPE", "protein")
+if (!TYPE %in% c("protein", "metabolite")) stop("TYPE must be protein or metabolite, got ", TYPE)
+INFO      <- path.expand(file.path("./info", paste0("bf_", TYPE)))
+FM_SUB    <- file.path("finemapping", TYPE)
 GWAS_ROOT <- path.expand(Sys.getenv("BF_GWAS_ROOT", GWAS_BASE))
 WINDOW    <- as.integer(Sys.getenv("BF_FM_WINDOW", FM_WINDOW_BP))  # 01_finemapping.R uses FM_WINDOW_BP
 COHORTS   <- "bf2"   # BF1 is not fine-mapped in the live pipeline (docs/project_status.md)
 
-CLUMP  <- file.path(INFO, "clump_lead_pqtl.csv.gz")
+CLUMP  <- if (TYPE == "protein") file.path(INFO, "clump_lead_pqtl.csv.gz") else
+  file.path(GWAS_ROOT, "bf2", "clump", "metabolite", "output_5e-8Pthres_1000kb_0.01r2")
 DEDUP  <- file.path(INFO, "cs_dedup_map.tsv.gz")
 OUT_S  <- file.path(INFO, "signals.tsv.gz")
 OUT_CS <- file.path(INFO, "credible_sets.tsv.gz")
@@ -37,7 +45,19 @@ assert_file <- function(p) if (!file.exists(p)) stop("Missing input: ", p)
 assert_file(CLUMP); assert_file(DEDUP)
 
 # ---- 1. loci from the clump table -------------------------------------------
-cl <- fread(CLUMP)
+read_metabolite_leads <- function(dir) {
+  source(file.path(REPO_ROOT, "code/lib/mhc.R"))   # mhc_variant()
+  files <- list.files(dir, pattern = "\\.clumped$", full.names = TRUE)
+  if (!length(files)) stop("no .clumped files in ", dir)
+  d <- rbindlist(lapply(files, function(f) {
+    x <- fread(f, select = c("CHR", "SNP", "BP", "P"))
+    if (nrow(x)) x[, protein_assay := gsub("^bf2__|\\.clumped$", "", basename(f))]
+    x
+  }), use.names = TRUE, fill = TRUE)
+  d[, `:=`(cohort = "bf2", is_cis = FALSE, in_mhc = mhc_variant(CHR, BP),
+           gene = NA_character_, ensembl_gene_id = NA_character_)]
+}
+cl <- if (TYPE == "protein") fread(CLUMP) else read_metabolite_leads(CLUMP)
 need <- c("cohort", "protein_assay", "SNP", "CHR", "BP", "P", "is_cis", "in_mhc",
           "gene", "ensembl_gene_id")
 if (!all(need %in% names(cl))) stop("clump_lead_pqtl.csv.gz missing: ",
@@ -62,7 +82,7 @@ sig[, `:=`(window_start = pmax(1L, pos - WINDOW), window_end = pos + WINDOW)]
 
 # ---- 2. credible sets from the finemapped files ------------------------------
 fm_files <- unlist(lapply(COHORTS, function(co)
-  list.files(file.path(GWAS_ROOT, co, "finemapping/protein"),
+  list.files(file.path(GWAS_ROOT, co, FM_SUB),
              pattern = "\\.finemapped\\.tsv\\.gz$", full.names = TRUE)))
 if (!length(fm_files)) stop("No .finemapped.tsv.gz under ", GWAS_ROOT)
 message("reading ", length(fm_files), " finemapped files ...")
@@ -86,8 +106,11 @@ if (anyNA(fm$is_cis)) stop(sum(is.na(fm$is_cis)), " credible sets have no is_cis
 # windows), but its freshness check cannot see the windows file: it is tracked in git, so
 # its mtime moves on every checkout. Recompute here and stop on a fit that predates a
 # window change.
-source(file.path(REPO_ROOT, "code/lib/cis_windows.R"))
-fm[, cis_now := in_cis_window(sub("^bf[12]__", "", trait), top_chr, top_pos, read_cis_windows(REPO_ROOT))]
+# A metabolite has no cis window: every credible set must be is_cis FALSE.
+if (TYPE == "protein") {
+  source(file.path(REPO_ROOT, "code/lib/cis_windows.R"))
+  fm[, cis_now := in_cis_window(sub("^bf[12]__", "", trait), top_chr, top_pos, read_cis_windows(REPO_ROOT))]
+} else fm[, cis_now := FALSE]
 stale_cis <- fm[cis_now != is_cis, unique(trait)]
 if (length(stale_cis))
   stop(length(stale_cis), " traits were fine-mapped with older cis windows (is_cis differs), e.g. ",
@@ -99,7 +122,7 @@ finemapped_traits <- sub("\\.finemapped\\.tsv\\.gz$", "", basename(fm_files))
 
 # Per-locus sidecars distinguish SuSiE failures from genuine runs with no CS.
 status_files <- unlist(lapply(COHORTS, function(co)
-  list.files(file.path(GWAS_ROOT, co, "finemapping/protein"),
+  list.files(file.path(GWAS_ROOT, co, FM_SUB),
              pattern = "\\.finemap_status\\.tsv\\.gz$", full.names = TRUE)))
 fm_status <- rbindlist(lapply(status_files, function(f) fread(
   f, select = c("trait", "clump_lead_snp", "finemap_status", "detail"))), fill = TRUE)
@@ -177,7 +200,9 @@ if (sig[in_mhc & n_cs > 0L, .N]) stop("MHC loci carry credible sets -- fine-mapp
 # so a cis trait left "not_finemapped" in a fine-mapped cohort is a failed or
 # skipped run, not a category.
 fm_cohorts <- unique(sub("__.*", "", finemapped_traits))
-miss <- sig[is_cis %in% TRUE & cohort %in% fm_cohorts & finemap_status == "not_finemapped", unique(trait)]
+# Every metabolite locus outside the MHC is meant to be fine-mapped (TYPE=metabolite).
+must_fm <- if (TYPE == "protein") sig$is_cis %in% TRUE else !sig$in_mhc
+miss <- sig[must_fm & cohort %in% fm_cohorts & finemap_status == "not_finemapped", unique(trait)]
 if (length(miss)) stop(length(miss), " cis traits have no .finemapped file, e.g. ",
                        paste(head(miss, 3), collapse = ", "), " -- re-run submit_01_finemapping_gwwide.sh")
 

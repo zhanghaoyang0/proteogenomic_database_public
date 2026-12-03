@@ -7,7 +7,7 @@
 #   d        coloc result rows of `type`: exposure_id, and outcome_id (disease
 #            types) or tissue (eQTL and brain pQTL types)
 #   type     protein_x_mb | protein_x_gtex | protein_x_sb | protein_x_bpq |
-#            protein_x_disease | mb_x_disease
+#            protein_x_disease | mb_x_disease | metabolite_x_disease | protein_x_metabolite
 #   ti       info/trait_info.csv: trait_id, trait_name, cohort, fluid
 #   regions  info/eqtl_region_info.csv: resource, region, label
 #   sp       code/lib/locus_plot_spec.json, parsed (labels, cohort_names)
@@ -17,7 +17,7 @@
 # labels$_panel_note.
 coloc_panel_titles <- function(d, type, ti, regions, sp) {
   types <- c("protein_x_mb", "protein_x_gtex", "protein_x_sb", "protein_x_bpq",
-             "protein_x_disease", "mb_x_disease")
+             "protein_x_disease", "mb_x_disease", "metabolite_x_disease", "protein_x_metabolite")
   if (!type %in% types) stop("coloc_panel_titles: unknown type ", type, call. = FALSE)
   miss <- setdiff(c("trait_id", "trait_name", "cohort", "fluid"), names(ti))
   if (length(miss)) stop("coloc_panel_titles: trait_info lacks ", paste(miss, collapse = ", "),
@@ -40,7 +40,12 @@ coloc_panel_titles <- function(d, type, ti, regions, sp) {
   ti_col <- function(col, id)
     as.character(ti[[col]])[match(as.character(id), as.character(ti$trait_id))]
 
-  exposure <- if (type == "mb_x_disease") {
+  # BF2 CSF metabolites are not in trait_info; their source is fixed.
+  cn <- unlist(sp$cohort_names)
+  mqtl <- fill(sp$labels$panel_mqtl, paste(if ("bf2" %in% names(cn)) cn[["bf2"]] else "bf2", "CSF", sep = ", "))
+  exposure <- if (type == "metabolite_x_disease") {
+    rep(mqtl, nrow(d))
+  } else if (type == "mb_x_disease") {
     # exposure_id is <tissue>_<ENSG>: a MetaBrain eQTL.
     fill(sp$labels$panel_eqtl,
          paste("MetaBrain", region("MetaBrain", sub("_ENSG[0-9]+$", "", d$exposure_id)), sep = ", "))
@@ -57,13 +62,14 @@ coloc_panel_titles <- function(d, type, ti, regions, sp) {
   outcome <- switch(type,
     # A disease panel takes the study's own trait name, which already reads as
     # name-plus-source: "Lewy body dementia (Chia 2021)".
-    protein_x_disease = , mb_x_disease = {
+    protein_x_disease = , mb_x_disease = , metabolite_x_disease = {
       nm <- ti_col("trait_name", d$outcome_id)
       ifelse(is.na(nm) | !nzchar(nm), as.character(d$outcome_id), nm)
     },
     # A brain pQTL partner is a protein track; its cohort and region in words
     # ("Knight_PC" -> "Knight ADRC parietal cortex").
     protein_x_bpq = fill(sp$labels$panel_pqtl, region("Brain pQTL", d$tissue)),
+    protein_x_metabolite = rep(mqtl, nrow(d)),
     {
       res <- c(protein_x_mb = "MetaBrain", protein_x_gtex = "GTEx",
                protein_x_sb = "SingleBrain")[[type]]

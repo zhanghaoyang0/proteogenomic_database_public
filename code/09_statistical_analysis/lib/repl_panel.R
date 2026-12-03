@@ -3,6 +3,12 @@
 # above the replication of previously unmatched associations in the same figure.
 # Needs data.table, ggplot2 and lib/fig_theme.R (FLUID_COL), loaded by the caller.
 
+# Keys below each panel, compact and without a title (the caption says what r and % are);
+# inside the panel their white box cut the reference lines (Supplementary Fig. 1, 2026-11-27).
+KEY_BELOW <- ggplot2::theme(legend.position = "bottom", legend.direction = "vertical",
+  legend.title = ggplot2::element_blank(), legend.text = ggplot2::element_text(size = 6),
+  legend.key.size = ggplot2::unit(0.55, "lines"), legend.key.spacing.y = ggplot2::unit(0, "pt"),
+  legend.margin = ggplot2::margin(0, 0, 0, 0), legend.box.spacing = ggplot2::unit(2, "pt"))
 read_repl <- function(out_dir) {
   f <- file.path(out_dir, "01a_fig1_replication.csv")
   if (!file.exists(f)) stop("Missing ", f, ": run 01a_pqtl_data.R first.")
@@ -16,7 +22,7 @@ read_repl <- function(out_dir) {
 # the distinction is left to the caption; 01a_pqtl_data.R defines them and the replication
 # rule. Colour is fluid, shape is cis (triangle) or trans (circle), as in Fig. 1.
 # Returns a two-plot patchwork, the y title on the left square only.
-make_repl <- function(d, key_below = FALSE) {
+make_repl <- function(d) {
   r <- copy(d)
   lim <- max(abs(c(r$bf2_beta, r$bf1_beta)), na.rm = TRUE)
   # Per fluid x cis/trans: correlation of the effects and the share replicated (same
@@ -27,7 +33,7 @@ make_repl <- function(d, key_below = FALSE) {
   one <- function(fl) {
     rf <- r[fluid_lab == fl]
     sf <- st[fluid_lab == fl]
-    keys <- setNames(sprintf('italic("%s")~~italic(r) == "%.2f"*","~~"%.0f%%"',
+    keys <- setNames(sprintf('italic("%s")*":"~italic(r) == "%.2f"*","~"%.0f%%"',
                              sf$cis_lab, sf$rho, sf$pct), as.character(sf$cis_lab))
     col <- FLUID_COL[[fl]]
     # BF1 on x: read left to right as "how did it hold up in BF1"; r is symmetric.
@@ -35,10 +41,10 @@ make_repl <- function(d, key_below = FALSE) {
       geom_hline(yintercept = 0, linewidth = 0.2, colour = "grey70") +
       geom_vline(xintercept = 0, linewidth = 0.2, colour = "grey70") +
       geom_abline(slope = 1, intercept = 0, linetype = "dashed", linewidth = 0.3) +
-      geom_point(aes(shape = cis_lab), colour = col, fill = col, size = 1.4, stroke = 0.35,
+      geom_point(aes(shape = cis_lab), colour = col, fill = col, size = 1.05, stroke = 0.3,
                  alpha = 0.7) +
       scale_shape_manual(values = c(cis = 24, trans = 21), labels = function(x) parse(text = keys[x]),
-                         name = "Correlation, % replicated", drop = FALSE,
+                         name = NULL, drop = FALSE,
                          guide = guide_legend(override.aes = list(size = 2.2, alpha = 1))) +
       coord_fixed(xlim = c(-lim, lim), ylim = c(-lim, lim)) +
       # The cohort names alone do not say which side is which; discovery/replication does.
@@ -46,17 +52,11 @@ make_repl <- function(d, key_below = FALSE) {
       theme_bw(base_size = 7) +
       theme(panel.grid = element_blank(), axis.title = element_text(size = 7),
             axis.text = element_text(size = 6), plot.title = element_text(size = 7, hjust = 0.5),
-            # Key inside the panel, bottom right (the points lie along the identity line,
-            # so that corner is empty), or below it with key_below.
-            legend.position = if (key_below) "bottom" else "inside",
-            legend.position.inside = c(0.98, 0.02), legend.direction = "vertical",
-            legend.justification = if (key_below) "center" else c(1, 0),
-            legend.text = element_text(size = 6), legend.title = element_text(size = 6, hjust = 0),
-            legend.key.size = unit(0.6, "lines"), legend.key.spacing.y = unit(0, "pt")) +
-      legend_box
+            axis.title.x = element_text(margin = margin(t = 2))) +
+      KEY_BELOW
   }
-  # y title on the left square only; each square keeps its x title.
-  one("CSF") | (one("Plasma") + labs(y = NULL))
+  # y title on the left square only, one x title for both (collected)
+  (one("CSF") | (one("Plasma") + labs(y = NULL))) + plot_layout(axis_titles = "collect_x")
 }
 
 # BF2 effects in amyloid-negative vs amyloid-positive participants (Supplementary Fig. 1c),
@@ -76,7 +76,7 @@ make_amyloid <- function(out_dir, fdr_max = 0.05) {
   one <- function(fl) {
     rf <- r[fluid == fl]
     sf <- st[fluid == fl]
-    keys <- setNames(sprintf('italic("%s")~~italic(r) == "%.2f"', sf$cis_lab, sf$rho),
+    keys <- setNames(sprintf('italic("%s")*":"~italic(r) == "%.2f"', sf$cis_lab, sf$rho),
                      as.character(sf$cis_lab))
     col <- FLUID_COL[[fl]]
     hit <- rf[fdr_int < fdr_max]
@@ -84,23 +84,22 @@ make_amyloid <- function(out_dir, fdr_max = 0.05) {
       geom_hline(yintercept = 0, linewidth = 0.2, colour = "grey70") +
       geom_vline(xintercept = 0, linewidth = 0.2, colour = "grey70") +
       geom_abline(slope = 1, intercept = 0, linetype = "dashed", linewidth = 0.3) +
-      geom_point(aes(shape = cis_lab), colour = col, fill = col, size = 1.4, stroke = 0.35,
+      geom_point(aes(shape = cis_lab), colour = col, fill = col, size = 1.05, stroke = 0.3,
                  alpha = 0.7) +
       geom_point(data = hit, aes(shape = cis_lab), colour = "black", fill = "red3", size = 2,
                  stroke = 0.4, show.legend = FALSE) +
       scale_shape_manual(values = c(cis = 24, trans = 21), labels = function(x) parse(text = keys[x]),
-                         name = "Correlation", drop = FALSE,
+                         name = NULL, drop = FALSE,
                          guide = guide_legend(override.aes = list(size = 2.2, alpha = 1))) +
       coord_fixed(xlim = c(-lim, lim), ylim = c(-lim, lim)) +
-      labs(title = fl, x = expression("A" * beta * "-negative effect"),
+      # no fluid title: c sits under a, whose columns are titled CSF and Plasma
+      labs(title = NULL, x = expression("A" * beta * "-negative effect"),
            y = expression("A" * beta * "-positive effect")) +
       theme_bw(base_size = 7) +
       theme(panel.grid = element_blank(), axis.title = element_text(size = 7),
             axis.text = element_text(size = 6), plot.title = element_text(size = 7, hjust = 0.5),
-            legend.position = "bottom", legend.direction = "vertical",
-            legend.text = element_text(size = 6), legend.title = element_text(size = 6, hjust = 0),
-            legend.key.size = unit(0.6, "lines"), legend.key.spacing.y = unit(0, "pt")) +
-      legend_box
+            axis.title.x = element_text(margin = margin(t = 2))) +
+      KEY_BELOW
   }
-  one("CSF") | (one("Plasma") + labs(y = NULL))
+  (one("CSF") | (one("Plasma") + labs(y = NULL))) + plot_layout(axis_titles = "collect_x")
 }

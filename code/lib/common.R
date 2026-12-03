@@ -10,6 +10,8 @@ GWAS_BASE <- path.expand("~/db/shared_data/gwas")
 CLUMP_SUBDIR <- "output_5e-8Pthres_1000kb_0.01r2"
 COLOC_ROOT <- path.expand("~/db/shared_data/coloc")
 MR_ROOT    <- path.expand("~/db/shared_data/mr")
+# MR arms (source2outcome), one directory each under MR_ROOT (mr/README.md "Naming").
+MR_ARMS    <- c("protein2disease", "metabolite2disease", "protein2metabolite")
 # The LD reference (1000 Genomes phase 3 EUR, hg19; PLINK bfile prefix) for clump,
 # fine-mapping, dedup and the locus plots.
 LD_REF     <- path.expand("~/db/shared_data/ref_geno/1kg_v3/EUR")

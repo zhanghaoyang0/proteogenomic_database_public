@@ -230,16 +230,17 @@ fwrite(joint_out, out_pairs)
 plasma_genes <- annot[fluid == "Plasma", unique(gene)]
 gd <- unique(pair[joint_sig == TRUE, .(gene, outcome_id, disease, disease_category)])
 arm <- merge(gd[, .(fluid = c("CSF", "Plasma")), by = names(gd)],
-             pair[, .(joint = any(joint_sig), tested = any(mr_ok & coloc_tested)),
+             pair[, .(joint = any(joint_sig), mr = any(mr_ok), tested = any(mr_ok & coloc_tested)),
                   by = .(gene, outcome_id, fluid)],
              by = c("gene", "outcome_id", "fluid"), all.x = TRUE)
-arm[is.na(joint), joint := FALSE][is.na(tested), tested := FALSE]
+arm[is.na(joint), joint := FALSE][is.na(mr), mr := FALSE][is.na(tested), tested := FALSE]
 w <- dcast(arm, gene + outcome_id + disease + disease_category ~ fluid,
-           value.var = c("joint", "tested"))
+           value.var = c("joint", "mr", "tested"))
 csf_only <- w[joint_CSF == TRUE & joint_Plasma == FALSE]
 csf_only[, why_plasma := fcase(
   !(gene %in% plasma_genes), "not on plasma panel",
-  tested_Plasma == FALSE, "no plasma cis instrument",
+  mr_Plasma == FALSE, "no plasma cis instrument",
+  tested_Plasma == FALSE, "no plasma colocalization result",   # MR done, coloc not (1129 C2)
   default = "plasma tested, not significant")]
 csf_only <- merge(
   csf_only[, .(gene, outcome_id, disease, disease_category, why_plasma)],
@@ -251,12 +252,13 @@ out_csf <- file.path(dirname(out_summary), "05a_disease_csf_only_pairs.csv")
 fwrite(csf_only, out_csf)
 
 # The mirror for plasma-only pairs (2026-11-21, review 1121-N7): why CSF did not support
-# them, with the same three reasons.
+# them, with the same four reasons.
 csf_genes <- annot[fluid == "CSF", unique(gene)]
 plasma_only <- w[joint_Plasma == TRUE & joint_CSF == FALSE]
 plasma_only[, why_csf := fcase(
   !(gene %in% csf_genes), "not on CSF panel",
-  tested_CSF == FALSE, "no CSF cis instrument",
+  mr_CSF == FALSE, "no CSF cis instrument",
+  tested_CSF == FALSE, "no CSF colocalization result",   # MR done, coloc not (1129 C2)
   default = "CSF tested, not significant")]
 plasma_only <- merge(
   plasma_only[, .(gene, outcome_id, disease, disease_category, why_csf)],

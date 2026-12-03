@@ -36,7 +36,7 @@ NOV7       <- file.path(OUT_DIR, "07_novelty_credible_sets.csv.gz")
 WO_DIR     <- path.expand("~/db/shared_data/pqtl_ref/western_csf_olink")
 WO_S4      <- file.path(WO_DIR, "table_s4_olink_analytes.csv")
 WO_GCST    <- file.path(WO_DIR, "gwas_catalog_studies.csv")
-LOOKUP_DIR <- file.path(WO_DIR, "lookup")
+LOOKUP_DIR <- path.expand("~/db/shared_data/projects/proteogenomic_database/western_lookup")  # our extracts
 OUT        <- file.path(OUT_DIR, "07c_western_replication.csv")
 P_REP      <- 0.05
 
@@ -83,15 +83,28 @@ message(sprintf("CSF signals: %d; protein analysed in Western: %d; ambiguous stu
                 nrow(sig), sig[!is.na(w_olink_id), .N], sig[ambiguous == TRUE, .N]))
 
 # ---- pass 1: anything left to download? --------------------------------------------
+# The lookup files hold only the rsIDs requested when they were downloaded. The download
+# script records that list in LOOKUP_DIR/requested_rsids.txt once every file is in; if
+# the credible sets now need an rsID outside it, every file is fetched again (review
+# 2026-11-29 C6). The list only grows, so a fetch never drops a variant still needed.
 acc <- unique(sig[!is.na(accession), .(accession, ftp_dir)])
 acc[, file := file.path(LOOKUP_DIR, paste0(accession, ".tsv.gz"))]
-todo <- acc[!file.exists(file)]
+need <- sort(unique(cs[cs_key %in% sig[!is.na(accession), cs_key] & startsWith(snp, "rs"), snp]))
+req_file <- file.path(LOOKUP_DIR, "requested_rsids.txt")
+have <- if (file.exists(req_file)) readLines(req_file) else character(0)
+stale <- !all(need %in% have)
+todo <- if (stale) acc else acc[!file.exists(file)]
 if (nrow(todo)) {
+  if (stale) message(sum(!need %in% have), " needed rsIDs are not in ", req_file,
+                     " (or it is missing): every Western study is fetched again")
   fwrite(todo[, .(accession, url = sprintf("%s/%s.tsv.gz", ftp_dir, accession))],
          file.path(TMP_DIR, "07c_western_download.tsv"), sep = "\t", col.names = FALSE)
-  writeLines(unique(cs[cs_key %in% sig[!is.na(accession), cs_key] & startsWith(snp, "rs"), snp]),
-             file.path(TMP_DIR, "07c_western_rsids.txt"))
-  message(nrow(todo), " of ", nrow(acc), " Western studies not yet in ", LOOKUP_DIR,
+  # Rewrite the rsID list only when it changes: the download script refetches a file
+  # older than this list, so an unchanged list lets an interrupted download resume.
+  rs_file <- file.path(TMP_DIR, "07c_western_rsids.txt")
+  rs_new <- sort(unique(c(need, have)))
+  if (!file.exists(rs_file) || !identical(readLines(rs_file), rs_new)) writeLines(rs_new, rs_file)
+  message(nrow(todo), " of ", nrow(acc), " Western studies to fetch into ", LOOKUP_DIR,
           "; lists written to ", TMP_DIR, ". Next:\n",
           "  sbatch code/09_statistical_analysis/07c_western_download.sh\n",
           "then run this script again.")

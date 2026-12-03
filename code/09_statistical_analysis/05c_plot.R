@@ -5,7 +5,7 @@
 #
 # Main figure since 2026-10-27 (assembled at the end of this file):
 #   panel a    neurological link matrix (05d_link_matrix.R, sourced)
-#   panels b-c CD58 - multiple sclerosis and GRN - Alzheimer disease locus panels
+#   panels b-c EGFR (CSF only) and GRN (both fluids) - Alzheimer disease locus panels
 #              (05g_locus_plot.R, sourced)
 #   panel d    drug evidence across CSF-only, plasma-only and shared genetic support
 # Built here but no longer in the main figure: the category dumbbell (now
@@ -57,7 +57,7 @@ d <- s[evidence == "MR + coloc",
          n = n_unique_proteins, n_tested = n_tested_genes)]
 # Display labels shared with Supplementary Fig. coloc (04c): "All tested" and "Head-to-head"
 # (2026-11-26; "All testable" was renamed).
-ANALYSIS_LAB <- c(`All testable` = "All tested", `Head-to-head` = "Head-to-head")
+ANALYSIS_LAB <- c(`Head-to-head` = "Head-to-head", `All testable` = "All tested")
 stopifnot(all(d$analysis %in% names(ANALYSIS_LAB)))
 d[, analysis := factor(ANALYSIS_LAB[analysis], levels = ANALYSIS_LAB)]
 # Every category must appear in both fluids, or a dumbbell would lose one end.
@@ -163,11 +163,31 @@ db[, `:=`(support_class = factor(support_class, levels = rev(support_levels)),
 if (!setequal(levels(db$support_class), rev(support_levels)) ||
     !setequal(levels(db$drug_evidence), c("Clinical-stage drug", "Approved drug")))
   stop("unexpected drug-support classes")
-# One 100% bar per class, in three parts: pairs with a drug for the same disease (Phase I or
-# later), pairs whose gene is the target of a drug approved for another disease only (the
-# Results' repurposing count), and the rest. Both drug parts come from the pair table
+# Per class, pairs with a drug for the same disease (Phase I or later) and pairs whose gene
+# is the target of a drug approved for another disease only (the Results' repurposing
+# count). Both drug parts come from the pair table
 # (05b_drug_supported.csv, the supported pairs whose gene is a drug target) and must agree
 # with the class totals of 05b_drug_by_fluid_support.csv.
+# The class totals must describe the current 05a results, not an earlier run (review
+# 2026-11-29 C1): recount the supported gene x outcome pairs from 05a, complexes expanded
+# to their subunit genes as in 05b.
+pe <- merge(fread(file.path(OUT_DIR, "05a_disease_pair_evidence_tested.csv.gz"),
+                  select = c("protein_assay", "outcome_id", "fluid", "joint_sig"))[joint_sig %in% TRUE],
+            fread(file.path(OUT_DIR, "00_kept_assays.csv"), select = c("protein_assay", "ensembl_gene_id")),
+            by = "protein_assay")
+pe <- pe[, .(ensembl_gene_id = unlist(strsplit(ensembl_gene_id, ",", fixed = TRUE))),
+         by = .(protein_assay, outcome_id, fluid)]
+pe <- pe[, .(support_class = if (uniqueN(fluid) == 2L) "Supported in both"
+                             else if (fluid[1] == "CSF") "CSF-supported only" else "Plasma-supported only"),
+         by = .(ensembl_gene_id, outcome_id)][, .N, by = support_class]
+# 05b leaves out pairs whose outcome is not in the Open Targets study index (n_not_evaluable).
+chk <- merge(pe, db[drug_evidence == "Clinical-stage drug",
+                    .(support_class = as.character(support_class), n_pairs = n_pairs + n_not_evaluable)],
+             by = "support_class", all = TRUE)
+if (chk[, anyNA(N) || anyNA(n_pairs) || any(N != n_pairs)]) {
+  print(chk)
+  stop("05b drug classes do not match the current 05a supported pairs; rerun 05b_drug_support.py")
+}
 dw <- dcast(db, support_class ~ drug_evidence, value.var = c("n_with_drug", "n_pairs"))
 setnames(dw, c("support_class", "n_clin", "n_appr", "n", "n_dup"))
 stopifnot(dw[, all(n == n_dup & n_appr <= n_clin)])
@@ -184,49 +204,43 @@ dc <- dcast(dc, support_class ~ part, value.var = "N", fill = 0L)
 dw <- merge(dw, dc, by = "support_class", all.x = TRUE)
 for (k in c("Same disease", "Other disease")) set(dw, which(is.na(dw[[k]])), k, 0L)
 stopifnot(dw[, all(`Same disease` == n_clin)], dw[, all(`Same disease` + `Other disease` <= n)])
-dw[, Neither := n - `Same disease` - `Other disease`]
 dw[, support_label := factor(CLS_LAB[as.character(support_class)], levels = rev(CLS_LAB))]
-seg <- melt(dw, id.vars = c("support_label", "n"), measure.vars = names(DRUG_ALPHA),
-            variable.name = "part", value.name = "k")
-seg[, `:=`(part = factor(part, levels = rev(names(DRUG_ALPHA))), pct = 100 * k / n)]
-# segment counts inside the bar where they fit; the class total at the bar's end
-seg <- seg[order(support_label, -as.integer(part))][, mid := cumsum(pct) - pct / 2, by = support_label]
 ROW_COL <- c(`CSF only` = FLUID_COL[["CSF"]], `Plasma only` = FLUID_COL[["Plasma"]], Both = "grey35")
-p_drug <- ggplot(seg, aes(pct, support_label, fill = support_label, alpha = part)) +
+# Two small multiples on one 0-20% axis, left a drug for the same disease (Phase I+), right
+# a drug approved for another disease only: each part from its own baseline, so the classes
+# compare directly (stacked, the second part started at different places). Labels give the
+# percentage and the count; n per class in the row labels.
+D_MAX <- 20
+dw[, row_lab := sprintf("%s (n = %d)", support_label, n)]
+dl <- melt(dw, id.vars = c("support_label", "row_lab", "n"),
+           measure.vars = c("Same disease", "Other disease"), variable.name = "part", value.name = "k")
+dl[, `:=`(pct = 100 * k / n,
+          part = factor(part, levels = c("Same disease", "Other disease"),
+                        labels = c("Drug for the same disease\n(Phase I+)",
+                                   "Drug approved for\nanother disease")),
+          row_lab = factor(row_lab, levels = dw[order(support_label), row_lab]))]
+stopifnot(nrow(dl) == 6, dl[, all(pct < D_MAX - 5)])
+ROW_COL2 <- setNames(ROW_COL[as.character(dw$support_label)], dw$row_lab)
+p_drug <- ggplot(dl, aes(pct, row_lab, fill = row_lab)) +
   geom_col(width = 0.62) +
-  geom_text(data = seg[part != "Neither" & pct >= 2], aes(mid, support_label, label = k,
-                                                          colour = part == "Same disease"),
-            inherit.aes = FALSE, size = pt_size(5.5), family = FIG_FAMILY, show.legend = FALSE) +
-  geom_text(data = dw, aes(100, support_label, label = paste0("n = ", n)), inherit.aes = FALSE,
-            hjust = -0.1, size = pt_size(5.5), family = FIG_FAMILY) +
-  scale_fill_manual(values = ROW_COL, guide = "none") +
-  scale_colour_manual(values = c(`TRUE` = "white", `FALSE` = "grey10"), guide = "none") +
-  # The key shows the opacity steps in a neutral grey; each bar carries its class colour.
-  scale_alpha_manual(values = DRUG_ALPHA, breaks = names(DRUG_ALPHA),
-                     labels = c(`Same disease` = "Drug for the same disease (Phase I+)",
-                                `Other disease` = "Approved drug for another disease only",
-                                Neither = "Neither"),
-                     name = NULL, guide = guide_legend(override.aes = list(fill = "grey30"))) +
-  scale_x_continuous(limits = c(0, 112), breaks = seq(0, 100, 25),
+  geom_text(aes(label = sprintf("%s%% (%d)", formatC(pct, format = "f", digits = 1), k)),
+            hjust = -0.12, size = pt_size(5.5), family = FIG_FAMILY) +
+  facet_wrap(~ part, nrow = 1) +
+  scale_fill_manual(values = ROW_COL2, guide = "none") +
+  scale_x_continuous(limits = c(0, D_MAX), breaks = seq(0, D_MAX, 5),
                      expand = expansion(mult = c(0, 0))) +
-  # two-line, rotated labels keep the column's left axis narrow, so b's y titles sit by
-  # its axis
-  scale_y_discrete(labels = function(x) sub(" ", "\n", x)) +
-  # "associations", as in the Results; "jointly supported" read as "supported in both fluids"
   labs(x = "Protein\u2013disease associations (%)", y = NULL) +
-  guides(alpha = guide_legend(nrow = 1, override.aes = list(fill = "grey30"))) +
   base_theme +
   theme(panel.grid.major = element_blank(), axis.ticks.length = unit(2, "pt"),
-        axis.text.y = element_text(size = 6, angle = 90, hjust = 0.5, lineheight = 0.9),
-        legend.position = "bottom", legend.justification = "center",
-        legend.margin = margin(t = -1))
+        axis.text.y = element_text(size = 6), strip.background = element_blank(),
+        strip.text = element_text(size = 6.2, lineheight = 0.9), panel.spacing.x = unit(10, "pt"))
 
 
 
 
 # ---- assemble ----------------------------------------------------------------
 # Redesigned 2026-10-27: a, the neurological protein-disease link matrix (05d); b-c, the
-# CD58 (CSF only) and GRN (both fluids) locus panels (05g); d, drug support. The
+# EGFR (CSF only) and GRN (both fluids) locus panels (05g); d, drug support. The
 # figure's argument is the fluid difference, then two mechanisms, then that supported
 # pairs are worth something. The novel-link forest above is its own supplementary
 # figure; the approved-drug table is named in the text.
@@ -238,7 +252,7 @@ load_panels <- function(file) {
 }
 p_matrix <- load_panels("05d_link_matrix.R")$p_matrix
 loc <- load_panels("05g_locus_plot.R")
-p_b <- loc$case_column("CD58")
+p_b <- loc$case_column("EGFR")
 p_c <- loc$case_column("GRN")
 p_b[[1]] <- p_b[[1]] + labs(tag = "b")
 p_c[[1]] <- p_c[[1]] + labs(tag = "c")

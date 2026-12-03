@@ -1,10 +1,10 @@
 #!/usr/bin/env Rscript
 
-# Collect protein2disease MR results. Merge existing collected results with any
+# Collect one MR arm's results (MR_ARM). Merge existing collected results with any
 # new tmp_chunks/chunk_*.tsv rows, dedupe by (exposure_id, outcome_id), filter to
 # the current mr_pair.csv.gz universe, then SPLIT by outcome source:
-#   - mr_protein2disease.tsv        : FinnGen only (the manuscript table)
-#   - mr_protein2disease_other.tsv  : Other outcomes (data others need; not in article)
+#   - mr_<arm>.tsv.gz      : FinnGen only (the manuscript table)
+#   - mr_<arm>_other.tsv   : Other outcomes (data others need; not in article)
 # Raw ivw_p only — multiple-testing correction is deliberately NOT applied here
 # (correction strategy undecided; do it downstream on the chosen universe).
 # Cleanup tmp_chunks/ only if row counts look complete.
@@ -19,11 +19,15 @@ SCRIPT_DIR <- (function() {
 source(file.path(SCRIPT_DIR, "functions_db.R"))
 
 
-MR_DIR     <- file.path(MR_ROOT, "protein2disease")
+# MR_ARM names the arm (MR_ARMS in ../lib/common.R); submit_mr_chunks.sh exports it.
+ARM <- Sys.getenv("MR_ARM", "")
+if (!ARM %in% MR_ARMS)
+  stop("set MR_ARM to one of ", paste(MR_ARMS, collapse = ", "), ", not '", ARM, "'", call. = FALSE)
+MR_DIR     <- file.path(MR_ROOT, ARM)
 TMP_DIR    <- file.path(MR_DIR, "tmp_chunks")
 PAIR_FILE  <- file.path(MR_DIR, "info", "mr_pair.csv.gz")
-RESULT     <- file.path(MR_DIR, "result", "mr_protein2disease.tsv.gz")  # gzipped source of truth
-RESULT_OTH <- file.path(MR_DIR, "result", "mr_protein2disease_other.tsv")  # plain (small; read as-is downstream)
+RESULT     <- file.path(MR_DIR, "result", paste0("mr_", ARM, ".tsv.gz"))  # gzipped source of truth
+RESULT_OTH <- file.path(MR_DIR, "result", paste0("mr_", ARM, "_other.tsv"))  # plain (small; read as-is downstream)
 DB_FILE    <- file.path(MR_DIR, "mr.db")
 dir.create(dirname(RESULT), showWarnings = FALSE, recursive = TRUE)
 
