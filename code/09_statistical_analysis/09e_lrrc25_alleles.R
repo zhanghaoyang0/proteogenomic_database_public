@@ -16,7 +16,7 @@ for (f in c(file.path(OUT_DIR, "09e_lrrc25_tracks.csv.gz"), SB_MG)) if (!file.ex
 tr <- fread(file.path(OUT_DIR, "09e_lrrc25_tracks.csv.gz"))
 need <- c("AD GWAS", "CSF pQTL", "Plasma pQTL")
 stopifnot(all(need %in% tr$track))
-tr_lead <- tr[, .SD[which.min(P)], by = track]
+tr_lead <- tr[track %in% need, .SD[which.min(P)], by = track]   # the eQTL lead comes from the full file below
 lead_of <- setNames(tr_lead$SNP, tr_lead$track)
 x <- tr[SNP == SNP_ID & track %in% need, .(signal = track, ea = EA, nea = NEA, beta = BETA, se = SE, p = P)]
 mg <- fread(SB_MG)

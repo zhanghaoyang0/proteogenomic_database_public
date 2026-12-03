@@ -11,18 +11,19 @@
 #   gtex       GTEx multi-tissue eQTL
 #   sb         SingleBrain single-nucleus eQTL ("tissue" is a cell type)
 #   metabrain  MetaBrain bulk brain eQTL
+#   bpq        FunGen xQTL brain pQTL ("tissue" is cohort_region; added 2026-11-21)
 #
-# Usage: prep_eqtl_cis_loci.R <gtex|sb|metabrain> <manifest_out>
+# Usage: prep_eqtl_cis_loci.R <gtex|sb|metabrain|bpq> <manifest_out>
 
 suppressPackageStartupMessages({ library(data.table); library(parallel) })
 
 args     <- commandArgs(trailingOnly = TRUE)
 CHAIN    <- args[1]
 MANIFEST <- args[2]
-RESOURCE <- c(gtex = "gtex", sb = "singlebrain", metabrain = "metabrain")[CHAIN]   # dir under gwas/ and info/
-COLOC    <- c(gtex = "gtex", sb = "sb", metabrain = "mb")[CHAIN]                   # coloc/protein_x_<COLOC>
+RESOURCE <- c(gtex = "gtex", sb = "singlebrain", metabrain = "metabrain", bpq = "fungen_xqtl")[CHAIN]   # dir under gwas/ and info/
+COLOC    <- c(gtex = "gtex", sb = "sb", metabrain = "mb", bpq = "bpq")[CHAIN]                   # coloc/protein_x_<COLOC>
 if (is.na(RESOURCE) || is.na(MANIFEST))
-  stop("usage: prep_eqtl_cis_loci.R <gtex|sb|metabrain> <manifest_out>")
+  stop("usage: prep_eqtl_cis_loci.R <gtex|sb|metabrain|bpq> <manifest_out>")
 
 source(path.expand("code/lib/common.R"))   # GWAS_BASE, write_if_changed
 PROT_LIST <- file.path(COLOC_ROOT, sprintf("protein_x_%s/info/protein_list.csv", COLOC))

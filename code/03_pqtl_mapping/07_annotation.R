@@ -207,7 +207,7 @@ if (length(data_lines)) {
 }
 
 # Lift key=value annotations out of the Extra field into dedicated columns so
-# downstream consumers (e.g. projects/proteogenomic_database) get clean gene symbols. SYMBOL is
+# downstream consumers get clean gene symbols. SYMBOL is
 # the gene the variant sits in; NEAREST is the nearest gene (for intergenic hits).
 get_extra <- function(x, key) {
   val <- sub(sprintf(".*(?:^|;)%s=([^;]*).*", key), "\\1", x, perl = TRUE)

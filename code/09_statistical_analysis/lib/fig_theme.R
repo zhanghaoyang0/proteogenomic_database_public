@@ -56,10 +56,10 @@ save_fig <- function(fig, out_dir, name, height_mm, width_mm = FIG_W_MM,
   message("Saved: ", f, " (", width_mm, " x ", height_mm, " mm)")
 }
 
-# A key drawn inside a panel: white box with a thin black frame, as the in-panel labels of
-# Fig. 6c,d, so points behind it do not show through and it reads as a key, not data.
+# A key drawn inside a panel: white fill, so points behind it do not show through, and no
+# frame (2026-11-26): keys and in-panel labels are unframed in every figure.
 legend_box <- ggplot2::theme(
-  legend.background = ggplot2::element_rect(fill = "white", colour = "black", linewidth = 0.25),
+  legend.background = ggplot2::element_rect(fill = "white", colour = NA),
   legend.margin = ggplot2::margin(2, 3, 2, 3))
 
 # Axis text and titles for the multi-panel figures (03c, 10d): 6 and 7 pt, inside the 5-7 pt range.
@@ -136,7 +136,7 @@ theme_compact <- function() ggplot2::theme_classic(base_size = 7, base_family = 
     legend.margin = ggplot2::margin(0, 0, 0, 0), legend.box.spacing = ggplot2::unit(2, "pt"),
     strip.background = ggplot2::element_blank(), strip.text = ggplot2::element_text(size = 6.5, face = "plain"),
     panel.grid = ggplot2::element_blank(), plot.margin = ggplot2::margin(3, 4, 3, 3))
-# Protein-level tertiles in the clinical figures (12d, 12e): the beta ends, low blue and high
+# Protein-level tertiles in the clinical figures (12e): the beta ends, low blue and high
 # red, with a grey middle, so Fig. 6 reads blue as lower and red as higher throughout.
 LEVEL_COL <- c(Low = BETA_COL[["low"]], Middle = "grey60", High = BETA_COL[["high"]])
 # Gene-set source in the hotspot enrichment panel (Supplementary Fig. 1b): the three GO
@@ -157,7 +157,7 @@ GW_LINE <- ggplot2::geom_hline(yintercept = -log10(5e-8), linetype = 3, colour =
                                linewidth = .3)
 
 # The theme sets the font of titles and axes only; text layers (P labels, the region
-# names lib/brain_maps.R adds) keep the default font unless given one (12d, 12e).
+# names lib/brain_maps.R adds) keep the default font unless given one (12e).
 font_layers <- function(p) {
   for (l in p$layers) if (inherits(l$geom, c("GeomText", "GeomLabel", "GeomTextRepel", "GeomLabelRepel")))
     l$aes_params$family <- FIG_FAMILY

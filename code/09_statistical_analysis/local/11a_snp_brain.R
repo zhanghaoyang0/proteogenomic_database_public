@@ -1,15 +1,15 @@
 #!/usr/bin/env Rscript
-# LOCAL (Mac). Variant -> regional brain structure in cognitively unimpaired BF2
-# participants, following Lu et al.'s rs5848 manuscript (Fig. 1; docs/ref of
-# archive/lina_rs5848): rs5848 is run first to check this script against that figure,
-# then the same code runs for the variants the atlas prioritizes.
+# LOCAL (Mac). Variant or protein level -> regional brain structure in cognitively
+# unimpaired BF2 participants.
 #
-#   cross-sectional, first MRI:  y ~ dose + age + sex + APOE e4 carrier + PC1-5      (lm)
+#   cross-sectional, first MRI:  y ~ dose + age + sex + APOE e4 carrier + PC1-10     (lm)
 #   longitudinal, all MRIs:      y ~ dose*years + age*years + sex*years + e4*years
-#                                    + PC1-5 + (years | sid)                       (lmer)
+#                                    + PC1-10 + (years | sid)                      (lmer)
+# PC1-10 as in the GWAS, for a genotype exposure only: protein mode has no PCs (a protein
+# level is not a genotype; review 2026-11-21, C1/C2).
 # y: FreeSurfer (longitudinal stream, aseg_vol_* / aparc_*) regional volume / ICV per
 # hemisphere, regional cortical thickness, and bilateral hippocampus and inferior
-# lateral ventricle (HV, ILV; mean of L and R, / ICV) as in the manuscript.
+# lateral ventricle (HV, ILV; mean of L and R, / ICV).
 # CU = baseline cognitive status Normal or SCD.
 #
 # Writes summary statistics only (no participant rows):
@@ -38,9 +38,10 @@ source("code/09_statistical_analysis/lib/local_data.R")
 source("code/09_statistical_analysis/lib/local_outcomes.R")   # load_mri_cu
 
 OUT_DIR <- "output"
-PCS <- paste0("pc", 1:5)
 PROTEINS <- Sys.getenv("PROTEINS")
 PROT_MODE <- nzchar(PROTEINS)
+PCS <- if (PROT_MODE) character(0) else paste0("pc", 1:10)
+PC_TERM <- if (length(PCS)) paste(" +", paste(PCS, collapse = " + ")) else ""   # formula text
 LONG_ALL <- Sys.getenv("LONG_ALL") == "1"
 LONG_PRIMARY <- c("primary", "thickness composite")
 OUT_NAME <- Sys.getenv("OUT_NAME", "11a_snp_brain")
@@ -77,8 +78,8 @@ fit_cross <- function(d, y) {
 }
 fit_long <- function(d, y) {
   # time interactions for age, sex, e4 and (protein mode) mean_protein; PCs as main effects
-  f <- as.formula(paste(y, "~", paste0(c("g", setdiff(fx, PCS)), " * years", collapse = " + "), "+",
-                        paste(PCS, collapse = " + "), "+ (years | sid)"))
+  f <- as.formula(paste0(y, " ~ ", paste0(c("g", setdiff(fx, PCS)), " * years", collapse = " + "),
+                         PC_TERM, " + (years | sid)"))
   m <- tryCatch(suppressMessages(lmer(f, d, control = lmerControl(optimizer = "bobyqa"))),
                 error = function(e) NULL)
   if (is.null(m)) return(data.table(beta = NA_real_, se = NA_real_, p = NA_real_, std_beta = NA_real_,

@@ -10,6 +10,9 @@
 #                               with the MS lead): an attenuated, sub-threshold
 #                               effect, not an absent one (found 2026-10-27)
 #   GRN  - Alzheimer disease    joint support in both fluids, peaks aligned
+#   SERPINF2, EGFR - Alzheimer disease   CSF-only candidates to replace CD58 (Mac
+#                               request 2026-11-26: CD58's MR direction runs against
+#                               the known biology)
 #
 # The plasma track is drawn even when it has no fine-mapped signal, so the reader sees
 # what the plasma GWAS does at the locus. PIP is NA where a track has no SuSiE fit.
@@ -39,15 +42,18 @@ GENE_BED <- file.path(COLOC_ROOT, "info/ensembl87_grch37_genes.bed.gz")   # via 
 COLOC_FILE <- file.path(COLOC_ROOT, "protein_x_disease/result/coloc_protein_x_disease.tsv")
 
 CASES <- data.table(
-  gene = c("CD58", "GRN"),
-  outcome_id = c("G6_MS_meta_fin_ukbb_mvp", "finngen_R12_G6_ALZHEIMER_meta_fin_ukbb"),
-  disease = c("Multiple sclerosis", "Alzheimer disease")
+  gene = c("CD58", "GRN", "SERPINF2", "EGFR"),
+  outcome_id = c("G6_MS_meta_fin_ukbb_mvp", rep("ad_uffelmann_2026", 3)),
+  outcome_src = c("FinnGen meta-analysis", rep("Other", 3)),
+  disease = c("Multiple sclerosis", rep("Alzheimer disease", 3))
 )
 
-clean_path <- function(trait) path.expand(file.path(
-  GWAS_BASE,
-  if (startsWith(trait, "bf2__")) "bf2/clean/protein" else "finngen/clean",
-  paste0(trait, ".tsv.gz")))
+clean_path <- function(trait, src = NULL) {
+  sub <- if (startsWith(trait, "bf2__")) "bf2/clean/protein"
+         else if (!is.null(src) && src == "Other") "other/clean"
+         else "finngen/clean"
+  path.expand(file.path(GWAS_BASE, sub, paste0(trait, ".tsv.gz")))
+}
 
 # ---- assays and coloc rows ------------------------------------------------------
 kept <- fread(file.path(OUT_DIR, "00_kept_assays.csv"))[
@@ -62,8 +68,10 @@ cod <- merge(cod, CASES, by = c("gene", "outcome_id"))
 cod <- cod[coloc_reported(status, primary, PP4)]
 setorder(cod, gene, fluid, -PP4)
 best <- cod[, .SD[1], by = .(gene, fluid)]
-# CD58 colocalizes in CSF only, GRN in both: anything else means the inputs moved
-stopifnot(setequal(best[, paste(gene, fluid)], c("CD58 CSF", "GRN CSF", "GRN Plasma")),
+# CD58, SERPINF2 and EGFR colocalize in CSF only, GRN in both: anything else means
+# the inputs moved
+stopifnot(setequal(best[, paste(gene, fluid)],
+                   c("CD58 CSF", "GRN CSF", "GRN Plasma", "SERPINF2 CSF", "EGFR CSF")),
           best[, all(PP4 > PP4_STRONG)])   # code/lib/common.R
 
 # The coloc result behind each panel; 05g reads disease and disease_lead. The MR
@@ -88,8 +96,8 @@ fit_pip <- function(path, chr) {
   d[, .(pos, pip, in_cs = snp %in% cs_snp)]
 }
 
-track_rows <- function(trait, chr, from, to, label, fit = NULL) {
-  ss <- fread(clean_path(trait), select = c("CHR", "POS", "SNP", "P"))[
+track_rows <- function(trait, chr, from, to, label, fit = NULL, src = NULL) {
+  ss <- fread(clean_path(trait, src), select = c("CHR", "POS", "SNP", "P"))[
     CHR == chr & POS >= from & POS <= to]
   if (!nrow(ss)) stop("no variants in window for ", trait)
   # one row per position, the most significant, so the PIP and r2 joins cannot double
@@ -114,7 +122,7 @@ for (i in seq_len(nrow(CASES))) {
   pfit <- fit_pip(protein_susie_path(protein_src(csf$exposure_id), csf$exposure_id,
                                      csf$lead_snp), chr)
   from <- min(pfit$pos); to <- max(pfit$pos)
-  dfit <- fit_pip(disease_susie_path("finngen", cs$outcome_id, csf$o_lead), chr)
+  dfit <- fit_pip(disease_susie_path(cs$outcome_src, cs$outcome_id, csf$o_lead), chr)
 
   pl <- best[gene == cs$gene & fluid == "Plasma"]
   plfit <- if (nrow(pl)) fit_pip(protein_susie_path(protein_src(pl$exposure_id),
@@ -122,12 +130,12 @@ for (i in seq_len(nrow(CASES))) {
   pl_assay <- kept[gene == cs$gene & fluid == "Plasma", exposure_id]
 
   d <- rbind(
-    track_rows(cs$outcome_id, chr, from, to, "Disease", dfit),
+    track_rows(cs$outcome_id, chr, from, to, "Disease", dfit, src = cs$outcome_src),
     track_rows(csf$exposure_id, chr, from, to, "CSF", pfit),
     track_rows(pl_assay, chr, from, to, "Plasma", plfit))
 
   # r2 to the disease lead, the variant every track is read against
-  lead_pos <- fread(clean_path(cs$outcome_id), select = c("SNP", "POS"))[
+  lead_pos <- fread(clean_path(cs$outcome_id, cs$outcome_src), select = c("SNP", "POS"))[
     SNP == csf$o_lead, POS[1]]
   ld <- ld_r2(chr, from, to, csf$o_lead, ref_pos = lead_pos)
   if (is.null(ld)) stop("no LD for ", cs$gene)

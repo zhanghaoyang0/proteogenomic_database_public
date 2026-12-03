@@ -222,7 +222,8 @@ gene_bed_init <- function(bed) {
   if (!grepl("grch37", basename(bed), ignore.case = TRUE))
     stop("gene BED must be a GRCh37 cache, got: ", basename(bed))
   if (!file.exists(bed)) stop("Missing gene BED: ", bed)
-  g <- fread(cmd = paste("zcat", shQuote(bed)), header = FALSE,
+  # gzip -dc, not zcat: macOS zcat wants .Z and returns nothing for a .gz.
+  g <- fread(cmd = paste("gzip -dc", shQuote(bed)), header = FALSE,
              col.names = c("CHR", "START", "END", "STRAND", "ENSG", "SYMBOL", "TYPE"))
   g <- g[TYPE == "protein_coding" & !grepl("^ENSG", SYMBOL)]
   g[, CHR := as.character(CHR)]

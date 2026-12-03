@@ -24,7 +24,8 @@ pheno_clean_dir <- file.path(genome_dir, "pheno/clean")
 dir.create(pheno_clean_dir, showWarnings = FALSE, recursive = TRUE)
 MIN_IMPUTED_OVERLAP <- 0.9   # share of kept IIDs that must be in the imputed psam
 
-norm_id <- function(x) {
+# Not code/lib/ids.R norm_id: maps empty/NA tokens to NA and keeps a trailing ".0".
+clean_key_id <- function(x) {
   x <- trimws(as.character(x))
   x[x %in% c("", "NA", "NaN", "NULL", "<NA>")] <- NA_character_
   x
@@ -74,7 +75,7 @@ pet <- fread(pheno_ids, select = c("sid", SAMPLE_ID_COLS), colClasses = "charact
 if (!all(c("sid", SAMPLE_ID_COLS) %in% names(pet))) {
   stop("id table lacks: ", paste(setdiff(c("sid", SAMPLE_ID_COLS), names(pet)), collapse = ", "))
 }
-for (j in names(pet)) set(pet, j = j, value = norm_id(pet[[j]]))
+for (j in names(pet)) set(pet, j = j, value = clean_key_id(pet[[j]]))
 pheno_sids <- unique(na.omit(pet$sid))
 pheno_ambiguous <- unique(skey(pheno_sids)[duplicated(skey(pheno_sids))])
 pheno_sid <- setNames(pheno_sids, skey(pheno_sids))[!duplicated(skey(pheno_sids))]
@@ -104,7 +105,7 @@ read_iids <- function(path) {
     if (is.na(col)) stop("no IID or #IID column in ", path)
     iid <- d[[col]]
   }
-  unique(norm_id(iid))
+  unique(clean_key_id(iid))
 }
 
 build_key <- function(label, xlsx, sid_rx, raw_samples, imputed_psam, out) {
@@ -122,7 +123,7 @@ build_key <- function(label, xlsx, sid_rx, raw_samples, imputed_psam, out) {
   iid_cols <- grep("^IID", names(raw), value = TRUE)
   fid_cols <- grep("^FID", names(raw), value = TRUE)
   if (!length(iid_cols)) stop(label, ": xlsx has no IID column")
-  hits <- sapply(iid_cols, function(j) sum(zstrip(norm_id(raw[[j]])) %in% geno_z))
+  hits <- sapply(iid_cols, function(j) sum(zstrip(clean_key_id(raw[[j]])) %in% geno_z))
   k <- which.max(hits)
   message("  genotyped IIDs per xlsx IID column: ",
           paste(sprintf("%s %d", iid_cols, hits), collapse = ", "), " -> using ", iid_cols[k])
@@ -131,7 +132,7 @@ build_key <- function(label, xlsx, sid_rx, raw_samples, imputed_psam, out) {
   cols <- c(fid_cols[k], iid_cols[k], pick_first(names(raw), sid_rx))
   raw <- raw[, ..cols]
   setnames(raw, c("FID", "IID", "sid"))
-  for (j in names(raw)) set(raw, j = j, value = norm_id(raw[[j]]))
+  for (j in names(raw)) set(raw, j = j, value = clean_key_id(raw[[j]]))
   raw <- raw[!is.na(IID) & !is.na(sid)]
   message("  xlsx rows with sid and IID: ", nrow(raw))
 

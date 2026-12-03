@@ -267,51 +267,69 @@ make_trans_hotspot_fig <- function() {
 
 # 01_pqtl_architecture.png b, top: per Olink plasma lead, the closest same-type SomaScan
 # signal for the same target (13's comparison), as one stacked bar per cis / trans.
+# The bar labels and the key are drawn inside the panel (in y units of bar thickness, bar
+# 1 = trans at the bottom): as y-axis text the labels widened the y-axis-text column that
+# patchwork shares between a, the bars and the scatter, which pushed the y-axis titles of
+# a and the scatter far from their axes; as strips or a top key they added rows above the
+# panel, which patchwork matched in c and so shrank c. With no panel border the inside
+# key reads as a top key, and the bars and the scatter below stay together.
 make_platform_overlap <- function(d = plat_d) {
-  n <- d[, .N, by = .(signal_type, comparison)]
-  tot <- d[, .N, by = signal_type]
-  ggplot(n, aes(N, signal_type, fill = comparison)) +
-    geom_col(position = position_fill(reverse = TRUE), width = 0.7) +
+  bar <- c(trans = 0.5, cis = 2.4)   # bar centres; each label sits above its bar
+  n <- d[, .N, by = .(signal_type, comparison)][, y := bar[as.character(signal_type)]]
+  tot <- d[, .N, by = signal_type][, `:=`(
+    y = bar[as.character(signal_type)] + 0.6,
+    lab = paste0("italic(", signal_type, ")~'('*italic(n)*' = ", prettyNum(N, big.mark = ","), ")'"))]
+  stopifnot(!anyNA(n$y), !anyNA(tot$y))
+  ggplot(n, aes(N, y)) +
+    geom_col(aes(fill = comparison), orientation = "y", width = 1,
+             position = position_fill(reverse = TRUE)) +
+    geom_text(data = tot, aes(x = 0, label = lab), parse = TRUE, hjust = 0, vjust = 0,
+              size = pt_size(7), family = FIG_FAMILY) +
     scale_fill_manual(values = PLATFORM_COL, name = NULL,
                       labels = c(`exact lead` = "Same lead", `same locus` = "Within 1 Mb",
                                  `different locus` = "Beyond 1 Mb",
                                  `no SomaScan signal` = "No signal"),
                       guide = guide_legend(nrow = 2, byrow = TRUE)) +
     scale_x_continuous(labels = function(x) paste0(100 * x, "%"), breaks = c(0, 0.5, 1),
-                       expand = expansion(mult = c(0, 0.06))) +
-    scale_y_discrete(limits = rev(levels(d$signal_type)),
-                     labels = function(x) parse(text = paste0(
-                       "italic(", x, ")~'('*italic(n)*' = ", format(tot[match(x, signal_type), N], big.mark = ","), ")'"))) +
+                       expand = expansion(mult = c(0, 0.03))) +
+    # 3.7-5.4: room for the two-row key above the cis label.
+    scale_y_continuous(limits = c(0, 5.4), expand = expansion(0)) +
     labs(x = "Proportion of Olink leads", y = NULL) +
     theme_bw(base_size = 7) +
     theme(panel.grid = element_blank(), panel.border = element_blank(),
-          axis.ticks.y = element_blank(), axis.text = element_text(size = 6),
-          axis.title.x = element_text(size = 7),
-          legend.position = "bottom", legend.justification = "left",
-          legend.margin = margin(-2, 0, 0, 0), legend.key.size = unit(6, "pt"))
+          axis.ticks.y = element_blank(), axis.text.y = element_blank(),
+          axis.text.x = element_text(size = 6), axis.title.x = element_text(size = 7),
+          legend.position = "inside", legend.position.inside = c(0, 1),
+          legend.justification.inside = c(0, 1), legend.margin = margin(0, 0, 0, 0),
+          legend.background = element_blank())
 }
 
 # 01_pqtl_architecture.png b, bottom: Olink and SomaScan effects of the exact leads with
-# harmonized alleles; plasma orange, cis / trans shapes as in a.
+# harmonized alleles; plasma orange, cis / trans shapes as in a. The shape key carries the
+# same-direction counts and sits in the empty discordant corner (Olink > 0, SomaScan < 0).
 make_platform_scatter <- function(d = plat_d) {
   s <- d[!is.na(concordant_direction)]
-  lab <- s[, .(k = sum(concordant_direction), n = .N), by = signal_type][order(signal_type)]
-  lab <- paste0("atop('Same direction', ", paste0("italic(", lab$signal_type, ")~'", lab$k, "/", lab$n, "'",
-                                                  collapse = "*','~"), ")")
+  lab <- s[, .(k = sum(concordant_direction), n = .N), by = signal_type]
+  key <- setNames(sprintf("italic(%s)~'%d/%d'", lab$signal_type, lab$k, lab$n), lab$signal_type)
   lim <- range(c(s$olink_beta, s$soma_beta_aligned))
   ggplot(s, aes(olink_beta, soma_beta_aligned, shape = signal_type)) +
     geom_hline(yintercept = 0, linewidth = 0.2, colour = "grey70") +
     geom_vline(xintercept = 0, linewidth = 0.2, colour = "grey70") +
     geom_abline(slope = 1, intercept = 0, linetype = "dashed", linewidth = 0.3) +
     geom_point(colour = FLUID_COL[["Plasma"]], size = 1, alpha = 0.7) +
-    annotate("text", x = lim[1], y = lim[2], label = lab, parse = TRUE,
-             hjust = 0, vjust = 1, size = pt_size(6)) +
-    scale_shape_manual(values = c(cis = 17, trans = 16), guide = "none") +
+    scale_shape_manual(values = c(cis = 17, trans = 16), name = "Same direction",
+                       labels = function(x) parse(text = key[x]),
+                       guide = guide_legend(override.aes = list(alpha = 1, size = 1.3))) +
     coord_cartesian(xlim = lim, ylim = lim) +
-    labs(x = "Olink effect", y = "SomaScan effect") +
+    labs(x = "Olink effect (β)", y = "SomaScan effect (β)") +
     theme_bw(base_size = 7) +
     theme(panel.grid = element_blank(), axis.text = element_text(size = 6),
-          axis.title = element_text(size = 7))
+          axis.title = element_text(size = 7),
+          legend.position = "inside", legend.position.inside = c(1, 0),
+          legend.justification.inside = c(1, 0),
+          legend.background = element_blank(), legend.key = element_blank(),
+          legend.key.size = unit(6, "pt"), legend.key.spacing.y = unit(0, "pt"),
+          legend.margin = margin(0, 3, 2, 0))
 }
 
 # 01_pqtl_architecture.png: the genome map (a) above the plasma Olink--SomaScan
@@ -335,10 +353,10 @@ make_section1_fig <- function() {
   # One analysis, one tag: the scatter is the lower half of b.
   sct  <- make_platform_scatter() + gutter(t = 6)
   # One 13-column grid so b's left edge stays aligned with a's: a:strip 10:3 as before,
-  # b:c 4:9.
+  # b:c 4:9. Row heights keep a and c at their earlier size (b's key is inside its panel now).
   (map + prop + hot + ovl + sct) +
     plot_layout(design = "AAAAAAAAAABBB\nDDDDCCCCCCCCC\nEEEECCCCCCCCC",
-                heights = c(100, 20, 50)) &
+                heights = c(93, 31, 46)) &
     theme_pgd() &
     theme(plot.tag = element_text(size = 8, face = "bold"),
           plot.tag.position = "topleft", plot.tag.location = "plot")

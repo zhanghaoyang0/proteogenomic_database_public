@@ -31,15 +31,8 @@ for (d in list(tj, sv)) d[, level := factor(ter[as.character(genotype)], levels 
 # Drawn at the final size (183 mm wide): text 5-7 pt, panel letters 8 pt bold.
 TXT <- 6 / .pt   # geom_text size for 6-pt text
 TXT7 <- 7 / .pt  # the A/T schematic beside a
+TXT_P <- 5.4 / .pt  # the P row of a, four long values side by side
 # font_layers() is in lib/fig_theme.R.
-# Region-name boxes: the default repel run lets the four subcortical names touch in
-# a panel this narrow; push harder and run longer instead.
-pad_labels <- function(p) {
-  for (l in p$layers) if (inherits(l$geom, "GeomLabelRepel")) {
-    l$geom_params$box.padding <- unit(.15, "lines"); l$geom_params$force <- 3
-    l$geom_params$max.time <- 3; l$geom_params$max.iter <- 1e5 }
-  p
-}
 base <- theme_bw(base_size = 7) + theme(panel.grid.minor = element_blank(),
   strip.background = element_blank(), strip.text = element_text(size = 7),
   axis.text = element_text(size = 6), legend.text = element_text(size = 6),
@@ -62,7 +55,9 @@ curve <- function(g, progression = FALSE, show_y = TRUE) {
   } else {
     d <- tj[gene == g]
     lab <- ct[gene == g & model == "mPACC, CU" & term == "years:g",
-      .(fluid, lab = sub("italic(P)", "italic(P)[interaction]", p_expr(p), fixed = TRUE))]
+      # beta of the protein level x time term: mPACC change per year per SD of protein level
+      .(fluid, lab = sprintf('"\u03b2"[interaction]~"%s;"~%s',
+                             sub("-", "\u2212", sprintf("%.3f", est)), p_expr(p)))]
     p <- ggplot(d, aes(years, fit, colour = level, fill = level)) +
       geom_ribbon(aes(ymin = fit - 1.96*se, ymax = fit + 1.96*se), alpha = .15, colour = NA) +
       geom_line(linewidth = .45) + coord_cartesian(xlim = c(0,5), ylim = mpacc_lim) + labs(y = "mPACC")
@@ -71,21 +66,31 @@ curve <- function(g, progression = FALSE, show_y = TRUE) {
   # Bottom left: survival curves are still near 1 there, trajectories lie above it.
   # Inset from the frame so the text clears the bottom tick label and gridline.
   # One line per panel (HR, P and events together), so there is no second line to align.
-  # White box with a thin black frame, so the curves and bands behind do not cut through it.
+  # White fill without a frame (keys elsewhere have none), so the curves and bands behind do
+  # not cut through the text.
   p <- p + geom_label(data = lab, aes(x = -Inf, y = -Inf, label = lab), inherit.aes = FALSE,
        parse = TRUE, hjust = -.06, vjust = -.6, size = TXT, colour = "grey20", fill = "white",
-       border.colour = "black", linewidth = .25, label.padding = unit(1.5, "pt")) +
-    # One title row: protein and fluid in each strip ("NPTX2 · CSF"), no protein title above.
-    facet_wrap(~fluid, nrow = 1, labeller = as_labeller(function(x) paste(g, "\u00b7", x))) +
+       border.colour = NA, linewidth = 0, label.padding = unit(1.5, "pt")) +
+    # Fluid strips on c only: the protein heads both rows (header() above c), and d keeps
+    # c's columns, so its strips are empty.
+    facet_wrap(~fluid, nrow = 1, labeller = as_labeller(function(x)
+      if (progression) rep("", length(x)) else as.character(x))) +
     scale_colour_manual(values = cols, name = "Protein level") +
     scale_fill_manual(values = cols, guide = "none") +
     labs(x = "Years from baseline") + base
   # wider x padding, shared with the risk row below, so its edge numbers sit under the ticks
-  if (progression) p <- p + scale_x_continuous(expand = expansion(add = RISK_PAD))
+  if (progression) p <- p + scale_x_continuous(expand = expansion(add = RISK_PAD)) +
+    theme(strip.text = element_text(margin = margin(0, 0, 0, 0)))
   if (!show_y) p <- p + theme(axis.title.y = element_blank(), axis.text.y = element_blank(),
                               axis.ticks.y = element_blank())
   font_layers(p)
 }
+# Protein over its CSF | plasma columns of c and d, ruled like a nested column title. Its
+# panel is aligned by patchwork with the curve panels below, so the rule spans both.
+header <- function(g) font_layers(ggplot() +
+  annotate("text", x = .5, y = .72, label = g, size = 7 / .pt) +
+  annotate("segment", x = .005, xend = .995, y = .12, yend = .12, linewidth = .3, colour = "grey30") +
+  coord_cartesian(xlim = c(0, 1), ylim = c(0, 1), expand = FALSE, clip = "off") + theme_void())
 # Number at risk under each progression panel: the whole model sample (the curves are
 # adjusted predictions for tertile medians, not observed groups), at the axis breaks.
 RISK_T <- c(0, 2, 4, 6); RISK_PAD <- .5
@@ -127,10 +132,10 @@ pa <- ggplot(pp, aes(cat, P)) +
   scale_fill_manual(values = cat_col, guide = "none") +
   scale_colour_manual(values = cat_col, guide = "none") +
   geom_text(data = pt[group != "Other"], aes(cat, ymax * 2, label = p_expr(p_P)), parse = TRUE,
-            size = TXT, colour = "grey20", inherit.aes = FALSE) +
+            size = TXT_P, colour = "grey20", inherit.aes = FALSE) +
   # Above Other, in the P row: says what each group's P is tested against.
   annotate("text", x = 1, y = ymax * 2, label = 'italic(P)~"versus Other"', parse = TRUE,
-           size = TXT, colour = "grey20") +
+           size = TXT_P, colour = "grey20") +
   scale_y_log10(expand = expansion(mult = c(.05, .12))) + scale_x_discrete(labels = xlab_n) +
   labs(x = NULL, y = "Clinical effect heterogeneity") + base +
   theme(panel.grid.major.x = element_blank())
@@ -144,14 +149,14 @@ ot[, `:=`(outcome_type = factor(outcome_type, levels = rev(OT)), group = factor(
           sig = (p_vs_other < 0.05) %in% TRUE)]
 pb <- ggplot(ot, aes(group, outcome_type)) +
   geom_tile(aes(fill = median_P), colour = "white", linewidth = .6) +
-  geom_tile(data = ot[sig == TRUE], fill = NA, colour = "grey15", linewidth = .4,
+  geom_tile(data = ot[sig == TRUE], fill = NA, colour = "grey15", linewidth = .25,
             width = .92, height = .88) +
   # white numbers on the darkest cells
   geom_text(aes(label = sprintf("%.1f", median_P), colour = median_P > 5), size = TXT) +
   scale_colour_manual(values = c(`FALSE` = "grey15", `TRUE` = "white"), guide = "none") +
   scale_fill_gradient(low = "white", high = STAGE_COL[["Core"]], trans = "log10") +
   scale_x_discrete(position = "bottom") +   # group sizes are on the boxplot axis
-  labs(x = NULL, y = NULL) + base +
+  labs(x = NULL, y = NULL, title = "Median heterogeneity") + base +
   theme(panel.grid = element_blank(), panel.border = element_blank(), axis.ticks = element_blank(),
         legend.position = "none")   # each cell carries its value
 pa <- font_layers(pa); pb <- font_layers(pb)
@@ -191,8 +196,8 @@ wanted <- unique(as.data.frame(atlas)[grepl("hippocampus|lateral ventricle",
 wanted <- wanted[grepl("^Left-", wanted$label), ]
 mp <- lapply(c("CSF", "Plasma"), function(fl)
   brain(d[fluid == fl & label %in% atlas$data$label], atlas, lim,
-    fl, "Std. beta per SD", label_ns = FALSE, names = wanted, max_labels = 2) |>
-    font_layers() |> pad_labels() + theme_maps)
+    fl, "Standardized \u03b2", label_ns = FALSE, names = wanted, max_labels = 2) |>
+    font_layers() + theme_maps)
 # Each colour bar stands upright to the right of its own maps, its title turned 90 degrees
 # (2026-11-12): under the maps, the bar row took height the maps need.
 leg_right <- theme(legend.position = "right", legend.direction = "vertical",
@@ -207,7 +212,7 @@ surface_data[, label := to_dk(region)]
 surface_lim <- max(abs(surface_data$std_beta), na.rm = TRUE)
 surface_plots <- lapply(c("CSF", "Plasma"), function(fl)
   brain(surface_data[fluid == fl], dk, surface_lim,
-    fl, "Std. beta per SD per year", label_ns = FALSE, max_labels = 2,
+    fl, "Standardized \u03b2 per year", label_ns = FALSE, max_labels = 2,
     position = position_brain(hemi ~ side)) |>
     font_layers() + theme_maps)
 leg_surf <- cowplot::get_legend(surface_plots[[1]] + leg_right)
@@ -217,26 +222,31 @@ surface <- wrap_plots(surface_plots, nrow = 1) & theme(legend.position = "none")
 # Block titles in their own row, so they line up although the two blocks differ in height.
 head_txt <- function(x) wrap_elements(full = grid::textGrob(x, gp = grid::gpar(fontsize = 7,
   fontfamily = FIG_FAMILY)))
-maps <- wrap_plots(list(head_txt("NCAM1, baseline subcortical volume"), plot_spacer(),
-                        head_txt("NCAM1, longitudinal cortical thickness"), plot_spacer(),
-                        wrap_elements(full = subcortical), wrap_elements(full = leg_sub),
+# The protein is named once, as a row label left of the maps.
+row_txt <- wrap_elements(full = grid::textGrob("NCAM1", rot = 90, gp = grid::gpar(fontsize = 7,
+  fontfamily = FIG_FAMILY)))
+maps <- wrap_plots(list(plot_spacer(), head_txt("Baseline subcortical volume"), plot_spacer(),
+                        head_txt("Longitudinal cortical thickness"), plot_spacer(),
+                        row_txt, wrap_elements(full = subcortical), wrap_elements(full = leg_sub),
                         wrap_elements(full = surface), wrap_elements(full = leg_surf)),
-  nrow = 2, widths = c(1, 0.1, 1.15, 0.1), heights = c(0.07, 1))
+  nrow = 2, widths = c(0.05, 1, 0.1, 1.15, 0.1), heights = c(0.07, 1))
 # A single grid aligns cognition and progression rows, including the legend space.
 # Row c: mPACC, row d: progression with its number-at-risk row; NPTX2 block left, NCAM1 right.
-clinical <- list(curve(genes[1]) + labs(tag = "c"), curve(genes[2], show_y = FALSE),
+# Tag c on the header row, so the header sits right above the fluid strips.
+clinical <- list(header(genes[1]) + labs(tag = "c"), header(genes[2]),
+                 curve(genes[1]), curve(genes[2], show_y = FALSE),
                  curve(genes[1], progression = TRUE) + labs(tag = "d"),
                  curve(genes[2], progression = TRUE, show_y = FALSE),
                  risk_row(genes[1]), risk_row(genes[2], show_y = FALSE))
 # axis_titles = "collect": one "Years from baseline" per row
-bottom <- wrap_plots(clinical, ncol = 2, heights = c(1, 1, .16), guides = "collect",
+bottom <- wrap_plots(clinical, ncol = 2, heights = c(.14, 1, 1, .16), guides = "collect",
                      axis_titles = "collect") &
   theme(legend.position = "bottom", legend.box.spacing = unit(0, "pt"))   # legend close to the risk row
 # top and bottom nested, not wrapped: their tags then sit in the same column as c, and
 # the final theme_pgd() reaches their text.
 # one panel: b shares the group definitions drawn at its left
-top <- (ps + labs(tag = "a")) + pa + pb + plot_layout(widths = c(.55, 1.55, .6))
+top <- (ps + labs(tag = "a")) + pa + pb + plot_layout(widths = c(.45, 1.6, .62))
 fig <- wrap_plots(list(top, wrap_elements(full = maps) + labs(tag = "b"), bottom),
-  ncol = 1, heights = c(.5, .75, 1)) &
+  ncol = 1, heights = c(.5, .58, 1.2)) &
   theme(plot.tag = element_text(size = 8, face = "bold"))
 save_fig(fig & theme_pgd(), file.path(out_dir, "figures"), "12_clinical_integrated", 170)

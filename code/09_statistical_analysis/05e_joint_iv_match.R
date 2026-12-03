@@ -31,7 +31,8 @@ source("code/09_statistical_analysis/lib/common.R")     # COLOC_PP4, coloc_repor
 PAIR     <- "output/05a_disease_pair_evidence.csv.gz"
 OUT      <- "output/05e_joint_iv_match.csv"
 IV_FILE  <- file.path(MR_ROOT, "protein2disease/info/mr_iv.tsv.gz")
-OC_DIR   <- file.path(GWAS_BASE, "finngen/clean")
+OC_DIR_FG <- file.path(GWAS_BASE, "finngen/clean")
+OC_DIR_OT <- file.path(GWAS_BASE, "other/clean")        # ad_uffelmann_2026
 COLOC    <- file.path(COLOC_ROOT, "protein_x_disease/result/coloc_protein_x_disease.tsv")
 LEAD     <- "info/bf_protein/clump_lead_pqtl.csv.gz"
 CORES    <- as.integer(Sys.getenv("SLURM_CPUS_PER_TASK", "1"))
@@ -63,7 +64,8 @@ iv_all <- split(iv_all[!is.na(SNP) & exposure_id %in% pair$exposure_id], by = "e
 by_outcome <- split(pair, by = "outcome_id")
 res <- mclapply(names(by_outcome), function(oid) {
   p <- by_outcome[[oid]]
-  f <- file.path(OC_DIR, paste0(oid, ".tsv.gz"))
+  f <- file.path(if (startsWith(oid, "finngen_") || grepl("_meta_fin_ukbb(_mvp)?$", oid)) OC_DIR_FG else OC_DIR_OT,
+                 paste0(oid, ".tsv.gz"))
   if (!file.exists(f)) stop("outcome file not found: ", f)
   snps <- unique(unlist(lapply(p$exposure_id, function(e) iv_all[[e]]$SNP)))
   oc <- fread(f, select = c("SNP", "EA", "NEA", "EA_FREQ", "BETA", "SE", "P", "N"))[SNP %in% snps]

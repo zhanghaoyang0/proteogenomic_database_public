@@ -19,7 +19,9 @@ ensg_file = if (length(args) >= 6 && nzchar(args[6])) args[6] else file.path(rep
 qc_dir    = if (length(args) >= 7 && nzchar(args[7])) args[7] else NULL
 manifest_file = if (length(args) >= 8 && nzchar(args[8])) path.expand(args[8]) else NULL
 
-file_freq = path.expand("~/db/shared_data/ref_geno/1kg_v3/EUR.afreq")
+# FREQ_1KG overrides the cluster path, e.g. to run on the Mac (~/db/shared_data/... there).
+file_freq = path.expand(Sys.getenv("FREQ_1KG", path.expand("~/db/shared_data/ref_geno/1kg_v3/EUR.afreq")))
+if (!file.exists(file_freq)) stop("1000G EUR frequency file not found: ", file_freq)
 freq = fread(file_freq)
 
 dir.create(path.expand(clean_dir), recursive = TRUE, showWarnings = FALSE)

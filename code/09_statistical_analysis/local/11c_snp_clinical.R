@@ -1,14 +1,15 @@
 #!/usr/bin/env Rscript
-# LOCAL (Mac). Variant -> cognitive decline and clinical progression in BF2, following
-# Lu et al.'s rs5848 manuscript (Fig. 2; archive/lina_rs5848/docs/ref), BF2 only.
+# LOCAL (Mac). Variant or protein level -> cognitive decline and clinical progression in BF2.
+# PC1-10 as in the GWAS, for a genotype exposure only: protein mode has no PCs (a protein
+# level is not a genotype; review 2026-11-21, C1/C2).
 #
-#   cognition, CU:          mPACC ~ time * (dose + age + sex + e4 + education) + PC1-5 + (time | sid)
+#   cognition, CU:          mPACC ~ time * (dose + age + sex + e4 + education) + PC1-10 + (time | sid)
 #   by Abeta-PET:           mPACC ~ dose * centiloid * time + lower-order terms
-#                               + time * (age + sex + e4 + education) + PC1-5 + (time | sid)
-#                           in the AD-focused sample (CU, and Abeta+ MCI or dementia), as the
-#                           manuscript did; trajectories at the median centiloid of each tertile
+#                               + time * (age + sex + e4 + education) + PC1-10 + (time | sid)
+#                           in the AD-focused sample (CU, and Abeta+ MCI or dementia);
+#                           trajectories at the median centiloid of each tertile
 #   progression, CU:        Cox, time to MCI or dementia (AC-CI) and to Abeta+ MCI or dementia
-#                           (AD-CI), dose + age + sex + e4 + education + PC1-5; AD-CI also with
+#                           (AD-CI), dose + age + sex + e4 + education + PC1-10; AD-CI also with
 #                           baseline centiloid added
 # mPACC is mPACC_v3 (the manuscript's mPACC-TMT-B); time is years from the baseline visit.
 #
@@ -35,9 +36,10 @@ source("code/09_statistical_analysis/lib/local_data.R")
 source("code/09_statistical_analysis/lib/local_outcomes.R")   # load_clinical
 
 OUT_DIR <- "output"
-PCS <- paste0("pc", 1:5)
 PROTEINS <- Sys.getenv("PROTEINS")
 PROT_MODE <- nzchar(PROTEINS)
+PCS <- if (PROT_MODE) character(0) else paste0("pc", 1:10)
+PC_TERM <- if (length(PCS)) paste(" +", paste(PCS, collapse = " + ")) else ""   # formula text
 
 # ---- clinical data (lib/local_outcomes.R) ---------------------------------------------
 K <- load_clinical()
@@ -81,7 +83,7 @@ for (s in snps$snp) {
     as.numeric(tapply(g0, cut(g0, quantile(g0, c(0, 1/3, 2/3, 1)), include.lowest = TRUE, labels = FALSE), median))
   } else 0:2
   # cognition in CU
-  f1 <- as.formula(paste("mpacc ~ years * (g +", paste(fx, collapse = " + "), ") +", paste(PCS, collapse = " + "), "+ (years | sid)"))
+  f1 <- as.formula(paste0("mpacc ~ years * (g + ", paste(fx, collapse = " + "), ")", PC_TERM, " + (years | sid)"))
   m1 <- lmer(f1, L[cu == TRUE], control = ctrl)
   cf <- summary(m1)$coefficients
   res[[length(res) + 1]] <- cbind(data.table(snp = s, model = "mPACC, CU", n = length(unique(m1@frame$sid))),
@@ -98,8 +100,8 @@ for (s in snps$snp) {
   } else {
     # by Abeta-PET (continuous centiloid; tertiles for display)
     A <- L[ad_focused == TRUE & !is.na(centiloid)]
-    f2 <- as.formula(paste("mpacc ~ g * centiloid * years + years * (", paste(fx, collapse = " + "), ") +",
-                           paste(PCS, collapse = " + "), "+ (years | sid)"))
+    f2 <- as.formula(paste0("mpacc ~ g * centiloid * years + years * (", paste(fx, collapse = " + "), ")",
+                            PC_TERM, " + (years | sid)"))
     m2 <- lmer(f2, A, control = ctrl)
     cf <- summary(m2)$coefficients
     res[[length(res) + 1]] <- cbind(data.table(snp = s, model = "mPACC x centiloid, AD-focused", n = length(unique(m2@frame$sid))),

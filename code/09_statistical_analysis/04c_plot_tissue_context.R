@@ -3,8 +3,9 @@
 # wide (2026-11-11: the former brain and peripheral figures in one):
 #   04_supp_coloc.png  MetaBrain regions, GTEx brain regions, SingleBrain cell types and
 #                      GTEx peripheral tissues, one panel each with its own x axis
-#     a  colocalizing proteins, inclusive (counts)
-#     b  colocalizing proteins, head-to-head (% of the cis-both denominator)
+#     a  "Head-to-head": colocalizing proteins, % of the cis-both denominator
+#     b  "All tested": colocalizing proteins, counts
+#   (panel titles shared with Supplementary Fig. disease, 05c; 2026-11-26)
 # The numbers at the right of each row are the counts (CSF, plasma) in both panels. The
 # main-text tissue panels are in 10d.
 # Usage (repo root): Rscript code/09_statistical_analysis/04c_plot_tissue_context.R
@@ -81,8 +82,9 @@ plot_tissue_context <- function(output_dir) {
     d <- counts[block %in% group]
     tag <- theme(plot.tag = element_text(size = 8, face = "bold", family = FIG_FAMILY))
     # Each column is wrapped so the panel letter covers the column, not every resource.
-    p <- (wrap_elements(full = dots(d[analysis == "inclusive"], "Inclusive", TRUE)) + labs(tag = "a") + tag) |
-         (wrap_elements(full = dots(d[analysis == "head_to_head"], "Head-to-head", FALSE)) + labs(tag = "b") + tag)
+    # Head-to-head first: the Results cite it before the inclusive counts (2026-11-26).
+    p <- (wrap_elements(full = dots(d[analysis == "head_to_head"], "Head-to-head", FALSE)) + labs(tag = "a") + tag) |
+         (wrap_elements(full = dots(d[analysis == "inclusive"], "All tested", TRUE)) + labs(tag = "b") + tag)
     save_fig(p, file.path(output_dir, "figures"), name, height_mm, max_h_mm = max_h_mm)
   }
   # 61 rows: the height of a full supplementary page.

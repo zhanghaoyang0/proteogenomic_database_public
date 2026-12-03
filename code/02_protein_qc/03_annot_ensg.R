@@ -211,13 +211,11 @@ protein_list <- lapply(qc_files, function(path) {
   )
 })
 
-# This used to also scan projects/proteogenomic_network/knn_imputed/ and emit a third
-# cohort, bf1_bf2_olink_ht, so that the bridged bf1+bf2 Olink HT matrices got
-# annotated. Those 3,162 rows were redundant: annotation is a property of the
-# assay, not of a cohort or a QC pass, and bf1 + bf2 already cover all 2,225
-# assays in the bridged matrices (the only mismatches were four hyphen/underscore
-# spellings -- H1-1, HLA-A, INS-CPEPTIDE, NT-proBNP). The project now looks its
-# own columns up in this table; see projects/proteogenomic_network/code/03_format_input.py.
+# Only bf1 and bf2 are scanned. Annotation is a property of the assay, not of a
+# cohort or a QC pass: a downstream matrix (e.g. bf1+bf2 bridged Olink HT, 2,225
+# assays, all covered here apart from four hyphen/underscore spellings -- H1-1, HLA-A,
+# INS-CPEPTIDE, NT-proBNP) looks its columns up in this table rather than being
+# scanned as a third cohort.
 summary <- unique(rbindlist(protein_list, use.names = TRUE, fill = TRUE))
 
 # QC matrices use `{assay}__{tag}` columns (Olink/NULISA) or bare `seq_{seqid}`

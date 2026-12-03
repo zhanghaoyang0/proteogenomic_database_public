@@ -1,5 +1,6 @@
 #!/usr/bin/env Rscript
-# Extract complete LRRC25 lead +/-150 kb summary-statistic windows and public-reference LD.
+# Extract complete LRRC25 lead +/-150 kb summary-statistic windows (AD GWAS, CSF and plasma
+# pQTLs, microglial eQTL) and public-reference LD.
 # Run from the repository root on a compute node; no new fine-mapping or coloc is performed.
 suppressPackageStartupMessages(library(data.table))
 setDTthreads(2)
@@ -13,7 +14,9 @@ chr <- lead$chr; pos <- lead$pos; from <- pos - 150000L; to <- pos + 150000L
 gw <- path.expand("~/db/shared_data/gwas")
 files <- c("AD GWAS" = file.path(gw, "other/clean/ad_uffelmann_2026.tsv.gz"),
            "CSF pQTL" = file.path(gw, "bf2/clean/protein/bf2__LRRC25__Oncology_o2csf.tsv.gz"),
-           "Plasma pQTL" = file.path(gw, "bf2/clean/protein/bf2__LRRC25__ExploreHT_o7plasma.tsv.gz"))
+           "Plasma pQTL" = file.path(gw, "bf2/clean/protein/bf2__LRRC25__ExploreHT_o7plasma.tsv.gz"),
+           # SingleBrain microglia cis-eQTL of LRRC25 (GRCh37, as the others): Fig. 3b's fourth track
+           "Microglia eQTL" = file.path(gw, "singlebrain/clean/MG/ENSG00000175489.tsv.gz"))
 tracks <- rbindlist(lapply(names(files), function(track_name) {
   f <- files[[track_name]]
   stopifnot(file.exists(f))

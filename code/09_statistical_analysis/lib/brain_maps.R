@@ -1,6 +1,6 @@
-# Brain-map panels for 12d_plot_examples.R and 12e_plot_clinical_overview.R, styled after Lu et al.'s
+# Brain-map panels for 12e_plot_clinical_overview.R (Fig. 6b), styled after Lu et al.'s
 # rs5848 Fig. 1: ggseg 1.x atlases (aseg with ventricles, Desikan), std beta in blue-white-
-# salmon, names in black boxes for P < 0.05 and grey otherwise, dark grey not tested.
+# salmon, names for P < 0.05 in black and grey otherwise, dark grey not tested.
 # Needs data.table, ggplot2, ggrepel, sf and ggseg (< 2.0) loaded by the caller.
 
 # ---- 11a region names -> ggseg 1.x labels ----------------------------------------------
@@ -60,9 +60,13 @@ brain <- function(d, atlas, lim, title, fill_lab, label_ns = TRUE, names = NULL,
     { if (label_ns && any(!xy$sig)) geom_text_repel(data = xy[!xy$sig, ], aes(X, Y, label = region),
         size = 1.8, colour = "grey65", segment.size = 0.15, segment.colour = "grey70",
         min.segment.length = 0, max.overlaps = Inf, seed = 1) } +
-    { if (any(xy$sig)) geom_label_repel(data = xy[xy$sig, ], aes(X, Y, label = region),
-        size = 2.1, colour = "black", fill = "white", label.size = 0.15, label.padding = 0.12,
-        segment.size = 0.2, min.segment.length = 0, max.overlaps = Inf, seed = 1) } +
+    # Plain text on a thin leader (boxes hid the regions under them); a thin white halo keeps
+    # it legible on coloured regions. Pushed harder and run longer than the repel default, or
+    # the four subcortical names touch in a narrow panel.
+    { if (any(xy$sig)) geom_text_repel(data = xy[xy$sig, ], aes(X, Y, label = region),
+        size = 2.1, colour = "black", bg.colour = "white", bg.r = 0.06, segment.size = 0.2,
+        min.segment.length = 0, box.padding = unit(0.3, "lines"), force = 3, max.time = 3,
+        max.iter = 1e5, max.overlaps = Inf, seed = 1) } +
     labs(title = title) + theme_brain_fig
 }
 

@@ -1,7 +1,7 @@
 """Build assay -> UniProt mapping from panel target lists.
 
 Input:
-  - Olink/NULISA panel files in ~/db/secure_data/bf/pheno/raw/protein_info/
+  - Olink/NULISA panel files in ~/db/shared_data/protein_info/ (public vendor lists)
   - SomaLogic metadata in ~/db/secure_data/bf/pheno/raw/haoyang__20260429_234900_somalogic/
   - info/bf_protein/uniprot/rename.csv (manual Olink display name -> UniProt)
 
@@ -24,7 +24,7 @@ RAW = Path.home() / "db/secure_data/bf/pheno/raw"
 INFO = PROJ / "info/bf_protein"
 ENSG_DIR = INFO / "ensg"
 UNIPROT_DIR = INFO / "uniprot"
-PANEL_DIR = RAW / "protein_info"
+PANEL_DIR = Path.home() / "db/shared_data/protein_info"
 SOMA_META = RAW / "haoyang__20260429_234900_somalogic/plasma_somalogic4.1_metadata_Jan2024.csv"
 FEATHER = RAW / "haoyang__20260430_111026_olink/haoyang__20260430_111026.feather"
 RENAME_CSV = UNIPROT_DIR / "rename.csv"
@@ -205,8 +205,8 @@ def main():
     out[missing_up][["tag", "gene", "source"]].drop_duplicates().to_csv(UNMATCHED_OUT, index=False)
     out = out[~missing_up].drop_duplicates(subset=["tag", "gene", "uniprot_id"])
 
-    # This used to also duplicate every ExploreHT row under the tags the
-    # proteogenomic_network bridged matrices used (olink_explore3072_csf,
+    # This used to also duplicate every ExploreHT row under the tags a downstream
+    # bridged matrix used (olink_explore3072_csf,
     # olink_exploreHT_csf, olink_exploreHT_plasma), so the merge below would
     # reach them. 03_annot_ensg.R no longer emits those tags, so the aliases
     # joined against nothing -- 16,239 rows that could never match.

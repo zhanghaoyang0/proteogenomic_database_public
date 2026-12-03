@@ -4,7 +4,7 @@
 #   a  cross-fluid genetic effect difference (G) against cross-fluid clinical effect
 #      heterogeneity (P), one point per protein
 #   b  FDR-significant protein-outcome associations of CSF and of plasma levels, per outcome
-#      (a count grid)
+#      (back-to-back bars on a square-root scale, 2026-11-26)
 # Usage (repo root): Rscript code/09_statistical_analysis/12c_plot.R
 
 suppressPackageStartupMessages({
@@ -32,10 +32,10 @@ pa <- ggplot(pr, aes(G, P)) +
   geom_point(size = 0.9, alpha = 0.6, colour = "grey40") +
   scale_x_log10(labels = plain_num) + scale_y_log10(labels = plain_num) +
   # Top left is empty (few proteins have a small G and a large P); top right held points.
-  # One boxed line, framed like the key (lib/fig_theme.R legend_box).
+  # One line on a white fill without a frame, like the keys (lib/fig_theme.R legend_box).
   # A true minus sign: sprintf's "-" prints as a hyphen.
   annotate("label", x = 2 * min(pr$G), y = Inf, hjust = 0, vjust = 1.2, size = pt_size(6), parse = TRUE,
-           family = FIG_FAMILY, fill = "white", border.colour = "black", linewidth = 0.25,
+           family = FIG_FAMILY, fill = "white", border.colour = NA, linewidth = 0,
            label.padding = unit(1.5, "pt"),
            label = sprintf('"Spearman"~rho=="%s"*";"~~%s',
                            sub("^-", "\u2212", sprintf("%.2f", prim$estimate)), p_expr(prim$p))) +
@@ -57,25 +57,37 @@ if (length(setdiff(cnt$outcome, names(OUT_LAB)))) stop("outcome without a label:
 cnt[, outcome := factor(OUT_LAB[outcome], levels = rev(OUT_LAB))]
 cnt[, analysis := factor(analysis, levels = c("baseline", "longitudinal", "progression"),
                          labels = c("Baseline", "Change", "Progression"))]
-# A table-like grid (2026-11-13): one row per outcome, a CSF and a plasma column, the
-# count in each cell and its shade on a square-root scale, so the 399 of inferior lateral
-# ventricle does not flatten the single-digit cells and a zero reads as an empty cell.
-cnt[, shade := sqrt(n) / sqrt(max(n))]
-pb <- ggplot(cnt, aes(fluid, outcome)) +
-  geom_tile(aes(fill = fluid, alpha = shade), colour = "white", linewidth = 0.6) +
-  geom_text(aes(label = n, colour = shade > 0.55), size = pt_size(6), family = FIG_FAMILY) +
+# Back-to-back bars (2026-11-26; a shaded count grid before): CSF to the left, plasma to the
+# right, on a square-root scale so the 399 of inferior lateral ventricle does not flatten the
+# single-digit counts; a zero draws no bar and no number. No title: FDR < 0.05 and the number
+# of proteins tested are in the caption.
+cnt[, x := fifelse(fluid == "CSF", -1, 1) * sqrt(n)]
+XB <- c(0, 10, 100, 400)
+xl <- sqrt(max(XB)) * 1.24   # room for the 399 label left of the longest bar
+# All rows from cnt (zeros included, so an outcome with no association keeps its row); bars
+# and numbers only where n > 0.
+pb <- ggplot(cnt, aes(x, outcome, fill = fluid)) +
+  geom_blank() +   # keeps the all-zero outcome rows in the free-y facets
+  geom_vline(xintercept = c(-sqrt(XB[-1]), sqrt(XB[-1])), colour = "grey90", linewidth = .25, linetype = "dashed") +
+  geom_col(data = cnt[n > 0], width = .68) +
+  geom_vline(xintercept = 0, colour = "grey45", linewidth = .3) +
+  geom_text(data = cnt[n > 0], aes(x = x + fifelse(fluid == "CSF", -.4, .4), label = n, hjust = fifelse(fluid == "CSF", 1, 0)),
+            size = pt_size(5.8), family = FIG_FAMILY, colour = "grey15") +
   scale_fill_manual(values = FLUID_COL, guide = "none") +
-  scale_alpha_continuous(range = c(0.04, 1), limits = c(0, 1), guide = "none") +
-  scale_colour_manual(values = c(`TRUE` = "white", `FALSE` = "grey15"), guide = "none") +
-  scale_x_discrete(position = "top", expand = c(0, 0)) +
-  scale_y_discrete(expand = c(0, 0)) +
+  scale_x_continuous(breaks = c(-rev(sqrt(XB[-1])), sqrt(XB)), labels = c(rev(XB[-1]), XB),
+                     limits = c(-xl, xl), expand = c(0, 0)) +
+  scale_y_discrete(drop = TRUE) +
   # Block names above their rows.
   ggforce::facet_col(~ analysis, scales = "free_y", space = "free", strip.position = "top") +
-  labs(x = NULL, y = NULL,
-       title = sprintf("Proteins associated at FDR < 0.05 (of %d)", uniqueN(r$ensembl_gene_id))) +
-  theme_fig + theme(axis.line = element_blank(), axis.ticks = element_blank(),
-                    panel.grid = element_blank(), strip.text = element_text(hjust = 0),
-                    plot.title = element_text(hjust = 1, size = 7), plot.title.position = "panel")
+  labs(x = "Associated proteins (square-root scale)", y = NULL) +
+  theme_fig + theme(axis.line.y = element_blank(), axis.ticks.y = element_blank(),
+                    panel.grid = element_blank(), strip.text = element_text(hjust = 0, face = "bold"))
+# Fluid headers over the two sides, in their colours (a row of its own, aligned with pb).
+hd <- ggplot() +
+  annotate("text", x = c(-xl, xl) / 2, y = 0, label = c("CSF", "Plasma"), colour = FLUID_COL[c("CSF", "Plasma")],
+           size = pt_size(7), family = FIG_FAMILY, fontface = "bold") +
+  scale_x_continuous(limits = c(-xl, xl), expand = c(0, 0)) + theme_void()
+pb <- (hd + labs(tag = "b")) / pb + plot_layout(heights = c(.035, 1))
 
-save_fig(pa + pb + plot_layout(widths = c(1.5, 1)) + plot_annotation(tag_levels = "a") &
+save_fig((pa + labs(tag = "a")) + pb + plot_layout(widths = c(1.5, 1)) &
            theme_pgd(), file.path(OUT_DIR, "figures"), "12_fluid_clinical", 88)

@@ -17,20 +17,19 @@ PET_X      <- file.path(PET_DIR, "haoyang__20260227_112046_x.csv")
 TAU_QC     <- file.path(PET_DIR, "v2_tauPET_QC_for_database_June2023.xlsx")
 SID_IID    <- file.path(SECURE, "bf/pheno/clean/bf2_sid_iid.csv")
 PROT_DIR   <- file.path(SECURE, "bf/array/gwas_input/protein")   # the pQTL GWAS inputs
-COVAR      <- file.path(PROT_DIR, "bf2_covar.phe")
-PFILE      <- file.path(SECURE, "bf/array/bf2/imputed_qc/bf2_hg19")
+# Per-cohort GWAS covariates and genotypes. BF2 is the default everywhere; BF1 is used
+# only by 10a COHORT=bf1 (paired test on Explore HT in both fluids, review 1121-N8).
+COVAR_OF   <- function(cohort) file.path(PROT_DIR, paste0(cohort, "_covar.phe"))
+PFILE_OF   <- function(cohort) file.path(SECURE, "bf/array", cohort, "imputed_qc", paste0(cohort, "_hg19"))
+COVAR      <- COVAR_OF("bf2")
+PFILE      <- PFILE_OF("bf2")
 WORK_DIR   <- file.path(SECURE, "projects/proteogenomic_database")     # dosages
 
 for (f in c(PET_X, TAU_QC, SID_IID, COVAR, paste0(PFILE, ".pgen")))
   if (!file.exists(f)) stop("missing input: ", f)
 dir.create(WORK_DIR, recursive = TRUE, showWarnings = FALSE)
 
-norm_id <- function(x) trimws(sub("\\.0$", "", as.character(x)))
-# IIDs lose their leading zeros in some files (0NNNNNNN vs NNNNNNN).
-norm_iid <- function(x) {
-  x <- sub("^0+", "", trimws(as.character(x)))
-  ifelse(x == "", "0", x)
-}
+source("code/lib/ids.R")  # norm_id, norm_iid, int
 # Dates in the export come in an undocumented format: take the format that parses the
 # most non-empty values and say which (only the value shapes are logged, e.g. 99999999).
 parse_date <- function(x, what = "date") {
@@ -47,13 +46,6 @@ parse_date <- function(x, what = "date") {
   best <- names(which.max(ok))
   message(sprintf("%s: format %s parses %d of %d non-empty values", what, best, max(ok), sum(!is.na(x))))
   as.IDate(x, format = best)
-}
-
-# Rank-based inverse normal, the same transform plink2 --pheno-quantile-normalize
-# applied to every protein in the pQTL GWAS.
-int <- function(x) {
-  r <- rank(x, na.last = "keep", ties.method = "average")
-  qnorm((r - 0.5) / sum(!is.na(x)))
 }
 
 # Raw export column -> analysis name; the outcome definitions are in docs/pipeline.md (09).
@@ -116,8 +108,21 @@ load_pheno <- function() {
        long = long)
 }
 
-# GWAS covariates (age, sex, pc1..pc10, mean_protein_<tag>) keyed by sid.
-load_covar <- function() {
+# GWAS covariates (age, sex, pc1..pc10, mean_protein_<tag>) keyed by sid. For another
+# cohort (BF1) there is no sid map here: the IID stands in for sid, which only the joins
+# below use.
+load_covar <- function(cohort = "bf2") {
+  if (cohort != "bf2") {
+    f <- COVAR_OF(cohort)
+    if (!file.exists(f)) stop("missing input: ", f)
+    cov <- fread(f, colClasses = list(character = "IID"))
+    cov[, IID := norm_iid(IID)]
+    cov[, intersect(c("FID", "#FID"), names(cov)) := NULL]
+    if (anyDuplicated(cov$IID)) stop("duplicate IIDs in ", f)
+    cov[, sid := IID]
+    message(sprintf("covariates (%s): %d GWAS samples, IID used as sid", cohort, nrow(cov)))
+    return(cov)
+  }
   map <- fread(SID_IID, colClasses = "character")[, .(sid = norm_id(sid), IID = norm_iid(IID))]
   if (anyDuplicated(map$sid) || anyDuplicated(map$IID)) stop("sid <-> IID map is not 1:1")
   cov <- fread(COVAR, colClasses = list(character = "IID"))
@@ -131,11 +136,14 @@ load_covar <- function() {
 }
 
 # INT protein values keyed by sid, one column per protein_assay. The .phe files hold
-# exactly the pQTL GWAS samples, so these are the values the pQTLs were found in.
-load_proteins <- function(prot_info, cov) {
+# exactly the pQTL GWAS samples, so these are the values the pQTLs were found in. They
+# hold NPX (log2, no transform; 01_process_protein.py), and the GWAS inverse-normal
+# transformed them in plink2, so `transform = int` reproduces the GWAS scale and
+# `transform = identity` gives NPX (10a SCALE=npx).
+load_proteins <- function(prot_info, cov, cohort = "bf2", transform = int) {
   out <- cov[, .(sid, IID)]
   for (tag in unique(prot_info$panel_tag)) {
-    f <- file.path(PROT_DIR, paste0("bf2_", tag, ".phe"))
+    f <- file.path(PROT_DIR, paste0(cohort, "_", tag, ".phe"))
     if (!file.exists(f)) stop("missing protein file: ", f)
     want <- prot_info[panel_tag == tag, protein_assay]
     hdr <- names(fread(f, nrows = 0))
@@ -144,7 +152,7 @@ load_proteins <- function(prot_info, cov) {
     ph <- fread(f, select = c("IID", want), colClasses = list(character = "IID"))
     ph[, IID := norm_iid(IID)]
     if (anyDuplicated(ph$IID)) stop("duplicate IIDs in ", f)
-    ph[, (want) := lapply(.SD, int), .SDcols = want]
+    ph[, (want) := lapply(.SD, function(v) transform(as.numeric(v))), .SDcols = want]
     n0 <- nrow(out)
     out <- merge(out, ph, by = "IID", all.x = TRUE)
     if (nrow(out) != n0) stop("protein merge changed the row count for ", tag)
@@ -181,14 +189,15 @@ atlas_signals <- function() {
 # max_missing: the share of SNPs allowed to be absent from the export (the pfile was
 # re-imputed after the GWAS, so a lead can be gone); they are listed and left out of
 # the returned table. Above it, or at the default 0, a missing SNP stops the run.
-export_dosages <- function(snps, name, max_missing = 0) {
+export_dosages <- function(snps, name, max_missing = 0, pfile = PFILE) {
   plink2 <- Sys.which("plink2")
   if (plink2 == "") stop("plink2 not on PATH")
   if (anyDuplicated(snps$snp)) stop("export_dosages: one counted allele per SNP")
   prefix <- file.path(WORK_DIR, name)
   writeLines(snps$snp, paste0(prefix, ".snps"))
   fwrite(snps[, .(snp, ea)], paste0(prefix, ".allele"), sep = "\t", col.names = FALSE)
-  rc <- system2(plink2, c("--pfile", PFILE, "--extract", paste0(prefix, ".snps"),
+  if (!file.exists(paste0(pfile, ".pgen"))) stop("missing input: ", pfile, ".pgen")
+  rc <- system2(plink2, c("--pfile", pfile, "--extract", paste0(prefix, ".snps"),
                           "--export", "A", "--export-allele", paste0(prefix, ".allele"),
                           "--out", prefix), stdout = FALSE, stderr = FALSE)
   if (rc != 0 || !file.exists(paste0(prefix, ".raw")))
@@ -212,9 +221,9 @@ export_dosages <- function(snps, name, max_missing = 0) {
 # allele per SNP, flip = TRUE where a signal's ea is the other allele (use 2 - dosage).
 # Signals whose lead is missing from the export are dropped (export_dosages lists them).
 # Returns list(sig, dose).
-signal_dosages <- function(sig, name, max_missing) {
+signal_dosages <- function(sig, name, max_missing, pfile = PFILE) {
   snps <- unique(sig[, .(snp, ea)], by = "snp")
-  dose <- export_dosages(snps, name, max_missing = max_missing)
+  dose <- export_dosages(snps, name, max_missing = max_missing, pfile = pfile)
   sig <- sig[snp %in% names(dose)]
   sig[snps, flip := ea != i.ea, on = "snp"]
   list(sig = sig, dose = dose)

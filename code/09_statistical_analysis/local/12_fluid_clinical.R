@@ -28,6 +28,11 @@ PILOT   <- Sys.getenv("PILOT") == "1"
 OUT_DIR <- if (PILOT) "tmp/proteogenomic_database" else "output"
 N_CORES <- as.integer(Sys.getenv("N_CORES", "8"))
 N_MIN   <- 100   # participants with both levels and the outcome; fewer: not fitted
+# Sensitivity (review 1120-C1): ADJ_CENTILOID=1 adds baseline Abeta-PET centiloid (INT, as every
+# phenotype) to every model, so a CSF advantage cannot come from amyloid pathology, which CSF
+# levels track more than plasma levels. PET is outside both fluids, unlike CSF Abeta42/40.
+# Only participants with a centiloid enter; output gets the suffix _adj_centiloid.
+ADJ_CL  <- Sys.getenv("ADJ_CENTILOID") == "1"
 
 # ---- proteins -------------------------------------------------------------------------
 fh <- fread("output/10a_fluid_heterogeneity.csv")[apoe_region == FALSE & !is.na(p_het)]
@@ -53,7 +58,9 @@ ind[, sex := as.numeric(factor(sex)) - 1]
 
 M <- load_mri_cu()
 K <- load_clinical()
-e4 <- K$base[, .(sid, e4_carrier, edu)]
+e4 <- K$base[, .(sid, e4_carrier, edu, centiloid_int = int(centiloid))]
+if (ADJ_CL) message(sprintf("ADJ_CENTILOID: %d of %d BF2 baseline participants have a centiloid",
+                            K$base[!is.na(centiloid), .N], nrow(K$base)))
 ind <- merge(ind, e4, by = "sid", all.x = TRUE)
 brain <- merge(M$mri, ind, by = "sid")
 cog   <- merge(K$long[, .(sid, years, mpacc)], ind, by = "sid")
@@ -98,7 +105,7 @@ fit_protein <- function(k) {
   pr <- prot[k]
   cc <- pr$csf_assay; pp <- pr$plasma_assay
   mp <- unique(intersect(paste0("mean_protein_", c(pr$csf_tag, pr$plasma_tag)), mp_cols))
-  base_adj <- c("age", "sex", "e4_carrier", mp)
+  base_adj <- c("age", "sex", "e4_carrier", mp, if (ADJ_CL) "centiloid_int")
   rows <- list()
   run <- function(kind, dat, y, adj, label, analysis) {
     dat <- dat[!is.na(get(cc)) & !is.na(get(pp))]
@@ -152,7 +159,7 @@ if (any(cover$N < 0.9 * nrow(prot))) stop("an outcome was fitted for < 90% of pr
 print(res[model == "joint" & term == "difference",
           .(proteins = .N, pct_p05 = round(100 * mean(p < 0.05), 1)), by = analysis])
 
-f <- file.path(OUT_DIR, "12_fluid_clinical.csv")
+f <- file.path(OUT_DIR, paste0("12_fluid_clinical", if (ADJ_CL) "_adj_centiloid" else "", ".csv"))
 fwrite(res, f)
 if (!file.exists(f)) stop("not written: ", f)
 message("12 done: ", uniqueN(res$ensembl_gene_id), " proteins -> ", f)

@@ -155,7 +155,7 @@ funnel = c(
 # 2026-11-01, C52): 3,455 -> 3,456 testable (CTSB CSF, cross-assay, not replicated),
 # 2,920 replicated (84.5%).
 # Updated 2026-11-04 after the BF1 redo (imputed from the raw array, 1,497 GWAS samples;
-# BF1 protein sids from the genetic key, issues/bf1_protein_sid_spelling_20261102, so
+# BF1 protein sids from the genetic key, issues/resolved/bf1_protein_sid_spelling_20261102, so
 # most BF1 assays gained several hundred samples; three new BF1 panels; request r029):
 # 3,570 -> 3,588 measured, 3,456 -> 3,536 testable, 2,920 -> 3,110 replicated
 # (84.5% -> 88.0%).

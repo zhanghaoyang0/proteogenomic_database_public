@@ -735,7 +735,6 @@ make_sample_report() {
     echo -e "raw_harmonized_samples\t$(wc -l < "${TMP_DIR}/raw_harmonized.samples" | tr -d ' ')"
     echo -e "key_filtered_samples\t$(wc -l < "${TMP_DIR}/keyed.samples" | tr -d ' ')"
     echo -e "final_samples\t$(wc -l < "${TMP_DIR}/harmonized.samples" | tr -d ' ')"
-    echo -e "input_final_sample_overlap\t$(comm -12 "${TMP_DIR}/input.samples" "${TMP_DIR}/harmonized.samples" | wc -l | tr -d ' ')"
     echo -e "input_variants\t$(awk '!/^#/ {n++} END{print n + 0}' "${INPUT_PREFIX}.pvar")"
     echo -e "lifted_hg19_variants\t$(awk '!/^#/ {n++} END{print n + 0}' "${TMP_DIR}/topmed_lifted_hg19.pvar")"
     echo -e "raw_harmonized_variants\t$(awk '!/^#/ {n++} END{print n + 0}' "${RAW_HARMONIZED_PREFIX}.pvar")"

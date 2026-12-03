@@ -18,8 +18,8 @@ source(file.path(SCRIPT_DIR, "functions_db.R"))
 source(file.path(SCRIPT_DIR, "coloc_protein_x_qtl.R"))
 
 CHAIN    <- commandArgs(trailingOnly = TRUE)[1L]
-RESOURCE <- c(gtex = "gtex", sb = "singlebrain", mb = "metabrain")[CHAIN]
-if (is.na(RESOURCE)) stop("usage: protein_x_eqtl_02_coloc.R <gtex|sb|mb>  (got: ",
+RESOURCE <- c(gtex = "gtex", sb = "singlebrain", mb = "metabrain", bpq = "fungen_xqtl")[CHAIN]
+if (is.na(RESOURCE)) stop("usage: protein_x_eqtl_02_coloc.R <gtex|sb|mb|bpq>  (got: ",
                           if (is.na(CHAIN)) "nothing" else CHAIN, ")")
 
 run_coloc_protein_x_qtl(list(

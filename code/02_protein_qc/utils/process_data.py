@@ -11,21 +11,23 @@ _NORMAL = NormalDist()
 
 def norm_id(s):
     """
-    Normalize ID column: convert to string, remove .0 suffix, strip whitespace.
-    
+    Normalize ID column: strip whitespace, then remove a trailing .0.
+    Missing values stay missing (<NA>), never the string "nan".
+    Same rule as norm_id in code/lib/ids.R.
+
     Parameters:
     -----------
-    s : Series or array-like
+    s : Series
         ID column to normalize
-    
+
     Returns:
     --------
-    Series
+    Series (string dtype)
         Normalized ID column
     """
-    return (s.astype(str)
-             .str.replace(r'\.0$', '', regex=True)
-             .str.strip())
+    return (s.astype("string")
+             .str.strip()
+             .str.replace(r'\.0$', '', regex=True))
 
 
 def inverse_normal_transform(series):

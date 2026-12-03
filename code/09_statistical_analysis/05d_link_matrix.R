@@ -12,6 +12,9 @@
 # One block per disease with the disease as its heading, one row per protein.
 # All links in the same layout belong in an Extended Data figure.
 #
+# Alzheimer's disease uses Uffelmann 2026 (not FinnGen AD/AD-dementia) throughout the
+# manuscript; the swap is done in 05a and this script just reads what it produces.
+#
 # Symbols, one column per fluid (after the COLOC / MR symbol matrix of the brain
 # cell-type eQTL figure the author pointed to), coloured by fluid:
 #   circle            colocalization, PP4 > 0.8

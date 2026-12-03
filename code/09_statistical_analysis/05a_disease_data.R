@@ -24,6 +24,9 @@ out_pair_evidence <- "output/05a_disease_pair_evidence.csv.gz"
 mr_file <- path.expand(
   file.path(MR_ROOT, "protein2disease/result/mr_protein2disease.tsv.gz")
 )
+mr_file_other <- path.expand(
+  file.path(MR_ROOT, "protein2disease/result/mr_protein2disease_other.tsv")
+)
 coloc_file <- path.expand(
   file.path(COLOC_ROOT, "protein_x_disease/result/coloc_protein_x_disease.tsv")
 )
@@ -31,26 +34,38 @@ trait_file <- "info/trait_info.csv"
 
 MR_FDR <- 0.05
 
+# Alzheimer's disease rests on the Uffelmann 2026 GWAS for both MR and coloc; the two
+# FinnGen AD endpoints are dropped from the trait list. Uffelmann sits under source
+# "Other" in trait_info, so it is added explicitly and mapped to the Neurological
+# category it belongs with downstream. (Was FinnGen-only + Uffelmann coloc proxied with
+# FinnGen MR; the proxy is gone since 2026-11-25 handoff.)
+FG_AD_IDS <- c("finngen_R12_G6_ALZHEIMER_meta_fin_ukbb",
+               "finngen_R12_F5_ALZHDEMENT_meta_fin_ukbb")
+AD_UFF_ID <- "ad_uffelmann_2026"
+
 trait <- fread(
   trait_file,
   select = c("trait_id", "trait_name", "source", "category")
 )
-trait <- unique(
-  trait[source == "FinnGen meta-analysis",
-        .(outcome_id = trait_id, disease = trait_name, disease_category = category)],
-  by = "outcome_id"
-)
+trait <- unique(trait[
+  (source == "FinnGen meta-analysis" & !trait_id %in% FG_AD_IDS) |
+    trait_id == AD_UFF_ID,
+  .(outcome_id = trait_id, disease = trait_name, disease_category = category)
+], by = "outcome_id")
+# Uffelmann's trait_info category is "Published GWAS"; put it in the Neurological bucket
+# so disease-category summaries treat AD like any other neurological outcome.
+trait[outcome_id == AD_UFF_ID,
+      `:=`(disease = "Alzheimer disease", disease_category = "Neurological")]
 
 # BF2 Olink / NuLISA assays of the deduped analyzed set, one per protein and fluid
 # (SomaLogic dropped; lib/eqtl_coloc_scope.R).
 annot <- load_assay_annot()
 
-mr <- fread(
-  mr_file,
-  select = c(
-    "exposure_id", "outcome_id", "status", "n_ivs",
-    "ivw_b", "ivw_se", "ivw_p", "steiger_p", "steiger_correct"
-  )
+mr_cols <- c("exposure_id", "outcome_id", "status", "n_ivs",
+             "ivw_b", "ivw_se", "ivw_p", "steiger_p", "steiger_correct")
+mr <- rbind(
+  fread(mr_file, select = mr_cols),
+  fread(mr_file_other, select = mr_cols)[outcome_id == AD_UFF_ID]
 )
 mr <- merge(mr, annot, by = "exposure_id", all = FALSE)
 mr <- merge(mr, trait, by = "outcome_id", all = FALSE)
@@ -160,6 +175,14 @@ pair[, both_tested := mr_ok & coloc_tested]
 dir.create(dirname(out_pair_evidence), recursive = TRUE, showWarnings = FALSE)
 fwrite(pair, out_pair_evidence)
 message("Saved: ", out_pair_evidence, " (", nrow(pair), " assay x disease rows)")
+
+# Small committed companion: the rows the manuscript qmd reads (every pair the two
+# methods were attempted on, so `mr_ok & coloc_tested`). The full table is 67 MB and
+# gitignored; this subset keeps the render self-contained on any clone (2026-11-25).
+out_pair_evidence_tested <- sub("\\.csv\\.gz$", "_tested.csv.gz", out_pair_evidence)
+tested <- pair[mr_ok %in% TRUE & coloc_tested %in% TRUE]
+fwrite(tested, out_pair_evidence_tested)
+message("Saved: ", out_pair_evidence_tested, " (", nrow(tested), " testable rows)")
 summary_dt <- rbindlist(list(
   summarize_evidence(pair, "MR", "mr_ok", "mr_sig"),
   summarize_evidence(pair, "Coloc", "coloc_tested", "coloc_sig"),
@@ -227,6 +250,23 @@ setorder(csf_only, why_plasma, mr_fdr)
 out_csf <- file.path(dirname(out_summary), "05a_disease_csf_only_pairs.csv")
 fwrite(csf_only, out_csf)
 
+# The mirror for plasma-only pairs (2026-11-21, review 1121-N7): why CSF did not support
+# them, with the same three reasons.
+csf_genes <- annot[fluid == "CSF", unique(gene)]
+plasma_only <- w[joint_Plasma == TRUE & joint_CSF == FALSE]
+plasma_only[, why_csf := fcase(
+  !(gene %in% csf_genes), "not on CSF panel",
+  tested_CSF == FALSE, "no CSF cis instrument",
+  default = "CSF tested, not significant")]
+plasma_only <- merge(
+  plasma_only[, .(gene, outcome_id, disease, disease_category, why_csf)],
+  joint_out[fluid == "Plasma", .(gene, outcome_id, n_ivs, mr_beta, mr_fdr, coloc_pp4,
+                                 protein_lead)],
+  by = c("gene", "outcome_id"))
+setorder(plasma_only, why_csf, mr_fdr)
+out_plasma <- file.path(dirname(out_summary), "05a_disease_plasma_only_pairs.csv")
+fwrite(plasma_only, out_plasma)
+
 # ---- Joint pairs by fluid-specificity class -------------------------------------
 # How a supported gene-disease link is distributed across fluids, on two sets. The
 # first is every joint-supported link; the second keeps only links whose protein was
@@ -269,3 +309,6 @@ message("Saved: ", out_pairs)
 message("Saved: ", out_csf, " (CSF-only pairs: ", nrow(csf_only), ", genes: ",
         uniqueN(csf_only$gene), ")")
 print(csf_only[, .(pairs = .N, genes = uniqueN(gene)), by = why_plasma])
+message("Saved: ", out_plasma, " (plasma-only pairs: ", nrow(plasma_only), ", genes: ",
+        uniqueN(plasma_only$gene), ")")
+print(plasma_only[, .(pairs = .N, genes = uniqueN(gene)), by = why_csf])

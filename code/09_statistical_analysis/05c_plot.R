@@ -55,12 +55,16 @@ s <- fread(file.path(OUT_DIR, "05a_disease_category_summary.csv"))
 d <- s[evidence == "MR + coloc",
        .(fluid, disease_category, analysis,
          n = n_unique_proteins, n_tested = n_tested_genes)]
-d[, analysis := factor(analysis, levels = c("All testable", "Head-to-head"))]
+# Display labels shared with Supplementary Fig. coloc (04c): "All tested" and "Head-to-head"
+# (2026-11-26; "All testable" was renamed).
+ANALYSIS_LAB <- c(`All testable` = "All tested", `Head-to-head` = "Head-to-head")
+stopifnot(all(d$analysis %in% names(ANALYSIS_LAB)))
+d[, analysis := factor(ANALYSIS_LAB[analysis], levels = ANALYSIS_LAB)]
 # Every category must appear in both fluids, or a dumbbell would lose one end.
 d <- merge(CJ(fluid = FLUIDS, disease_category = unique(d$disease_category),
               analysis = levels(d$analysis)),
            d, by = c("fluid", "disease_category", "analysis"), all.x = TRUE)
-d[, analysis := factor(analysis, levels = c("All testable", "Head-to-head"))]
+d[, analysis := factor(analysis, levels = ANALYSIS_LAB)]
 d[is.na(n), n := 0L]
 d[is.na(n_tested), n_tested := 0L]
 d[, rate := fifelse(n_tested > 0, 100 * n / n_tested, NA_real_)]
@@ -70,12 +74,12 @@ d[, rate := fifelse(n_tested > 0, 100 * n / n_tested, NA_real_)]
 # (Psychiatric, 4.5% CSF against 0% plasma) is not a strong category, and max would
 # promote it above categories where both fluids agree.
 # Row order is set once, from the inclusive analysis, so the two sub-panels line up.
-ord <- d[analysis == "All testable",
+ord <- d[analysis == "All tested",
          .(m = mean(rate, na.rm = TRUE)), by = disease_category][order(m)]$disease_category
 # Categories with fewer than MIN_TESTED proteins tested in either fluid are left out of
 # the figure (rates such as 0/2 carry no information); the text does not name them either.
 MIN_TESTED <- 10
-small_cat <- d[analysis == "All testable", .(n = min(n_tested)), by = disease_category][n < MIN_TESTED, disease_category]
+small_cat <- d[analysis == "All tested", .(n = min(n_tested)), by = disease_category][n < MIN_TESTED, disease_category]
 message("Fig. 5a: categories not drawn (< ", MIN_TESTED, " tested proteins in a fluid): ",
         paste(small_cat, collapse = ", "))
 d <- d[!disease_category %in% small_cat]
