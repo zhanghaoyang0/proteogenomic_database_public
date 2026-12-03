@@ -1,9 +1,11 @@
 # BioFINDER Proteogenomic Database
 
 Analysis code for the BioFINDER proteogenomic study of cerebrospinal fluid (CSF)
-and plasma proteins. pQTLs were discovered in BioFINDER-2, replicated in
-BioFINDER-1, fine-mapped, and linked to gene expression and disease through
-colocalization and Mendelian randomization.
+and plasma proteins. pQTLs were mapped in BioFINDER-2, replicated in BioFINDER-1,
+fine-mapped, compared between the two fluids in the same participants, and linked
+to gene expression, disease and clinical outcomes through colocalization,
+Mendelian randomization and clinical association models. The methods are described
+in the paper; this repository holds the code that implements them.
 
 Results can be browsed at https://biofindertools.med.lu.se/proteogenomic.
 
@@ -13,209 +15,127 @@ Results can be browsed at https://biofindertools.med.lu.se/proteogenomic.
 
 |  | BioFINDER-2 (discovery) | BioFINDER-1 (replication) |
 |---|---|---|
-| Participants | 1,812; age 20–93; 51% male | 801; age 33–88; 46% male |
-| Genotyping | Illumina GSA-MDA, TOPMed imputation; 7.7 M variants | Illumina GSA-MDA, TOPMed imputation; 7.6 M variants |
-| CSF proteomics | Olink, NULISA; 2.7 K assays | Olink, NULISA; 3.0 K assays |
-| Plasma proteomics | Olink, NULISA, SomaScan; 8.5 K assays | Olink, NULISA, SomaScan; 10.4 K assays |
+| Analysis sample | 1,809 (1,771 CSF, 1,526 plasma, 1,488 both) | 1,485 (1,484 CSF, 1,477 plasma, 1,476 both) |
+| Genotyping | Illumina GSA-MDA v3, TOPMed r3 imputation; 7,691,455 variants (MAF ≥ 0.01) | Illumina GSA-MDA v2, TOPMed r3 imputation; 7,675,488 variants (MAF ≥ 0.01) |
+| CSF proteomics | Olink Explore 3072, NULISA | Olink, NULISA |
+| Plasma proteomics | Olink Explore HT (SomaScan for the platform comparison only) | Olink Explore HT |
+| Analysed proteins | 1,406 CSF, 2,132 plasma (1,202 in both) | assays matched to the discovery signals |
 
-External resources integrated with the pQTLs:
+The two cohorts have no overlapping participants. External data integrated with the
+pQTLs:
 
 | Resource | Type | Scope |
 |---|---|---|
-| GTEx v8 | Bulk-tissue *cis*-eQTL | 49 tissues |
-| MetaBrain | Bulk-tissue *cis*-eQTL | 5 brain regions |
-| SingleBrain | Single-nucleus *cis*-eQTL | 7 brain cell types |
-| FinnGen + UK Biobank + MVP | Disease GWAS meta-analysis | 316 traits |
-| FinnGen + UK Biobank | Disease GWAS meta-analysis | 508 traits |
+| GTEx v8 (eQTL Catalogue) | Bulk-tissue *cis*-eQTL | 49 tissues (13 brain, 36 peripheral) |
+| MetaBrain | Bulk brain *cis*-eQTL | 5 brain regions |
+| SingleBrain | Single-nucleus brain *cis*-eQTL | 7 cell types |
+| ADSP FunGen xQTL Atlas (NG00184.v1) | Brain pQTL | 3 cohorts, 3 brain regions |
+| FinnGen R12 + UK Biobank + MVP | Disease GWAS meta-analysis | 314 traits |
+| FinnGen R12 + UK Biobank | Disease GWAS meta-analysis | 497 traits |
+| Uffelmann et al. 2026 (PGC-ALZ3) | Alzheimer's disease GWAS | 1.76 million participants |
+| Western et al. 2024 (SomaScan), Western et al. 2026 (Olink), UKB-PPP | Published pQTLs | CSF and plasma |
+| Open Targets Platform 26.03 | Drug targets and indications | ChEMBL mechanisms |
 
-**Data availability.** Full pQTL summary statistics are deposited in the
-SciLifeLab Data Repository (**[DOI]**). Protein, variant, gene and disease
-results can be browsed at https://biofindertools.med.lu.se/proteogenomic.
-Pseudonymized BioFINDER data are available to qualified academic researchers on
-request, for the purpose of replicating the analyses reported in this study.
-Requests should be directed to bf_executive@med.lu.se. No individual-level data
-are included in this repository.
+**Data availability.** Full pQTL summary statistics are deposited in the SciLifeLab
+Data Repository. Protein, variant, gene and disease results can be browsed
+at https://biofindertools.med.lu.se/proteogenomic. Pseudonymized BioFINDER data are
+available to qualified academic researchers on request, for the purpose of
+replicating the analyses reported in this study. Requests should be directed to
+bf_executive@med.lu.se. No individual-level data are included in this repository.
 
-## Methods and code
+## Repository layout
 
-| Analysis | Main settings |
+One folder per analysis step. Each folder has a README that lists its scripts.
+
+| Folder | Step |
 |---|---|
-| pQTL mapping | Additive imputed-dosage model in PLINK 2; rank-based inverse-normalized proteins; age, sex, ten genetic principal components and platform-specific mean protein as covariates; MAF ≥ 0.01; dosage missingness ≤ 5% |
-| Clumping | P < 5 × 10⁻⁸; 1,000-kb window; r² < 0.01; *cis* defined as ±500 kb from the encoding gene |
-| Fine-mapping | `susie_rss`; ±500-kb windows; `L = 10`; `max_iter = 1,000`; 1000 Genomes phase 3 European LD; MHC excluded |
-| Replication | Concordant direction and P < 0.05 in BioFINDER-1 |
-| Colocalization | `coloc.susie`; at least 50 shared variants; PP4 > 0.8 |
-| Mendelian randomization | *cis*-pQTL instruments outside the MHC; Wald ratio for one instrument; inverse-variance weighting and sensitivity analyses for multiple instruments; Benjamini–Hochberg FDR < 0.05 |
+| [`01_genotype_qc`](code/01_genotype_qc/) | Genotype QC, TOPMed imputation, ancestry |
+| [`02_protein_qc`](code/02_protein_qc/) | Protein QC, covariates, assay annotation (Ensembl, UniProt), protein features, drug targets |
+| [`03_pqtl_mapping`](code/03_pqtl_mapping/) | Protein GWAS (PLINK 2), clumping, *cis*/*trans* class, VEP annotation |
+| [`04_finemapping`](code/04_finemapping/) | SuSiE fine-mapping, credible-set deduplication |
+| [`05_replication`](code/05_replication/) | Replication in BioFINDER-1 |
+| [`06_external_data`](code/06_external_data/) | Download and cleaning of the eQTL, brain pQTL and disease GWAS resources |
+| [`07_colocalization`](code/07_colocalization/) | `coloc.susie` with eQTLs, brain pQTLs and disease GWAS |
+| [`08_mendelian_randomization`](code/08_mendelian_randomization/) | *cis*-instrument two-sample MR |
+| [`09_statistical_analysis`](code/09_statistical_analysis/) | Downstream analyses, figures and tables; [`local/`](code/09_statistical_analysis/local/) uses individual-level data |
+| [`lib`](code/lib/) | Paths, thresholds and helpers shared across steps |
 
-Methods are described in full in the manuscript. The scripts below are listed in
-the order they were run. They reproduce the study-specific analyses but are not
-a general-purpose pipeline: input and output paths point to local data
-directories and need to be configured. Scripts are run from the repository root.
+## Figures and tables
 
-### 1. Genotype QC — [`code/01_genotype_qc/`](code/01_genotype_qc/)
+Supplementary Tables 1, 2 and 15 are assembled in the manuscript source from the
+outputs of the scripts listed.
 
-| Script | Description |
-|---|---|
-| `00_ref_1kg_eur_hg38.sh` | Prepare the 1000 Genomes phase 3 European reference (hg38) |
-| `00_ref_highld_hg38.sh` | Lift high-LD exclusion regions to hg38 |
-| `01_preimpute_qc_bf1.sh`, `01_preimpute_qc_bf2.sh` | Pre-imputation QC of the genotyping arrays and VCF preparation for the TOPMed Imputation Server |
-| `02_extract_sample_ids.py` | Extract participant identifiers from the phenotype export |
-| `03_make_genetic_key.R` | Map participant IDs to genotype sample IDs |
-| `04_vcf_import.sh` | Import TOPMed-imputed VCFs |
-| `05_array_sex_check.sh` | Compare genetic and reported sex |
-| `06_qc_harmonize_1kg.sh` | Post-imputation QC, liftover to hg19 and harmonization with 1000 Genomes |
-| `07_ancestry_pca.sh` | Genetic ancestry and principal components by projection onto 1000 Genomes |
-| `lib/` | Shared QC functions |
+| Item | Content | Script that writes it |
+|---|---|---|
+| Fig. 1 | Study overview | [`overview_plot.R`](code/09_statistical_analysis/overview_plot.R) (panels, assembled by hand) |
+| Fig. 2 | pQTL architecture, *trans* hotspots | [`01c_plot.R`](code/09_statistical_analysis/01c_plot.R) |
+| Fig. 3 | Previously unreported CSF *cis*-pQTLs, *LRRC25* | [`09f_plot_novelty.R`](code/09_statistical_analysis/09f_plot_novelty.R) |
+| Fig. 4 | Cross-fluid effects and regulatory context | [`03c_plot_annotation.R`](code/09_statistical_analysis/03c_plot_annotation.R) |
+| Fig. 5 | Protein–disease associations | [`05c_plot.R`](code/09_statistical_analysis/05c_plot.R) |
+| Fig. 6 | Clinical associations of CSF and plasma levels | [`12e_plot_clinical_overview.R`](code/09_statistical_analysis/12e_plot_clinical_overview.R) |
+| Supplementary Fig. 1 | Replication across cohorts, studies and amyloid status | [`09f_plot_novelty.R`](code/09_statistical_analysis/09f_plot_novelty.R) |
+| Supplementary Fig. 2 | Protein features | [`09f_plot_novelty.R`](code/09_statistical_analysis/09f_plot_novelty.R) |
+| Supplementary Fig. 3 | Shared and single-fluid signals | [`03c_plot_annotation.R`](code/09_statistical_analysis/03c_plot_annotation.R) (panels from [`10_plot.R`](code/09_statistical_analysis/10_plot.R)) |
+| Supplementary Fig. 4 | Colocalization across tissues and cell types | [`04c_plot_tissue_context.R`](code/09_statistical_analysis/04c_plot_tissue_context.R) |
+| Supplementary Fig. 5 | Protein–disease support by category | [`05c_plot.R`](code/09_statistical_analysis/05c_plot.R) |
+| Supplementary Fig. 6 | Clinical associations of proteins in both fluids | [`12c_plot.R`](code/09_statistical_analysis/12c_plot.R) |
+| Supplementary Table 1 | Discovery and replication counts | [`01a_pqtl_data.R`](code/09_statistical_analysis/01a_pqtl_data.R) |
+| Supplementary Table 2 | *trans*-pQTL hotspots | [`01b_hotspot_data.R`](code/09_statistical_analysis/01b_hotspot_data.R), [`01b_hotspot_enrichment.R`](code/09_statistical_analysis/01b_hotspot_enrichment.R) |
+| Supplementary Table 3 | Paired-fluid effects | [`local/10a_fluid_heterogeneity.R`](code/09_statistical_analysis/local/10a_fluid_heterogeneity.R) |
+| Supplementary Table 4 | Albumin quotient | [`10h_albumin_summary.R`](code/09_statistical_analysis/10h_albumin_summary.R) |
+| Supplementary Table 5 | Tissue and cell-type colocalization | [`06_supplementary_tables.R`](code/09_statistical_analysis/06_supplementary_tables.R) |
+| Supplementary Table 6 | Brain pQTL effects | [`04d_brain_pqtl.R`](code/09_statistical_analysis/04d_brain_pqtl.R) |
+| Supplementary Table 7 | Brain pQTL colocalization | [`04d_brain_pqtl.R`](code/09_statistical_analysis/04d_brain_pqtl.R) |
+| Supplementary Table 8 | Protein–disease MR and colocalization | [`06_supplementary_tables.R`](code/09_statistical_analysis/06_supplementary_tables.R) |
+| Supplementary Table 9 | Drug targets | [`05b_drug_support.py`](code/09_statistical_analysis/05b_drug_support.py) |
+| Supplementary Table 10 | Clinical association results | [`local/12_fluid_clinical.R`](code/09_statistical_analysis/local/12_fluid_clinical.R) |
+| Supplementary Table 11 | Clinical summary per protein | [`12b_fluid_clinical_summary.R`](code/09_statistical_analysis/12b_fluid_clinical_summary.R), [`12f_pathology_proteins.R`](code/09_statistical_analysis/12f_pathology_proteins.R) |
+| Supplementary Table 12 | GWAS sample size and genomic inflation | [`00b_gwas_qc.R`](code/09_statistical_analysis/00b_gwas_qc.R) |
+| Supplementary Table 13 | Panels and GWAS sample sizes per cohort | [`00b_gwas_qc.R`](code/09_statistical_analysis/00b_gwas_qc.R) |
+| Supplementary Table 14 | All credible sets, replication and novelty | [`06_supplementary_tables.R`](code/09_statistical_analysis/06_supplementary_tables.R) (novelty from [`07b_novelty_scan.R`](code/09_statistical_analysis/07b_novelty_scan.R), Western replication from [`07c_western_replication.R`](code/09_statistical_analysis/07c_western_replication.R)) |
+| Supplementary Table 15 | External resources | [`collect_trait_info.R`](code/06_external_data/collect_trait_info.R), [`metabrain_clean.R`](code/06_external_data/metabrain_clean.R) |
+| Supplementary Table 16 | Clinical sample | [`local/12e_clinical_sample.R`](code/09_statistical_analysis/local/12e_clinical_sample.R) |
 
-### 2. Protein QC — [`code/02_protein_qc/`](code/02_protein_qc/)
+## Running the code
 
-| Script | Description |
-|---|---|
-| `01_process_protein.py` | Protein QC per platform and panel; GWAS phenotype files |
-| `02_process_covar.py` | GWAS covariates: age, sex, genetic principal components and mean protein level |
-| `03_annot_ensg.R` | Map assays to Ensembl genes and define *cis* windows |
-| `04_annot_uniprot.py` | Map assays to UniProt |
-| `05_uniprot_features.py` | Protein features from UniProt (subcellular location, secretion, etc.) |
-| `06_prepare_bf1_pqtl.py` | Prepare BioFINDER-1 protein panels for replication GWAS |
-| `07_drug_targets.py` | Drug-target annotation from Open Targets |
-| `utils/` | Shared protein-processing functions |
+The scripts reproduce the study-specific analyses; they are not a general-purpose
+pipeline.
 
-### 3. pQTL mapping — [`code/03_pqtl_mapping/`](code/03_pqtl_mapping/)
-
-| Script | Description |
-|---|---|
-| `01_gwas_protein.sh` | Protein GWAS with PLINK 2 |
-| `02_clean_sumstats.R` | Harmonize GWAS summary statistics |
-| `03_bf1_sumstats_qc.R` | Completeness check of the BioFINDER-1 summary statistics |
-| `04_clump_input.sh` | Select genome-wide significant variants for clumping |
-| `05_clump.sh` | LD clumping |
-| `06_collect_pqtl.R` | Collect lead pQTLs and classify them as *cis* or *trans* |
-| `07_annotation.R` | Variant annotation with VEP |
-
-### 4. Fine-mapping — [`code/04_finemapping/`](code/04_finemapping/)
-
-| Script | Description |
-|---|---|
-| `prep_eqtl_cis_loci.R` | Select eQTL loci to fine-map for colocalization |
-| `prep_finngen_cis_loci.R` | Select disease GWAS loci near protein *cis* windows to fine-map |
-| `01_finemapping.R` | SuSiE fine-mapping of each locus |
-| `02_collect_lead_snps.R` | Collect credible sets and their lead variants |
-| `03_dedup_credible_sets.R` | Merge credible sets that capture the same signal in overlapping windows |
-| `04_build_signal_tables.R` | Locus and credible-set tables |
-
-### 5. Replication — [`code/05_replication/`](code/05_replication/)
-
-| Script | Description |
-|---|---|
-| `01_prepare_bf1_replication.R` | Credible-set lead variants to test in BioFINDER-1 |
-| `01a_extract_cs_members.R` | Credible-set members used as proxies when a lead is missing |
-| `02_extract_replication_chunk.R` | Extract the variants from the BioFINDER-1 summary statistics |
-| `03_collect_bf1_replication.R` | Collect the replication results |
-| `04_credible_set_status.R` | Replication status of each credible set |
-
-### 6. External data — [`code/06_external_data/`](code/06_external_data/)
-
-| Script | Description |
-|---|---|
-| `gtex_download.sh`, `gtex_clean.R` | Download and harmonize GTEx v8 *cis*-eQTLs |
-| `metabrain_download.sh`, `metabrain_clean.R` | Download and harmonize MetaBrain *cis*-eQTLs |
-| `singlebrain_download.sh`, `singlebrain_clean.R` | Download and harmonize SingleBrain *cis*-eQTLs |
-| `singlebrain_collect_info.R`, `singlebrain_sample_size.R` | SingleBrain gene lists and sample sizes |
-| `finngen_clean.R` | Harmonize the FinnGen meta-analysis disease GWAS |
-| `finngen_reclass.R` | Group FinnGen endpoints into disease categories |
-| `other_clean.R` | Harmonize other disease GWAS |
-| `collect_trait_info.R` | Metadata (sample size, category) for every trait |
-
-### 7. Colocalization — [`code/07_colocalization/`](code/07_colocalization/)
-
-| Script | Description |
-|---|---|
-| `protein_x_eqtl_01_pair.R` | Protein *cis*-pQTL × eQTL of the encoding gene (GTEx, MetaBrain, SingleBrain): proteins to test |
-| `protein_x_eqtl_02_coloc.R` | Run `coloc.susie` |
-| `protein_x_eqtl_03_collect.R` | Collect results |
-| `protein_x_disease_01_pair.R` | Protein *cis*-pQTL × disease GWAS: pairs to test |
-| `protein_x_disease_02_coloc.R` | Run `coloc.susie` |
-| `protein_x_disease_03_collect.R` | Collect results |
-| `mb_x_disease_01_pair.R` | MetaBrain eQTL × disease GWAS: pairs to test |
-| `mb_x_disease_02_coloc.R` | Run `coloc.susie` |
-| `mb_x_disease_03_collect.R` | Collect results |
-| `qc_shared_variants.R` | Coverage of the shared variants at each colocalized locus |
-| `coloc_protein_x_qtl.R`, `coloc_x_disease.R`, `collect_chunked.R`, `functions_coloc.R`, `functions_db.R` | Shared functions |
-
-### 8. Mendelian randomization — [`code/08_mendelian_randomization/`](code/08_mendelian_randomization/)
-
-| Script | Description |
-|---|---|
-| `01_pair_protein2disease.R` | Protein–disease pairs to test |
-| `02_extract_iv.R` | *cis*-pQTL instruments |
-| `03_run_protein2disease.R` | Two-sample MR |
-| `04_collect_protein2disease.R` | Collect MR results |
-| `functions_mr.R`, `functions_db.R` | Shared functions |
-
-### 9. Statistical analysis — [`code/09_statistical_analysis/`](code/09_statistical_analysis/)
-
-Downstream analyses, figures and tables. Scripts in `local/` use
-individual-level data; all others use summary-level results.
-
-| Script | Description |
-|---|---|
-| `00_dedup_assays.R` | Analysed assays: one assay per protein and fluid |
-| `00b_gwas_qc.R` | GWAS sample size and genomic inflation per assay |
-| `local/00c_sample_counts.R` | Participants per cohort and fluid |
-| `01a_pqtl_data.R` | pQTL summary and replication data |
-| `01b_hotspot_data.R` | *trans*-pQTL hotspots |
-| `01b_hotspot_enrichment.R` | Pathway enrichment of hotspot target proteins |
-| `01c_plot.R` | pQTL map, hotspot and replication figures |
-| `02_protein_features.R` | Protein properties associated with carrying a pQTL |
-| `03_fluid_specificity.R` | Shared and fluid-specific pQTLs |
-| `03b_variant_annotation.R` | Functional annotation of shared and fluid-specific signals |
-| `03c_plot_annotation.R` | Variant annotation and regulatory-context figure |
-| `04_protein_tissue.R` | Tissue context: colocalization with GTEx and MetaBrain eQTLs |
-| `04b_protein_celltype.R` | Brain cell-type context: colocalization with SingleBrain eQTLs |
-| `04c_plot_tissue_context.R` | Tissue-context supplementary figure |
-| `05a_disease_data.R` | Protein–disease associations supported by MR and colocalization |
-| `05b_case_data.R` | Protein–disease pairs without a prior report |
-| `05b_drug_support.py` | Drug-target support of protein–disease pairs |
-| `05d_link_matrix.R` | Protein–disease links by fluid |
-| `05e_joint_iv_match.R` | Agreement between MR instruments and colocalized variants |
-| `05f_locus_data.R`, `05g_locus_plot.R` | Locus plots of protein–disease examples |
-| `05h_ad_gwas.R` | Colocalization with Alzheimer's disease GWAS |
-| `05c_plot.R` | Protein–disease figures |
-| `06_supplementary_tables.R` | Supplementary tables |
-| `07a_novelty_refs.R` | Reference tables of previously reported pQTLs |
-| `07b_novelty_scan.R` | Comparison with previously reported pQTLs |
-| `07c_western_download.sh`, `07c_western_replication.R` | External replication in Western et al. 2026 |
-| `09a_novel_candidates.R` | CSF pQTLs without a prior report |
-| `09d_novel_evidence.R` | Supporting evidence for these pQTLs |
-| `09e_novel_vs_known.R` | Comparison of novel and previously reported pQTLs |
-| `09e_lrrc25_locus.R`, `09e_lrrc25_alleles.R` | *LRRC25* locus example |
-| `09f_plot_novelty.R` | Novelty figure |
-| `local/10a_fluid_heterogeneity.R` | CSF versus plasma genetic effects in the same participants |
-| `local/10b_pqtl_context.R` | pQTL effects across the Alzheimer's disease continuum |
-| `10d_plot_regulatory_context.R`, `10e_locus_data.R` | Regulatory-context and locus panels |
-| `10_plot.R` | Paired-fluid figure |
-| `local/11a_snp_brain.R` | Variant associations with regional brain structure |
-| `local/11c_snp_clinical.R` | Variant associations with cognitive decline and clinical progression |
-| `local/12_fluid_clinical.R` | Clinical associations of CSF and plasma levels |
-| `local/12e_clinical_sample.R` | Sample description for the clinical models |
-| `12b_fluid_clinical_summary.R` | Summary of the fluid–clinical analysis |
-| `12f_pathology_proteins.R` | Proteins by amyloid and tau stage |
-| `12c_plot.R`, `12d_plot_examples.R`, `12e_plot_clinical_overview.R` | Clinical figures |
-| `13_somascan_olink_plasma.R` | Plasma Olink–SomaScan pQTL comparison |
-| `overview_plot.R` | Study-overview schematic |
-| `lib/` | Shared functions and figure style |
-
-### Shared functions — [`code/lib/`](code/lib/)
-
-Constants and helpers used across steps: analysis thresholds and data paths
-(`common.R`, `common.sh`), MHC region (`mhc.R`, `mhc_hg19.range`), *cis*
-windows (`cis_windows.R`), GWAS harmonization (`gwas_functions.R`) and locus
-plots (`locus_plot.R`, `locus_plot_spec.json`).
+- **Order.** Steps follow folder order (`01` to `09`) and file order within a folder.
+  The `06_external_data` downloads come before the `prep_*` scripts in
+  `04_finemapping`; the exceptions inside `09_statistical_analysis` are listed in
+  [its README](code/09_statistical_analysis/).
+- **Working directory.** Every script runs from the repository root.
+- **Paths.** Shared data locations and thresholds (genome-wide *P*, fine-mapping window,
+  PP4 cut-off) are set in [`code/lib/common.R`](code/lib/common.R),
+  [`code/lib/common.sh`](code/lib/common.sh) and
+  [`code/09_statistical_analysis/lib/common.R`](code/09_statistical_analysis/lib/common.R).
+  Many scripts also set their own input paths, and some their own thresholds, at the
+  top of the file; all paths must be changed to local copies.
+- **Conventions.** Genome positions are GRCh37 and the LD reference is the 1000 Genomes
+  Phase 3 European panel. The MHC is chr6:25–35 Mb
+  ([`code/lib/mhc_hg19.range`](code/lib/mhc_hg19.range)) and the *APOE* region
+  chr19:44,409,011–46,412,650 (*APOE* ± 1 Mb).
+- **Inputs.** Individual-level genotypes, proteomics and clinical data are needed for
+  `01`–`03` and for `09_statistical_analysis/local/`; they are available on request (see
+  [Data availability](#cohorts-and-data)). External resources are downloaded by the
+  scripts in `06_external_data`. All other steps run on summary-level results.
+- **Manuscript source.** A few counts and tests are computed while rendering the
+  manuscript, from the outputs of the scripts here, and are not in this repository:
+  the stricter single-fluid call, the brain-effect Fisher and binomial tests, and
+  weaker protein–disease support in the other fluid.
+- **Cluster.** Genome-wide steps were run as Slurm array jobs; the job wrappers are not
+  included.
 
 ## Software
 
-Core analyses used R 4.4.3, PLINK 2, coloc 5.2.3, susieR 0.14.2 and
-TwoSampleMR 0.7.4. The R environment is recorded in `environment.yml`.
+PLINK 2.0 (v2.00a5.12) for genotype QC, kinship, principal components and association
+testing; PLINK 1.9 (v1.9b_6.21) for clumping and LD matrices; susieR 0.14.2;
+coloc 5.2.3; TwoSampleMR 0.7.4; Ensembl VEP release 107 (GRCh37 cache). Summary-level
+analyses used R 4.4.3 (environment in [`environment.yml`](environment.yml)).
+Individual-level analyses used R 4.5.3 with data.table 1.17.8, lme4 1.1.38, lmerTest
+3.2.1, survival 3.8.6, sandwich 3.1.3 and ggseg 1.6.8. Drug-target records were
+processed in Python 3.14.3 with pandas 3.0.3.
 
 ## License
 
