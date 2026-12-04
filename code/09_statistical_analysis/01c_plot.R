@@ -9,7 +9,7 @@
 #     b  plasma Olink--SomaScan concordance (13_somascan_olink_plasma.R): SomaScan match
 #        of each Olink lead (top), Olink vs SomaScan effects of the exact leads (bottom)
 #     c  trans-pQTL hotspot loci
-# The BF2 vs BF1 replication panel (lib/repl_panel.R) is drawn by 09f_plot_novelty.R.
+# The BF2 vs BF1 replication panel (lib/repl_panel.R) is drawn by 09h_plot_novelty.R.
 # The hotspot panels are drawn by lib/hotspot_panels.R from 01b's tables.
 # Usage:
 #   Rscript code/09_statistical_analysis/01c_plot.R [out_dir]

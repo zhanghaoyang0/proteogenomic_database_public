@@ -85,15 +85,15 @@ PLATFORM_COL <- c(`exact lead` = FLUID_COL[["Plasma"]], `same locus` = "#EAAE7F"
                   `different locus` = "grey60", `no SomaScan signal` = "grey90")
 # Brain eQTL support: the beta red (light for brain + peripheral), as for divergent signals.
 BRAIN_COL <- c(specific = BETA_COL[["high"]], any = "#F4B9AC")
-# Novel versus previously reported cis-pQTLs (09f): the beta red for novel, as on the brain
+# Novel versus previously reported cis-pQTLs (09h): the beta red for novel, as on the brain
 # maps of Fig. 6.
 NOVEL_COL <- c(novel = BETA_COL[["high"]], reference = "#7570B3")
-# Primary cis-signal classes (09f, Fig. 3): light beta blue for reported, red for unmatched
-# (light red for another reported signal), in the order of 09f's CLS table (known, detected
+# Primary cis-signal classes (09h, Fig. 3): light beta blue for reported, red for unmatched
+# (light red for another reported signal), in the order of 09h's CLS table (known, detected
 # in Western, unresolved, B, A, C).
 NOVELTY_CLS_COL <- c(known = CLASS_COL[["present"]], detected = "#7B8FCB", unresolved = "#C9CEDF",
                      B = BRAIN_COL[["any"]], A = NOVEL_COL[["novel"]], C = "#E8B04B")
-# Fig. 3a display group "New signal for known pQTL protein" (09f): teal, clearly apart from
+# Fig. 3a display group "New signal for known pQTL protein" (09h): teal, clearly apart from
 # the red of the first cis-pQTLs.
 NEW_SIGNAL_COL <- "#1B9E77"
 # One colour per example protein of Fig. 6 (12e), for its point in a and its name over c's

@@ -15,7 +15,7 @@
 # denominator (n) for proportions or the median (mean for pav_mean) for continuous
 # metrics, and a Fisher or Wilcoxon P; output/09e_platform_coverage.csv, every CSF protein
 # with a BioFINDER cis-pQTL by which CSF reference reported one and which measured it
-# (09f draws the first as panel a).
+# (09h draws the first as panel a).
 #
 # Coverage: 07b's protein-level call per protein, split by ref_protein_cis_by: reported by
 # both references (Cruchaga SomaScan, Western Olink), by one, by neither (tier A, the

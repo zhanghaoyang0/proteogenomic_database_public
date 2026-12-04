@@ -1,5 +1,5 @@
 # BioFINDER-2 vs BioFINDER-1 effect sizes of the credible-set sentinels (Supplementary
-# Fig. 1a), drawn from 01a_fig1_replication.csv. In a lib because 09f_plot_novelty.R puts it
+# Fig. 1a), drawn from 01a_fig1_replication.csv. In a lib because 09h_plot_novelty.R puts it
 # above the replication of previously unmatched associations in the same figure.
 # Needs data.table, ggplot2 and lib/fig_theme.R (FLUID_COL), loaded by the caller.
 

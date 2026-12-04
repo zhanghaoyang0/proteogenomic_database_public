@@ -69,11 +69,11 @@ outputs of the scripts listed.
 |---|---|---|
 | Fig. 1 | Study overview | [`overview_plot.R`](code/09_statistical_analysis/overview_plot.R) (panels, assembled by hand) |
 | Fig. 2 | pQTL architecture, *trans* hotspots | [`01c_plot.R`](code/09_statistical_analysis/01c_plot.R) |
-| Fig. 3 | Previously unreported CSF *cis*-pQTLs, *LRRC25* | [`09f_plot_novelty.R`](code/09_statistical_analysis/09f_plot_novelty.R) |
+| Fig. 3 | Previously unreported CSF *cis*-pQTLs, *LRRC25* | [`09h_plot_novelty.R`](code/09_statistical_analysis/09h_plot_novelty.R) |
 | Fig. 4 | Cross-fluid effects and regulatory context | [`03c_plot_annotation.R`](code/09_statistical_analysis/03c_plot_annotation.R) |
 | Fig. 5 | Protein–disease associations | [`05c_plot.R`](code/09_statistical_analysis/05c_plot.R) |
 | Fig. 6 | Clinical associations of CSF and plasma levels | [`12e_plot_clinical_overview.R`](code/09_statistical_analysis/12e_plot_clinical_overview.R) |
-| Supplementary Fig. 1 | Replication across cohorts, studies and amyloid status | [`09f_plot_novelty.R`](code/09_statistical_analysis/09f_plot_novelty.R) |
+| Supplementary Fig. 1 | Replication across cohorts, studies and amyloid status | [`09h_plot_novelty.R`](code/09_statistical_analysis/09h_plot_novelty.R) |
 | Supplementary Fig. 2 | Protein features | [`02_protein_features.R`](code/09_statistical_analysis/02_protein_features.R) |
 | Supplementary Fig. 3 | Shared and single-fluid signals | [`03c_plot_annotation.R`](code/09_statistical_analysis/03c_plot_annotation.R) (panels from [`lib/paired_panels.R`](code/09_statistical_analysis/lib/paired_panels.R)) |
 | Supplementary Fig. 4 | Colocalization across tissues and cell types | [`04c_plot_tissue_context.R`](code/09_statistical_analysis/04c_plot_tissue_context.R) |

@@ -86,8 +86,8 @@ runs before `04d`, `10f` and the figures that show its classes, and
 | [`09a_novel_candidates.R`](09a_novel_candidates.R) | CSF associations without a prior report |
 | [`09d_novel_evidence.R`](09d_novel_evidence.R) | Supporting evidence for these associations |
 | [`09e_novel_vs_known.R`](09e_novel_vs_known.R) | Unmatched versus matched associations |
-| [`09e_lrrc25_locus.R`](09e_lrrc25_locus.R), [`09e_lrrc25_alleles.R`](09e_lrrc25_alleles.R) | *LRRC25* locus and allele alignment across AD, CSF, plasma and microglial eQTL |
-| [`09f_plot_novelty.R`](09f_plot_novelty.R) | Novelty and replication figures |
+| [`09f_lrrc25_locus.R`](09f_lrrc25_locus.R), [`09g_lrrc25_alleles.R`](09g_lrrc25_alleles.R) | *LRRC25* locus and allele alignment across AD, CSF, plasma and microglial eQTL |
+| [`09h_plot_novelty.R`](09h_plot_novelty.R) | Novelty and replication figures |
 
 ## 10 Cross-fluid comparison
 

@@ -14,7 +14,7 @@
 #     a  single-fluid class shares by discovery strength (lib/paired_panels.R make_b)
 #     b  cross-fluid protein correlation (10a) and albumin-quotient association (10h)
 #     c  VEP consequences of shared and single-fluid signals
-#   (beta in Abeta+ against Abeta- moved to Supplementary Fig. 1c, 09f / lib/repl_panel.R)
+#   (beta in Abeta+ against Abeta- moved to Supplementary Fig. 1c, 09h / lib/repl_panel.R)
 # All source observations, consequence categories and matrix rows/columns are retained.
 # The Roadmap chromatin contrast (03b) is reported in the text only; its supplementary
 # figure was dropped on 2026-10-29 (no contrast survives FDR).

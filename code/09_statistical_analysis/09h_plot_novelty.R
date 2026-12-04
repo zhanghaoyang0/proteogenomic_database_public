@@ -5,8 +5,8 @@
 #        by its 09a assoc_class in four display groups; inset, the counts per group (the
 #        colour key); the CSF LRRC25 association of b is marked with b's lead diamond
 #     b  LRRC25 locus: Alzheimer's disease GWAS, CSF and plasma LRRC25 pQTLs and microglial
-#        LRRC25 eQTL (09e tracks), each with the rs1985157-C effect and 95% CI
-#        (09e_lrrc25_alleles.csv) and, for the pQTLs, PP4 with the AD GWAS. Since 2026-11-26
+#        LRRC25 eQTL (09f tracks), each with the rs1985157-C effect and 95% CI
+#        (09g_lrrc25_alleles.csv) and, for the pQTLs, PP4 with the AD GWAS. Since 2026-11-26
 #        the former c (the same effects as a separate forest) is folded into b, and a
 #        replication panel was tried and dropped (the rates are in the text).
 #        Under b's gene track (part of b; c under a on 2026-11-28, folded into b 2026-11-29),
@@ -19,7 +19,7 @@
 #     c  effects in amyloid-negative vs amyloid-positive participants (lib/repl_panel.R, 10b)
 # (The supplementary protein-features figure, 09_supp_protein_features.png, is drawn by
 # 02_protein_features.R.)
-# Run 09e_lrrc25_locus.R once for the regional input tables.
+# Run 09f_lrrc25_locus.R once for the regional input tables.
 suppressPackageStartupMessages({ library(data.table); library(ggplot2); library(patchwork) })
 input <- out <- "output"
 source("code/09_statistical_analysis/lib/fig_theme.R")
@@ -69,7 +69,7 @@ stopifnot(nrow(pri) == n0, !anyNA(pri$label))
 cnt <- pri[, .N, by = label]
 stopifnot(sum(cnt$N) == n0, setequal(cnt$label, names(DISP_COL)))
 cnt[, row := factor(label, rev(names(DISP_COL)))]
-fwrite(pri[, .N, by = .(assoc_class, label)], file.path(out, "09f_primary_classes.csv"))
+fwrite(pri[, .N, by = .(assoc_class, label)], file.path(out, "09h_primary_classes.csv"))
 # The inset is a's key: each bar in its class colour.
 inset <- ggplot(cnt, aes(N, row, fill = label)) +
   geom_col(width = .72) +
@@ -107,9 +107,9 @@ f3a <- ggplot(sc, aes(maf, beta, fill = label)) +
   inset_element(inset, left = .33, bottom = .74, right = 1, top = 1.02, align_to = "panel")
 
 # ---- b: LRRC25 locus, four tracks, each with the rs1985157-C effect --------------------
-tr <- fread(file.path(input, "09e_lrrc25_tracks.csv.gz"))
-co <- fread(file.path(input, "09e_lrrc25_coloc.csv"))
-al <- fread(file.path(input, "09e_lrrc25_alleles.csv"))
+tr <- fread(file.path(input, "09f_lrrc25_tracks.csv.gz"))
+co <- fread(file.path(input, "09f_lrrc25_coloc.csv"))
+al <- fread(file.path(input, "09g_lrrc25_alleles.csv"))
 TRK <- c("AD GWAS", "CSF pQTL", "Plasma pQTL", "Microglia eQTL")
 lead_pos <- unique(tr[lead_variant == TRUE, POS])
 stopifnot(length(lead_pos) == 1L, setequal(unique(tr$track), TRK), all(tr$P > 0),
@@ -119,7 +119,7 @@ tr[, `:=`(mlp = -log10(P), ld = cut(r2, LD_BREAKS, LD_LABELS, right = FALSE), tr
 setorder(tr, r2, na.last = FALSE)
 TRK_LAB <- c(`AD GWAS` = 'Alzheimer*"\'"*s~disease~GWAS', `CSF pQTL` = 'CSF~LRRC25~pQTL',
              `Plasma pQTL` = 'Plasma~LRRC25~pQTL', `Microglia eQTL` = 'Microglial~italic("LRRC25")~eQTL')
-# Effect of the AD risk allele (09e aligns every signal to it) with its 95% CI at the top
+# Effect of the AD risk allele (09g aligns every signal to it) with its 95% CI at the top
 # right of each track; PP4 with the AD GWAS under it for the two pQTLs. PP4 above 0.99 is
 # shown as "> 0.99": more digits only separate values that mean the same.
 lr_pp4 <- c(`CSF pQTL` = co[grepl("o2csf", exposure_id) & primary == TRUE, PP4],
@@ -239,7 +239,7 @@ rd <- data.table(study = c("BioFINDER-1", "BioFINDER-1", "External Olink"),
                  x = c(.87, 1.21, 2.0))
 rd[, `:=`(pct = 100*k/n, label = paste0(k, "/", n))]
 stopifnot(all(rd$k <= rd$n), all(rd$n > 0))
-fwrite(rd, file.path(out, "09f_replication.csv"))
+fwrite(rd, file.path(out, "09h_replication.csv"))
 # b: BF2 vs Olink CSF study (Western) effects of the CSF signals whose replication there the
 # text reports, the unmatched primary cis associations and the other signals BioFINDER-1
 # could not test. rd (above) keeps the counts the text checks; the BF1 rates are in the text.
@@ -283,4 +283,4 @@ s_fig <- wrap_plots(rp, s_a, am, plot_spacer(), design = "AAB\nCCD") &
 save_fig(s_fig, file.path(out, "figures"), "09_supp_replication", 140, dpi = 350, raster_device = "ragg",
          max_h_mm = FIG_H_MAX_SUPP_MM)
 
-message("09f_plot_novelty.R done")
+message("09h_plot_novelty.R done")
