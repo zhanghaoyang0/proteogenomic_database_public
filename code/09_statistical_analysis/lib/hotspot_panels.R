@@ -7,8 +7,7 @@
 
 hotspot_autosomes <- as.character(1:22)
 hotspot_chr_len <- CHR_LEN_HG19[hotspot_autosomes]   # autosomes only here
-hotspot_chr_offset <- setNames(c(0, cumsum(hotspot_chr_len[-length(hotspot_chr_len)])),
-                               hotspot_autosomes)
+hotspot_chr_offset <- CHR_OFFSET_HG19[hotspot_autosomes]   # the autosomes come first
 
 # Panel a as a function so the same code serves any figure size: narrower copies need
 # smaller hotspot labels with more vertical headroom to avoid overlap.
@@ -16,7 +15,6 @@ make_hotspot_map <- function(loci, label_size = 3, headroom = 0.12,
                              base_size = 14, title_size = 13, legend_size = 11,
                              short_labels = FALSE, y_title = "N of trans-target proteins",
                              near_frac = 0.04, pair_push = 0.3) {
-  to_linear <- function(chr, pos) hotspot_chr_offset[as.character(chr)] + as.numeric(pos) / 1e6
   autosome_end <- sum(hotspot_chr_len)
 
   plot_d <- copy(loci)

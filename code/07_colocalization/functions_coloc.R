@@ -83,6 +83,7 @@ eqtl_finemap_path <- function(resource, tissue, ensg) {
 #   pair_ok     optional pair filter (default: exposure_id and outcome_id present)
 #   id_cols     optional id columns carried on every row (default exposure_id)
 #   annotate    optional extra result columns, function(all, e_rds, e_fm)
+#   outcome     "metabolite" for protein x metabolite (default: a disease in trait_info)
 protein_fm  <- function(d) finemap_path(protein_src(d$exposure_id), d$exposure_id)
 protein_rds <- function(d, lead) protein_susie_path(protein_src(d$exposure_id), d$exposure_id, lead)
 X_CHAINS <- list(
@@ -110,7 +111,7 @@ X_CHAINS <- list(
   # "upstream enzyme" reading, and a clump window can hold both.
   protein_x_metabolite = list(
     exposure = "protein", keys = c("exposure_id", "outcome_id"), e_cis_only = FALSE,
-    e_fm = protein_fm, e_rds = protein_rds, progress_every = 50L,
+    e_fm = protein_fm, e_rds = protein_rds, progress_every = 50L, outcome = "metabolite",
     annotate = function(all, e_rds, e_fm) {
       cis_set <- component_flags(e_rds, e_fm, all$e_idx, all$computed_at, cis_only = TRUE)$retained
       all[, is_cis := cis_set]

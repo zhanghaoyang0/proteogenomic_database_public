@@ -71,6 +71,10 @@ CHR_LEN_HG19 <- c(
   "17" = 81.20, "18" = 78.08, "19" = 59.13, "20" = 63.03,
   "21" = 48.13, "22" = 51.30, "X" = 155.27
 )
+# The genome-wide x axis (Mb): where each chromosome starts when all are laid end to end
+# in CHR_LEN_HG19 order, and a position on it (01a, 01c, lib/hotspot_panels.R).
+CHR_OFFSET_HG19 <- setNames(c(0, cumsum(CHR_LEN_HG19[-length(CHR_LEN_HG19)])), names(CHR_LEN_HG19))
+to_linear <- function(chr, pos) CHR_OFFSET_HG19[as.character(chr)] + as.numeric(pos) / 1e6
 
 # One assay's credible-set members from its fine-mapping output (NULL when the file is
 # absent or empty; check_finemap_cs() decides whether that is allowed). Used by 03 and

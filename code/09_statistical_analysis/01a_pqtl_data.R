@@ -71,15 +71,7 @@ finemap <- fread(
 finemap <- distinct_signals(finemap[cohort == COHORT])
 finemap <- prepare_signals(finemap, "chr", "pos")
 
-chr_len <- CHR_LEN_HG19
-chromosomes <- names(chr_len)
-autosomes <- as.character(1:22)
-chr_offset <- c(0, cumsum(chr_len[-length(chr_len)]))
-names(chr_offset) <- chromosomes
-
-to_linear <- function(chr, pos) {
-  chr_offset[as.character(chr)] + as.numeric(pos) / 1e6
-}
+autosomes <- as.character(1:22)   # to_linear(): lib/common.R
 
 add_plot_coordinates <- function(d) {
   d[, plot_ok := as.character(variant_chr) %in% autosomes &

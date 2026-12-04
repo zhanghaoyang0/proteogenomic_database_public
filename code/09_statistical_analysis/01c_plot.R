@@ -54,8 +54,7 @@ map_d[, cis_trans := factor(cis_trans, levels = c("cis", "trans"))]
 # --- Genome-wide plotting scales ------------------------------------------------
 chr_len <- CHR_LEN_HG19
 autosomes <- as.character(1:22)
-chr_offset <- c(0, cumsum(chr_len[-length(chr_len)]))
-names(chr_offset) <- names(chr_len)
+chr_offset <- CHR_OFFSET_HG19   # lib/common.R
 
 autosome_end <- sum(chr_len[autosomes])
 genome_end <- autosome_end
