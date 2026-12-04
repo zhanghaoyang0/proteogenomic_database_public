@@ -50,19 +50,21 @@ getfit <- function(p) {
   if (length(cached) >= 400L) { rm(list = cached[1L], envir = cache); cached <<- cached[-1L] }
   assign(k, f, cache); cached <<- c(cached, k); f
 }
-# exposure and outcome sides differ per chain; everything else is shared.
-SIDES <- list(
-  protein_x_mb      = list(e = function(r) protein_susie_path(protein_src(r$exposure_id), r$exposure_id, r$lead_snp),
-                           o = function(r) metabrain_susie_path(r$tissue, r$ENSG, lead_or_na(r$o_lead))),
-  protein_x_gtex    = list(e = function(r) protein_susie_path(protein_src(r$exposure_id), r$exposure_id, r$lead_snp),
-                           o = function(r) eqtl_susie_path("gtex",        r$tissue, r$ENSG, lead_or_na(r$o_lead))),
-  protein_x_sb      = list(e = function(r) protein_susie_path(protein_src(r$exposure_id), r$exposure_id, r$lead_snp),
-                           o = function(r) eqtl_susie_path("singlebrain", r$tissue, r$ENSG, lead_or_na(r$o_lead))),
-  protein_x_disease = list(e = function(r) protein_susie_path(protein_src(r$exposure_id), r$exposure_id, r$lead_snp),
-                           o = function(r) disease_susie_path(r$outcome_source, r$outcome_id, lead_or_na(r$o_lead))),
-  mb_x_disease      = list(e = function(r) metabrain_susie_path(r$tissue, r$ENSG, r$lead_snp),
-                           o = function(r) disease_susie_path(r$outcome_source, r$outcome_id, lead_or_na(r$o_lead)))
-)
+# Exposure and outcome fit of a result row, from the chain specs (functions_coloc.R);
+# everything else is shared. Protein x molecular-QTL chains: protein exposure, the
+# resource's (tissue, ENSG) fit as outcome; the others: X_CHAINS exposure, GWAS outcome.
+if (length(bad <- setdiff(TYPES, COLOC_CHAIN_NAMES))) stop("unknown chain(s): ", paste(bad, collapse = ", "))
+side_of <- function(ty) {
+  eq <- sub("^protein_x_", "", ty)
+  if (eq %in% names(EQTL_RESOURCE)) {
+    res <- EQTL_RESOURCE[[eq]]
+    return(list(e = function(r) protein_rds(r, r$lead_snp),
+                o = function(r) eqtl_susie_path(res, r$tissue, r$ENSG, lead_or_na(r$o_lead))))
+  }
+  spec <- x_chain(ty)
+  list(e = function(r) spec$e_rds(r, r$lead_snp),
+       o = function(r) disease_susie_path(r$outcome_source, r$outcome_id, lead_or_na(r$o_lead)))
+}
 
 # Fraction of a fit's variants within `w` of its own hit that survive into the
 # shared set. NA when the hit has no reference position or no neighbours.
@@ -84,7 +86,7 @@ for (ty in TYPES) {
   if (!file.exists(rf)) stop("missing result: ", rf)
   d <- fread(rf)[coloc_reported(status, primary, PP4)]
   if (!nrow(d)) next
-  if (ty %in% c("protein_x_disease", "mb_x_disease")) {
+  if (ty %in% names(X_CHAINS)) {   # outcome_source from the pair list
     osrc <- unique(fread(file.path(COLOC_ROOT, ty, "info", "coloc_pair.csv"),
                          select = c("outcome_id", "outcome_source")))
     if (anyDuplicated(osrc$outcome_id)) stop("an outcome_id with two outcome_source values")
@@ -95,7 +97,7 @@ for (ty in TYPES) {
                     names(d))
   d <- unique(d[, ..keys])
   setorderv(d, intersect(c("exposure_id","lead_snp"), names(d)))   # exposure-major: cache hits
-  side <- SIDES[[ty]]
+  side <- side_of(ty)
   t0 <- Sys.time()
   out <- rbindlist(lapply(seq_len(nrow(d)), function(i) {
     r <- d[i]

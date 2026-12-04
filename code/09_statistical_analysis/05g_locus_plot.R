@@ -71,6 +71,10 @@ case_column <- function(g) {
   # the labelled disease lead must be the disease credible set's lead, or the diamond and
   # the label (and the r2 reference) would name different variants
   stopifnot(tl[track == "Disease", snp] == lead_snp)
+  # likewise each pQTL track's diamond must be its colocalizing protein lead (05f meta), not
+  # the top variant of another credible set in the window
+  pl <- merge(m[, .(track = fluid, protein_lead)], tl[, .(track, snp)], by = "track", all.x = TRUE)
+  stopifnot(nrow(pl) == nrow(m), pl$snp == pl$protein_lead)
   view_bp <- switch(g,
                     CD58 = CD58_VIEW,
                     EGFR = EGFR_VIEW,

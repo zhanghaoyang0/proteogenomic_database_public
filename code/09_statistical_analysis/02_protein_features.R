@@ -21,6 +21,7 @@
 #   02_uniprot_feature_results.csv   one row per fluid x signal type x model x feature
 #   02_uniprot_feature_data.csv.gz   the per-assay frame, continuous features UNSCALED
 #                                    (the models use within-fluid z-scores of them)
+#   figures/09_supp_protein_features.png   the supplementary protein-features figure
 # Usage:
 #   Rscript code/09_statistical_analysis/02_protein_features.R
 
@@ -417,6 +418,9 @@ p_feat_h <- ggplot(res_h, aes(lab_h, neglog10p, colour = col_key, fill = col_key
         panel.spacing = unit(6, "pt"),
         legend.position = "bottom")
 
-# No figure is written here: 09f_plot_novelty.R draws p_feat_h as the supplementary
-# figure, and conferences/202609_adpd_2027/code/prepare_figures.R takes p_feat (both source this
-# file with PANEL_EXPORT_ONLY).
+# The supplementary figure (named 09_ for its place next to the novelty figures). A caller
+# sourcing this file for the panels alone (PANEL_EXPORT_ONLY:
+# conferences/202609_adpd_2027/code/prepare_figures.R takes p_feat) writes nothing.
+if (!exists("PANEL_EXPORT_ONLY"))
+  save_fig(p_feat_h, file.path(OUT_DIR, "figures"), "09_supp_protein_features", 95, dpi = 350,
+           raster_device = "ragg", max_h_mm = FIG_H_MAX_SUPP_MM)

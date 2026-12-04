@@ -28,14 +28,17 @@
 #
 # Output: info/bf_protein/cs_dedup_map.tsv.gz -- same place and kind as
 # finemap_lead_snps.csv, small enough to version, and read by the web database.
+# TYPE=metabolite (default protein) dedups the BF2 metabolite fine-maps into
+# info/bf_metabolite/, with its own state file, as 05 and 07 take TYPE.
 #
 # Incremental: a trait is recomputed only when its .finemapped.tsv.gz changed since the
-# last run. The record is tmp/finemap/cs_dedup_state.tsv (repo root) (trait, file mtime, r2, output), not the mtime
+# last run. The record is tmp/finemap/cs_dedup_state[_metabolite].tsv (repo root) (trait, file mtime, r2, output), not the mtime
 # of the output: that file is in git, so a checkout resets it. No state, a different
 # r2 or output file, or FORCE=1 recomputes every trait (~1.5 h for ~5,400). A different ref_bfile
 # needs FORCE=1.
 #
-# Usage: Rscript 03_dedup_credible_sets.R [out.tsv.gz] [ref_bfile] [plink_bin] [r2=0.1] [dir ...]
+# Usage: [TYPE=metabolite] Rscript 03_dedup_credible_sets.R [out.tsv.gz] [ref_bfile] [plink_bin] [r2=0.1] [dir ...]
+#   (positional args override the TYPE defaults; '' keeps a default)
 suppressMessages(library(data.table))
 a <- commandArgs(TRUE)
 here <- tryCatch(dirname(normalizePath(sub("^--file=", "",
@@ -46,7 +49,9 @@ source(file.path(here, "..", "lib", "common.R"))   # LD_REF, GWAS_BASE (the defa
 # info/bf_protein/signals.tsv.gz. Two files both offering a "signal_id" invited a
 # merge() that would join silently wrong, so the file and the column are renamed
 # together -- a stale reader now fails with "file not found" instead.
-DEF_OUT <- normalizePath(file.path(here, "..", "..", "info", "bf_protein",
+TYPE <- Sys.getenv("TYPE", "protein")
+if (!TYPE %in% c("protein", "metabolite")) stop("TYPE must be protein or metabolite, got ", TYPE)
+DEF_OUT <- normalizePath(file.path(here, "..", "..", "info", paste0("bf_", TYPE),
                                    "cs_dedup_map.tsv.gz"), mustWork = FALSE)
 OUT   <- if (length(a) >= 1 && nzchar(a[1])) a[1] else DEF_OUT
 REF   <- if (length(a) >= 2 && nzchar(a[2])) a[2] else
@@ -55,7 +60,7 @@ PLINK <- if (length(a) >= 3 && nzchar(a[3])) a[3] else Sys.which("plink")
 if (!nzchar(PLINK)) stop("plink not found: module load PLINK/1.9b_6.21-x86_64 first")
 R2  <- if (length(a) >= 4) as.numeric(a[4]) else 0.1
 DIRS <- if (length(a) >= 5) a[-(1:4)] else
-  file.path(GWAS_BASE, "bf2", "finemapping/protein")
+  file.path(GWAS_BASE, "bf2", "finemapping", TYPE)
 
 files <- unlist(lapply(DIRS, list.files, pattern = "[.]finemapped[.]tsv[.]gz$", full.names = TRUE))
 cat(sprintf("traits: %d   r2 threshold: %.2f\n", length(files), R2))
@@ -65,7 +70,8 @@ if (anyDuplicated(trait_of(files))) stop("a trait is fine-mapped in more than on
 cur <- data.table(trait = trait_of(files), mtime = format(file.mtime(files), "%Y-%m-%d %H:%M:%OS6"), r2 = R2,
                   out = normalizePath(OUT, mustWork = FALSE))
 
-STATE <- Sys.getenv("CS_DEDUP_STATE", file.path(here, "..", "..", "tmp", "finemap", "cs_dedup_state.tsv"))
+STATE <- Sys.getenv("CS_DEDUP_STATE", file.path(here, "..", "..", "tmp", "finemap",
+                    paste0("cs_dedup_state", if (TYPE == "metabolite") "_metabolite", ".tsv")))
 reuse <- character(0)
 if (Sys.getenv("FORCE") != "1" && file.exists(STATE) && file.exists(OUT)) {
   st <- fread(STATE, colClasses = c(trait = "character", mtime = "character"))

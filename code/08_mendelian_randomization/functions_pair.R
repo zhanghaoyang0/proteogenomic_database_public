@@ -1,4 +1,4 @@
-# Trait sets shared by the 02_pair_<arm>.R scripts. One builder per set, so a set used
+# Trait sets of the MR arms, crossed by 01_pair.R. One builder per set, so a set used
 # as the exposure of one arm and the outcome of another (BF2 metabolites: exposure of
 # metabolite2disease, outcome of protein2metabolite) is the same set in both.
 #

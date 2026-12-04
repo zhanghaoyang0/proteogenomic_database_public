@@ -27,7 +27,6 @@ DEFAULT_OUT <- "output"
 
 args <- commandArgs(trailingOnly = TRUE)
 OUT_DIR <- if (length(args) >= 1) args[1] else DEFAULT_OUT
-finemap_png <- file.path(OUT_DIR, "figures", "01_pqtl_architecture.png")
 
 read_panel <- function(name) {
   f <- file.path(OUT_DIR, name)

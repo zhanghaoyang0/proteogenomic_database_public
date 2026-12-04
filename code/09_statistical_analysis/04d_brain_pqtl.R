@@ -113,11 +113,7 @@ message(sprintf("%s: %d set x cohort rows, sentinel found in %d (%d of them the 
 # ---- summary by paired class (10a; APOE region excluded as in the paper) ----
 fh <- fread(FH)[is_cis == TRUE & apoe_region == FALSE]
 stopifnot(all(fh$cs_key %in% cs$cs_key))
-fh[, pclass := fcase(class == "shared", "shared",
-                     class == "effect-specific", "divergent",
-                     class %in% c("attenuated", "detection-limited"), "concordant",
-                     class == "unresolved", "undetermined")]
-stopifnot(!anyNA(fh$pclass))
+fh[, pclass := paired_word(class)]   # lib/common.R
 fh[, group := fifelse(pclass == "shared", "shared", paste(disc_fluid, pclass))]
 
 # one value per signal: the cohort with the smallest brain P

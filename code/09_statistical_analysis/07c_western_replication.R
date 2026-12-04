@@ -18,7 +18,9 @@
 # and those BioFINDER-1 could not test.
 #
 # Two passes. Pass 1 finds the studies not yet in LOOKUP_DIR, writes the download list and
-# the rsIDs to keep to tmp/proteogenomic_database/ (repo root), and stops; run 07c_western_download.sh, then this again.
+# the rsIDs to keep to tmp/proteogenomic_database/ (repo root), and stops with exit status 1
+# (so a run loop stops rather than read the previous 07c output); run 07c_western_download.sh,
+# then this again.
 #   output/07c_western_replication.csv   one row per distinct CSF signal
 # and folds the call into S1 (add_western, lib/common.R), as 07b does for novelty.
 #
@@ -108,7 +110,7 @@ if (nrow(todo)) {
           "; lists written to ", TMP_DIR, ". Next:\n",
           "  sbatch code/09_statistical_analysis/07c_western_download.sh\n",
           "then run this script again.")
-  quit(save = "no", status = 0)
+  quit(save = "no", status = 1)
 }
 
 # ---- pass 2: replication -----------------------------------------------------------

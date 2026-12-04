@@ -8,7 +8,8 @@
 # The per-row proportion bars beside the matrix and the GRN/ROR1/THY1 loci (10e) were
 # dropped on 2026-11-26 with the Fig. 4 relayout (manuscript_review, Settled).
 # Sourced by 03c_plot_annotation.R, which draws the figure; this file writes nothing (its
-# standalone composition, 10_regulatory_context.png, was dropped on 2026-11-13).
+# standalone composition, 10_regulatory_context.png, was dropped on 2026-11-13; it was
+# code/10d_plot_regulatory_context.R until 2026-12-04).
 # The GTEx panel is deliberately protein-level: current coloc exports cannot identify
 # tested negatives per SuSiE signal (see docs/issues.md). Never join coloc cs_id
 # to S1 cs_id: the former is a window index, the latter a credible-set identifier.
@@ -19,7 +20,7 @@ suppressPackageStartupMessages({
   library(ggplot2)
   library(patchwork)
 })
-# Reads exported summaries from output/; it needs nothing from 10_plot.R.
+# Reads exported summaries from output/; it needs nothing from paired_panels.R.
 IN_DIR <- OUT_DIR <- "output"
 source("code/09_statistical_analysis/lib/fig_theme.R")   # theme_pgd, save_fig, pt_size, axes_fig, LD colours
 source("code/09_statistical_analysis/lib/common.R")      # COLOC_PP4

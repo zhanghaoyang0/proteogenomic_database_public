@@ -12,6 +12,18 @@ COLOC_ROOT <- path.expand("~/db/shared_data/coloc")
 MR_ROOT    <- path.expand("~/db/shared_data/mr")
 # MR arms (source2outcome), one directory each under MR_ROOT (mr/README.md "Naming").
 MR_ARMS    <- c("protein2disease", "metabolite2disease", "protein2metabolite")
+# Protein x molecular-QTL coloc chains (coloc/protein_x_<chain>): the resource directory
+# under gwas/ and info/ that each chain argument names, and its label. The one definition
+# for coloc/protein_x_eqtl_01/02/03 and finemap/prep_eqtl_cis_loci.R.
+EQTL_RESOURCE <- c(mb = "metabrain", gtex = "gtex", sb = "singlebrain", bpq = "fungen_xqtl")
+EQTL_LABEL    <- c(mb = "MetaBrain", gtex = "GTEx eQTL", sb = "SingleBrain single-nucleus eQTL",
+                   bpq = "FunGen xQTL brain pQTL")
+eqtl_chain <- function(chain) {   # the chain argument, checked
+  if (length(chain) != 1L || is.na(chain) || !chain %in% names(EQTL_RESOURCE))
+    stop("usage: <script> <", paste(names(EQTL_RESOURCE), collapse = "|"), ">  (got: ",
+         if (!length(chain) || is.na(chain[1L])) "nothing" else chain, ")", call. = FALSE)
+  chain
+}
 # The LD reference (1000 Genomes phase 3 EUR, hg19; PLINK bfile prefix) for clump,
 # fine-mapping, dedup and the locus plots.
 LD_REF     <- path.expand("~/db/shared_data/ref_geno/1kg_v3/EUR")

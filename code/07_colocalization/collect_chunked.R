@@ -1,9 +1,8 @@
 #!/usr/bin/env Rscript
-# Shared body of the chunk-based collectors (protein x disease, mb x disease).
-# Those two differ only in a directory, a table name and the key columns; the
-# other ~75 lines were duplicated, so a fix to one had to be remembered for the
-# other. protein_x_eqtl_03_collect.R is NOT one of these -- the eQTL chains
-# stage into staging/ + data/ rather than tmp_chunks/, so they keep their own
+# Shared body of x_disease_03_collect.R, the collector of the X_CHAINS (protein, mb and
+# metabolite x disease; protein x metabolite). The chains differ only in a directory, a
+# table name, the key columns and the annotate() call (X_CHAINS in functions_coloc.R). protein_x_eqtl_03_collect.R is NOT one of
+# these -- the eQTL chains stage into staging/ + data/ rather than tmp_chunks/, so they keep their own
 # collector.
 #
 # Source: tmp_chunks/chunk_*.tsv, this run's output, one file per job (removed

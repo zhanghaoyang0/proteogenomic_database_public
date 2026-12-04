@@ -24,12 +24,9 @@ source(file.path(SCRIPT_DIR, "functions_coloc.R"))   # add_component_flags
 #   mb   MetaBrain bulk brain eQTL
 #   gtex GTEx multi-tissue eQTL
 #   sb   SingleBrain single-nucleus (cell-type) brain eQTL
-CHAIN <- commandArgs(trailingOnly = TRUE)[1L]
-CHAIN_LABEL <- c(mb = "MetaBrain", gtex = "GTEx eQTL",
-                 sb = "SingleBrain single-nucleus eQTL", bpq = "FunGen xQTL brain pQTL")[CHAIN]
-RESOURCE <- c(gtex = "gtex", sb = "singlebrain", mb = "metabrain", bpq = "fungen_xqtl")[CHAIN]
-if (is.na(CHAIN_LABEL)) stop("usage: <script> <mb|gtex|sb|bpq>  (got: ",
-                             if (is.na(CHAIN)) "nothing" else CHAIN, ")")
+CHAIN <- eqtl_chain(commandArgs(trailingOnly = TRUE)[1L])   # ../lib/common.R
+CHAIN_LABEL <- EQTL_LABEL[[CHAIN]]
+RESOURCE <- EQTL_RESOURCE[[CHAIN]]
 
 COLOC_DIR <- file.path(COLOC_ROOT, sprintf("protein_x_%s", CHAIN))
 STAGE_DIR <- file.path(COLOC_DIR, "staging")

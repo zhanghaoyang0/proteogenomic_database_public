@@ -17,9 +17,8 @@
 #     a  BF2 vs BF1 effect sizes of all credible-set sentinels (lib/repl_panel.R, 01a table)
 #     b  BF2 vs Olink CSF study effects (07c), unmatched and BF1-untestable CSF signals
 #     c  effects in amyloid-negative vs amyloid-positive participants (lib/repl_panel.R, 10b)
-#   Supplementary protein-features figure (09_supp_protein_features.png): UniProt features
-#     vs carrying a pQTL (p_feat_h, sourced from 02_protein_features.R without its file
-#     side effects)
+# (The supplementary protein-features figure, 09_supp_protein_features.png, is drawn by
+# 02_protein_features.R.)
 # Run 09e_lrrc25_locus.R once for the regional input tables.
 suppressPackageStartupMessages({ library(data.table); library(ggplot2); library(patchwork) })
 input <- out <- "output"
@@ -38,9 +37,8 @@ L_NEW <- "New signal for known pQTL protein"; L_UND <- "Undetermined"
 CLS <- data.table(
   assoc_class = c("known", "A", "B", "A, detected in Western", "B, detected in Western", "unresolved", "C"),
   label = c(L_REP, L_FIRST, L_NEW, rep(L_UND, 4)))
-DISP_COL <- setNames(c(NOVELTY_CLS_COL[["known"]], WINE, "#1B9E77", "grey88"),
+DISP_COL <- setNames(c(NOVELTY_CLS_COL[["known"]], WINE, NEW_SIGNAL_COL, "grey88"),
                      c(L_REP, L_FIRST, L_NEW, L_UND))
-GROUP_COL <- c(Unmatched = WINE, Matched = MATCH)
 theme_set(theme_compact())
 update_geom_defaults("text", list(family = FONT))
 
@@ -285,11 +283,4 @@ s_fig <- wrap_plots(rp, s_a, am, plot_spacer(), design = "AAB\nCCD") &
 save_fig(s_fig, file.path(out, "figures"), "09_supp_replication", 140, dpi = 350, raster_device = "ragg",
          max_h_mm = FIG_H_MAX_SUPP_MM)
 
-# Protein features: all proteins by whether they carry a pQTL (from 02, sourced in its own
-# environment so its `res` and the like stay out of this script).
-fe <- new.env()
-assign("PANEL_EXPORT_ONLY", TRUE, envir = fe)
-sys.source("code/09_statistical_analysis/02_protein_features.R", envir = fe)
-save_fig(fe$p_feat_h, file.path(out, "figures"), "09_supp_protein_features", 95, dpi = 350, raster_device = "ragg",
-         max_h_mm = FIG_H_MAX_SUPP_MM)
 message("09f_plot_novelty.R done")

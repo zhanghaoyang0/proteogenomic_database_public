@@ -9,9 +9,9 @@
 #              (05g_locus_plot.R, sourced)
 #   panel d    drug evidence across CSF-only, plasma-only and shared genetic support
 # Built here but no longer in the main figure: the category dumbbell (now
-# 05_supp_disease.png) and the approved-drug table (named in the text). The forest of
-# the six unreported CSF links was dropped on 2026-11-13; Supplementary Table 4 flags
-# them (no_prior_report).
+# 05_supp_disease.png) and the approved-drug table (named in the text). The forest of six
+# CSF links once called unreported was dropped on 2026-11-13 (05b_case_data.R keeps the
+# record).
 #
 # A module x disease-category enrichment of the joint proteins was tested as a network
 # panel and dropped: nothing survives multiple testing (best CSF cell 4/75 Digestive
@@ -42,7 +42,6 @@ OUT_DIR <- "output"
 COLS <- FLUID_COL
 FLUIDS <- c("CSF", "Plasma")
 
-out_dis_png <- file.path(OUT_DIR, "figures", "05_protein_disease.png")
 
 s <- fread(file.path(OUT_DIR, "05a_disease_category_summary.csv"))
 # Both analyses written by 05a_disease_data.R, drawn as the two sub-panels of the category figure:
@@ -242,8 +241,8 @@ p_drug <- ggplot(dl, aes(pct, row_lab, fill = row_lab)) +
 # Redesigned 2026-10-27: a, the neurological protein-disease link matrix (05d); b-c, the
 # EGFR (CSF only) and GRN (both fluids) locus panels (05g); d, drug support. The
 # figure's argument is the fluid difference, then two mechanisms, then that supported
-# pairs are worth something. The novel-link forest above is its own supplementary
-# figure; the approved-drug table is named in the text.
+# pairs are worth something. The category dumbbell above is the supplementary figure;
+# the approved-drug table is named in the text.
 load_panels <- function(file) {
   e <- new.env()
   e$PANEL_EXPORT_ONLY <- TRUE

@@ -37,7 +37,7 @@ runs before `04d`, `10f` and the figures that show its classes, and
 
 | Script | Role |
 |---|---|
-| [`02_protein_features.R`](02_protein_features.R) | Protein features versus carrying a pQTL, and versus shared or single-fluid regulation |
+| [`02_protein_features.R`](02_protein_features.R) | Protein features versus carrying a pQTL, and versus shared or single-fluid regulation; their figure |
 
 ## 03 Functional annotation, shared and single-fluid signals
 
@@ -87,7 +87,7 @@ runs before `04d`, `10f` and the figures that show its classes, and
 | [`09d_novel_evidence.R`](09d_novel_evidence.R) | Supporting evidence for these associations |
 | [`09e_novel_vs_known.R`](09e_novel_vs_known.R) | Unmatched versus matched associations |
 | [`09e_lrrc25_locus.R`](09e_lrrc25_locus.R), [`09e_lrrc25_alleles.R`](09e_lrrc25_alleles.R) | *LRRC25* locus and allele alignment across AD, CSF, plasma and microglial eQTL |
-| [`09f_plot_novelty.R`](09f_plot_novelty.R) | Novelty, replication and protein-feature figures |
+| [`09f_plot_novelty.R`](09f_plot_novelty.R) | Novelty and replication figures |
 
 ## 10 Cross-fluid comparison
 
@@ -97,8 +97,8 @@ runs before `04d`, `10f` and the figures that show its classes, and
 | [`local/10b_pqtl_context.R`](local/10b_pqtl_context.R) | Effect modification by amyloid status |
 | [`10f_paired_sensitivity.R`](10f_paired_sensitivity.R) | NPX and BioFINDER-1 sensitivity analyses |
 | [`local/10g_albumin_quotient.R`](local/10g_albumin_quotient.R), [`10h_albumin_summary.R`](10h_albumin_summary.R) | Albumin-quotient models and comparison |
-| [`10d_plot_regulatory_context.R`](10d_plot_regulatory_context.R) | Regulatory-context panels |
-| [`10_plot.R`](10_plot.R) | Cross-fluid panels |
+| [`lib/regulatory_panels.R`](lib/regulatory_panels.R) | Regulatory-context panels |
+| [`lib/paired_panels.R`](lib/paired_panels.R) | Cross-fluid panels |
 
 The signal classes carry different names in the code and in the paper:
 

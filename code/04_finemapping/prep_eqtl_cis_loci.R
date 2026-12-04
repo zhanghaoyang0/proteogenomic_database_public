@@ -20,12 +20,12 @@ suppressPackageStartupMessages({ library(data.table); library(parallel) })
 args     <- commandArgs(trailingOnly = TRUE)
 CHAIN    <- args[1]
 MANIFEST <- args[2]
-RESOURCE <- c(gtex = "gtex", sb = "singlebrain", metabrain = "metabrain", bpq = "fungen_xqtl")[CHAIN]   # dir under gwas/ and info/
-COLOC    <- c(gtex = "gtex", sb = "sb", metabrain = "mb", bpq = "bpq")[CHAIN]                   # coloc/protein_x_<COLOC>
-if (is.na(RESOURCE) || is.na(MANIFEST))
-  stop("usage: prep_eqtl_cis_loci.R <gtex|sb|metabrain|bpq> <manifest_out>")
 
-source(path.expand("code/lib/common.R"))   # GWAS_BASE, write_if_changed
+source(path.expand("code/lib/common.R"))   # GWAS_BASE, write_if_changed, EQTL_RESOURCE
+# the argument is a coloc chain (gtex, sb, bpq) or, for MetaBrain, its resource name
+if (is.na(MANIFEST)) stop("usage: prep_eqtl_cis_loci.R <gtex|sb|metabrain|bpq> <manifest_out>")
+COLOC    <- eqtl_chain(if (CHAIN == "metabrain") "mb" else CHAIN)   # coloc/protein_x_<COLOC>
+RESOURCE <- EQTL_RESOURCE[[COLOC]]                                  # dir under gwas/ and info/
 PROT_LIST <- file.path(COLOC_ROOT, sprintf("protein_x_%s/info/protein_list.csv", COLOC))
 ASSAY_ENSG <- path.expand("./info/bf_protein/ensg/assay_ensg.csv")
 QTL_MANIFEST <- path.expand(sprintf("./info/%s/trait_lowest_p.csv", RESOURCE))

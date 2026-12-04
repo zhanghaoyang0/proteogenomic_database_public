@@ -36,13 +36,10 @@ protein_susie_path <- function(src, id, lead) {   # vectorised
                 "bf2/finemapping/protein/susie_rds")
   file.path(GWAS_BASE, sub, paste0(id, "__", lead, ".susie.rds"))
 }
-# BF2 CSF metabolites, the exposure side of metabolite_x_disease (bf2 only, so no src).
-metabolite_finemap_path <- function(id) {   # vectorised
-  file.path(GWAS_BASE, "bf2/finemapping/metabolite", paste0(id, ".finemapped.tsv.gz"))
-}
-metabolite_susie_path <- function(id, lead) {   # vectorised
-  file.path(GWAS_BASE, "bf2/finemapping/metabolite/susie_rds", paste0(id, "__", lead, ".susie.rds"))
-}
+# BF2 CSF metabolites as the exposure of metabolite_x_disease: the "Metabolite" outcome
+# layout below (bf2 only, so no src).
+metabolite_finemap_path <- function(id) disease_finemap_path("Metabolite", id)
+metabolite_susie_path <- function(id, lead) disease_susie_path("Metabolite", id, lead)
 # The outcome side of the "x disease" body. outcome_source "Metabolite" (BF2 CSF
 # metabolites) lets protein_x_metabolite reuse that body with a metabolite as outcome.
 outcome_fm_dir <- function(src) {   # vectorised
@@ -55,15 +52,6 @@ disease_finemap_path <- function(src, id) {   # vectorised over src and id
 disease_susie_path <- function(src, id, lead) {   # vectorised
   file.path(GWAS_BASE, outcome_fm_dir(src), "susie_rds", paste0(id, "__", lead, ".susie.rds"))
 }
-# MetaBrain eQTL side: one finemap locus per (tissue, ENSG); same susie/finemap layout.
-metabrain_susie_path <- function(tissue, ensg, lead) {
-  file.path(GWAS_BASE, "metabrain/finemapping/susie_rds",
-            paste0(tissue, "_", ensg, "__", lead, ".susie.rds"))
-}
-metabrain_finemap_path <- function(tissue, ensg) {
-  file.path(GWAS_BASE, "metabrain/finemapping",
-            paste0(tissue, "_", ensg, ".finemapped.tsv.gz"))
-}
 # Every molecular-QTL resource uses the same finemapping layout -- one locus per
 # (tissue, ENSG), files keyed "<tissue>_<ENSG>" -- so the three differ only by
 # directory.
@@ -75,6 +63,67 @@ eqtl_finemap_path <- function(resource, tissue, ensg) {
   file.path(GWAS_BASE, resource, "finemapping",
             paste0(tissue, "_", ensg, ".finemapped.tsv.gz"))
 }
+
+# ---- chain specs: the one place a chain is defined ------------------------------
+# A new chain is a row here (and a pair builder), not edits across the runners,
+# collectors, QC and purge scripts (adding bpq once touched 9 files and missed two).
+#
+# Protein x molecular-QTL chains (protein_x_eqtl_01/02/03): EQTL_RESOURCE, EQTL_LABEL and
+# eqtl_chain() in ../lib/common.R, which finemap/prep_eqtl_cis_loci.R shares.
+
+# Chains run by the shared "x disease" body (x_disease_02_coloc.R / x_disease_03_collect.R
+# <chain>; coloc_x_disease.R, collect_chunked.R). The outcome is always a fine-mapped GWAS
+# found by the pair's outcome_source (disease_*_path; "Metabolite" for protein x
+# metabolite). Per chain, the exposure side:
+#   exposure    protein | eqtl | metabolite (invalidate.R purges protein exposures)
+#   keys        ledger key columns
+#   e_cis_only  compare only the exposure's cis credible sets (protein x disease)
+#   e_fm, e_rds exposure fine-mapping table / saved fit, vectorised over the rows of a
+#               pair or result table (d) and the clump leads
+#   pair_ok     optional pair filter (default: exposure_id and outcome_id present)
+#   id_cols     optional id columns carried on every row (default exposure_id)
+#   annotate    optional extra result columns, function(all, e_rds, e_fm)
+protein_fm  <- function(d) finemap_path(protein_src(d$exposure_id), d$exposure_id)
+protein_rds <- function(d, lead) protein_susie_path(protein_src(d$exposure_id), d$exposure_id, lead)
+X_CHAINS <- list(
+  protein_x_disease = list(
+    exposure = "protein", keys = c("exposure_id", "outcome_id"), e_cis_only = TRUE,
+    e_fm = protein_fm, e_rds = protein_rds, progress_every = 50L),
+  mb_x_disease = list(
+    exposure = "eqtl", keys = c("tissue", "ENSG", "outcome_id"), e_cis_only = FALSE,
+    e_fm  = function(d) eqtl_finemap_path("metabrain", d$tissue, d$ENSG),
+    e_rds = function(d, lead) eqtl_susie_path("metabrain", d$tissue, d$ENSG, lead),
+    pair_ok = function(pair) {
+      pair <- pair[!is.na(tissue) & !is.na(ENSG) & !is.na(outcome_id)]
+      pair[, exposure_id := paste0(tissue, "_", ENSG)]
+      pair
+    },
+    id_cols = function(p) list(exposure_id = p$exposure_id, tissue = p$tissue, ENSG = p$ENSG,
+                               GENE = p$GENE),
+    progress_every = 200L),
+  metabolite_x_disease = list(
+    exposure = "metabolite", keys = c("exposure_id", "outcome_id"), e_cis_only = FALSE,
+    e_fm  = function(d) metabolite_finemap_path(d$exposure_id),
+    e_rds = function(d, lead) metabolite_susie_path(d$exposure_id, lead),
+    progress_every = 50L),
+  # cis and trans protein sets; is_cis flags the compared set: only cis sets support an
+  # "upstream enzyme" reading, and a clump window can hold both.
+  protein_x_metabolite = list(
+    exposure = "protein", keys = c("exposure_id", "outcome_id"), e_cis_only = FALSE,
+    e_fm = protein_fm, e_rds = protein_rds, progress_every = 50L,
+    annotate = function(all, e_rds, e_fm) {
+      cis_set <- component_flags(e_rds, e_fm, all$e_idx, all$computed_at, cis_only = TRUE)$retained
+      all[, is_cis := cis_set]
+    })
+)
+x_chain <- function(chain) {
+  if (length(chain) != 1L || !chain %in% names(X_CHAINS))
+    stop("usage: <script> <", paste(names(X_CHAINS), collapse = "|"), ">  (got: ",
+         if (!length(chain) || is.na(chain[1L])) "nothing" else chain, ")", call. = FALSE)
+  X_CHAINS[[chain]]
+}
+# Every chain directory under COLOC_ROOT, for the scripts that loop over chains.
+COLOC_CHAIN_NAMES <- c(paste0("protein_x_", names(EQTL_RESOURCE)), names(X_CHAINS))
 # Per-locus finemap rows (one per clump lead): chr/pos of the top-PIP variant (the
 # anchor every result row reports) and lo/hi, the span of all the locus's credible-set
 # variants. cis_only restricts to cis CS (protein side).

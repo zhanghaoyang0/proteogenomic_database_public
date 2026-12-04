@@ -393,7 +393,7 @@ is_bf_protein <- tab$source %in% c("BioFINDER1", "BioFINDER2") & tab$clump_type 
 
 # BF protein lead SNPs from clump_lead_pqtl.csv.gz, split cis / trans.
 #
-# n_lead_snp stays CIS-ONLY for backward compatibility -- 01_pair_protein2disease.R
+# n_lead_snp stays CIS-ONLY for backward compatibility -- mr/01_pair.R (protein exposures)
 # reads it as the instrument count. The two explicit
 # columns exist because "n_lead_snp = 0" next to a fine-mapping plot is
 # unreadable: fine-mapping runs genome-wide (finemap/01_finemapping.R), so an

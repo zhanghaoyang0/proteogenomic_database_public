@@ -36,7 +36,7 @@ WINDOW    <- as.integer(Sys.getenv("BF_FM_WINDOW", FM_WINDOW_BP))  # 01_finemapp
 COHORTS   <- "bf2"   # BF1 is not fine-mapped in the live pipeline (docs/project_status.md)
 
 CLUMP  <- if (TYPE == "protein") file.path(INFO, "clump_lead_pqtl.csv.gz") else
-  file.path(GWAS_ROOT, "bf2", "clump", "metabolite", "output_5e-8Pthres_1000kb_0.01r2")
+  file.path(GWAS_ROOT, "bf2", "clump", "metabolite", CLUMP_SUBDIR)
 DEDUP  <- file.path(INFO, "cs_dedup_map.tsv.gz")
 OUT_S  <- file.path(INFO, "signals.tsv.gz")
 OUT_CS <- file.path(INFO, "credible_sets.tsv.gz")

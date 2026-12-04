@@ -23,16 +23,14 @@
 # Usage (repo root): Rscript code/09_statistical_analysis/10f_paired_sensitivity.R
 
 suppressPackageStartupMessages(library(data.table))
+source("code/09_statistical_analysis/lib/common.R")   # paired_word
 OUT_DIR <- "output"
 RUNS <- c("bf2_npx", "bf1_int", "bf1_npx")
 files <- c(default = file.path(OUT_DIR, "10a_fluid_heterogeneity.csv"),
            setNames(file.path(OUT_DIR, sprintf("10a_fluid_heterogeneity_%s.csv", RUNS)), RUNS))
 for (f in files) if (!file.exists(f)) stop("missing input: ", f, " (local run of 10a, docs/pipeline.md)")
 
-cl <- function(x) fcase(x %in% c("attenuated", "detection-limited"), "concordant",
-                        x == "effect-specific", "divergent", x == "unresolved", "undetermined",
-                        default = x)
-rd <- function(f) fread(f)[apoe_region == FALSE, .(cs_key, disc_fluid, class = cl(class), delta, p_het)]
+rd <- function(f) fread(f)[apoe_region == FALSE, .(cs_key, disc_fluid, class = paired_word(class), delta, p_het)]
 base <- rd(files[["default"]])
 base <- base[class %in% c("concordant", "divergent", "undetermined")]
 

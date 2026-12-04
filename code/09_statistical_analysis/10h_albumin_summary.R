@@ -21,6 +21,7 @@
 # Usage (repo root): Rscript code/09_statistical_analysis/10h_albumin_summary.R
 
 suppressPackageStartupMessages(library(data.table))
+source("code/09_statistical_analysis/lib/common.R")   # paired_code, protein_code, PAIRED_WORD
 OUT_DIR <- "output"
 F10G <- file.path(OUT_DIR, "10g_albumin_quotient.csv")
 F10A <- file.path(OUT_DIR, "10a_fluid_heterogeneity.csv")
@@ -28,8 +29,8 @@ for (f in c(F10G, F10A)) if (!file.exists(f)) stop("missing input: ", f)
 
 g <- fread(F10G)
 stopifnot(!anyDuplicated(g$ensembl_gene_id))
-a <- fread(F10A)[apoe_region == FALSE & class %in% c("effect-specific", "attenuated", "detection-limited")]
-grp <- a[, .(group = fifelse(any(class == "effect-specific"), "divergent", "concordant")), by = ensembl_gene_id]
+a <- fread(F10A)[apoe_region == FALSE][, code := paired_code(class)][code %in% c("effect-specific", "present")]
+grp <- a[, .(group = PAIRED_WORD[[protein_code(code)]]), by = ensembl_gene_id]
 
 n0 <- nrow(grp)
 g <- g[, !grepl("_pm$", names(g)), with = FALSE]

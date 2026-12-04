@@ -20,11 +20,8 @@ source(file.path(SCRIPT_DIR, "functions_coloc.R"))   # GWAS_BASE, finemap_path
 #   gtex GTEx multi-tissue eQTL
 #   sb   SingleBrain single-nucleus (cell-type) brain eQTL
 #   bpq  FunGen xQTL brain pQTL (added 2026-11-21)
-CHAIN <- commandArgs(trailingOnly = TRUE)[1L]
-CHAIN_LABEL <- c(mb = "MetaBrain", gtex = "GTEx eQTL",
-                 sb = "SingleBrain single-nucleus eQTL", bpq = "FunGen xQTL brain pQTL")[CHAIN]
-if (is.na(CHAIN_LABEL)) stop("usage: <script> <mb|gtex|sb|bpq>  (got: ",
-                             if (is.na(CHAIN)) "nothing" else CHAIN, ")")
+CHAIN <- eqtl_chain(commandArgs(trailingOnly = TRUE)[1L])   # ../lib/common.R
+CHAIN_LABEL <- EQTL_LABEL[[CHAIN]]
 
 INFO_DIR    <- path.expand("./info")
 COLOC_DIR   <- file.path(COLOC_ROOT, sprintf("protein_x_%s", CHAIN))
@@ -82,7 +79,7 @@ staged_rows <- if (length(staged))
   rbindlist(lapply(staged, fread, select = c("exposure_id", "computed_at"))) else NULL
 # Stale = in the ledger but computed before the protein's fine-map, or the fine-map of
 # one of its cognate genes in any tissue of this resource, changed.
-RESOURCE <- c(mb = "metabrain", gtex = "gtex", sb = "singlebrain", bpq = "fungen_xqtl")[[CHAIN]]
+RESOURCE <- EQTL_RESOURCE[[CHAIN]]
 qtl_files <- list.files(file.path(GWAS_BASE, RESOURCE, "finemapping"),
                         pattern = "\\.finemapped\\.tsv\\.gz$", full.names = TRUE)
 qtl_m <- data.table(ENSG = sub("^.*_(ENSG[0-9]+).*$", "\\1", basename(qtl_files)),

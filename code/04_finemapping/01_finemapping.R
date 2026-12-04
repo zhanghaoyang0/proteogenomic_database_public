@@ -121,8 +121,9 @@ fmap_locus <- function(i) {
   ss_win <- ss_win[!duplicated(pos_key)]
 
   # Reuse this locus's saved fit: loci are independent, so a trait that gains leads (a
-  # re-clump, a wider staging) fits only its new loci and keeps the others' fit files,
-  # whose times coloc reads. The fit stores its SNP order (fit$snp), which is all the
+  # re-clump, a wider staging) fits only its new loci and keeps the others' fit files.
+  # (Coloc still re-queues every pair of the trait: its clock is the rewritten
+  # .finemapped.tsv.gz, not the fits.) The fit stores its SNP order (fit$snp), which is all the
   # credible-set rows need. Whole seconds, as fm_is_current (C92). A locus without a
   # credible set has no fit file and is always refitted.
   rds_file <- file.path(out_dir, "susie_rds", paste0(trait, "__", lead_snp, ".susie.rds"))
@@ -134,6 +135,10 @@ fmap_locus <- function(i) {
       return(cs_result(fit, ss_win[m]))
     cat("  ", lead_snp, ": saved fit does not match the clean GWAS, refitting\n", sep = "")
   }
+  # From here the locus is refitted. Remove any saved fit first: a refit that ends without
+  # a credible set (error, skip, no CS) writes none, and a fit left from an older run or
+  # method would otherwise be reused above by the next run without FORCE.
+  if (file.exists(rds_file) && !file.remove(rds_file)) stop("could not remove ", rds_file)
 
   # SuSiE-RSS takes one n for the whole region. In a meta-analysis (MetaBrain) N varies
   # per SNP -- in cortex windows the smallest is ~4% of the largest -- and z-scores from

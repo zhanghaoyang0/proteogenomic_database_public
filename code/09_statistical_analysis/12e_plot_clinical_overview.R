@@ -107,9 +107,7 @@ curve <- function(g, progression = FALSE, show_y = TRUE) {
 }
 # Protein over its CSF | plasma columns of c and d, ruled like a nested column title. Its
 # panel is aligned by patchwork with the curve panels below, so the rule spans both.
-# One colour per example protein, for its point in a and its name over c's columns; neither
-# blue/orange (fluids) nor the tertile blue/grey/red of c.
-PROT_COL <- c(NPTX2 = "#7B3294", NCAM1 = "#1B7837")
+# PROT_COL (lib/fig_theme.R): one colour per example protein, in a and over c's columns.
 # Column header of one protein, one fixed block for every figure: the protein name, a rule
 # halfway down, and the fluid names under each half, name and fluids equally far from the
 # rule. The plots below carry no fluid titles of their own. FLUID_X: the centres of the CSF
@@ -185,8 +183,8 @@ cat_col <- setNames(c("grey60", STAGE_COL[c("Early", "Core", "Late", "Late")]), 
 pa <- ggplot(pp, aes(cat, P)) +
   geom_boxplot(aes(fill = cat), outlier.shape = NA, width = .55, linewidth = .3, colour = "grey30",
                alpha = .35) +
-  geom_jitter(data = pp[category != "Other"], aes(colour = cat), width = .15, height = 0,
-              size = .5, alpha = .8) +
+  geom_point(data = pp[category != "Other"], aes(colour = cat), size = .5, alpha = .8,
+             position = position_jitter(width = .15, height = 0, seed = 1)) +   # seed: same layout every run
   scale_fill_manual(values = cat_col, guide = "none") +
   scale_colour_manual(values = cat_col, guide = "none") +
   geom_text(data = pt[group != "Other"], aes(cat, ymax * 2, label = p_expr(p_P)), parse = TRUE,
@@ -296,7 +294,6 @@ cor_l <- lapply(seq_along(genes), cor_maps)
 cor_key <- cowplot::get_legend(cor_l[[1]][[1]] + theme(legend.position = "bottom", legend.direction = "horizontal",
   legend.box = "horizontal", legend.title = element_text(size = 6, vjust = .8),
   legend.key.width = unit(22, "pt"), legend.key.height = unit(5, "pt"), legend.spacing.x = unit(10, "pt")))
-cor_row <- function(i) wrap_plots(lapply(cor_l[[i]], function(p) p + guides(fill = "none", linetype = "none")), nrow = 1)
 # Supplementary heatmap of all 32 subcortical regions, one per column (protein x fluid), so it
 # shares the column headers of the cortical maps below it: rows are structures (left and
 # right cells for bilateral ones, one cell for midline ones), every region named, every
@@ -347,28 +344,6 @@ thick_maps <- function(g, first = FALSE) {
       x = unit(0, "npc") - unit(THICK_TTL_MM, "mm"), gp = grid::gpar(fontsize = 7, fontfamily = FIG_FAMILY)))
   wrap_plots(m, nrow = 1)
 }
-# A single grid aligns cognition and progression rows, including the legend space.
-# One panel c: mPACC on top, progression with its number-at-risk row below; NPTX2 block
-# left, NCAM1 right.
-# Tag c on the header row, so the header sits right above the fluid strips.
-# One panel c: the protein headers and four columns (protein x fluid) shared by three rows,
-# brain maps, mPACC and progression.
-# Anatomical reference beside the heatmaps: the coronal view uncoloured, its structures
-# named once (anatomy only, not significance), so readers can place the heatmap rows.
-ref_names <- unique(as.data.frame(atlas_c)[grepl("^Left-", as.data.frame(atlas_c)$label) &
-  !is.na(as.data.frame(atlas_c)$region), c("label", "region")]); names(ref_names) <- c("label", "text")
-ref_d <- data.table(label = ref_names$label, std_beta = 0, p = 0)
-ref_names$text <- c(`thalamus proper` = "Thalamus", `lateral ventricle` = "Lat. ventricle",
-  hippocampus = "Hippocampus", putamen = "Putamen", amygdala = "Amygdala", `ventral DC` = "Ventral DC",
-  pallidum = "Pallidum", caudate = "Caudate")[ref_names$text]
-stopifnot(!anyNA(ref_names$text))
-# a few landmark structures, named outside the drawing on thin leaders (the heatmap names
-# all regions); a caption says it is a reference, not a result
-ref_names <- ref_names[ref_names$text %in% c("Lat. ventricle", "Caudate", "Thalamus", "Putamen", "Hippocampus"), ]
-ref_map <- brain(ref_d, atlas_c, 1, NULL, "", label_ns = FALSE, names = ref_names,
-                 max_labels = nrow(ref_names), outside = TRUE) |> font_layers()
-ref_map <- ref_map + guides(fill = "none") + theme_maps + labs(caption = "Anatomical reference") +
-  theme(plot.caption = element_text(size = 6, colour = "grey35", hjust = .5, margin = margin(t = 12)))
 # One panel c: protein headers and four columns (protein x fluid) shared by three rows, the
 # coronal maps, mPACC and progression. Each map pair is spread over its two curve panels by a
 # spacer (the maps keep their aspect); the maps' row title is drawn outside the first map, at

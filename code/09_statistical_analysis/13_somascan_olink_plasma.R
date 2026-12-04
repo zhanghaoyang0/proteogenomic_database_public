@@ -22,25 +22,15 @@ OUT_DIR <- if (length(args)) args[[1L]] else DEFAULT_OUT
 ANNOT <- "info/bf_protein/assay_annot.csv"
 CLUMP <- "info/bf_protein/clump_lead_pqtl.csv.gz"
 FINEMAP <- "info/bf_protein/finemap_lead_snps.csv"
-source("code/09_statistical_analysis/lib/cs_signals.R")   # P_GWS, N_ANALYSED_ASSAYS, TRANS_P
-P_THRESHOLD <- P_GWS
-N_PRIMARY_ASSAYS <- N_ANALYSED_ASSAYS
+source("code/09_statistical_analysis/lib/cs_signals.R")   # TRANS_P; assay_platform, assay_fluid (common.R)
 TRANS_THRESHOLD <- TRANS_P
 LOCUS_WINDOW_BP <- 1e6
 
 for (f in c(ANNOT, CLUMP, FINEMAP)) if (!file.exists(f)) stop("missing input: ", f)
 dir.create(OUT_DIR, recursive = TRUE, showWarnings = FALSE)
 
-platform <- function(tag) fcase(
-  grepl("somalogic", tolower(tag)), "SomaScan",
-  grepl("nulisa", tolower(tag)), "NuLISA",
-  default = "Olink"
-)
-fluid <- function(tag) fcase(
-  grepl("csf", tolower(tag)), "CSF",
-  grepl("plasma", tolower(tag)), "Plasma",
-  default = NA_character_
-)
+# this comparison names the SomaLogic platform by its assay, SomaScan
+platform <- function(tag) sub("^SomaLogic$", "SomaScan", assay_platform(tag))
 
 # Only a single, unambiguous UniProt accession is eligible. A repeated target on
 # either platform is excluded rather than arbitrarily selecting one of its assays.
@@ -51,7 +41,7 @@ single_uniprot <- function(x) {
 }
 
 annot <- unique(fread(ANNOT), by = c("cohort", "protein_assay"))
-annot[, `:=`(platform = platform(tag), fluid = fluid(tag),
+annot[, `:=`(platform = platform(tag), fluid = assay_fluid(tag),
              uniprot_id = single_uniprot(uniprot_id), N = as.numeric(N))]
 annot <- annot[cohort == "bf2" & fluid == "Plasma" &
                  platform %in% c("Olink", "SomaScan") & !is.na(uniprot_id)]

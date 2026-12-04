@@ -42,6 +42,26 @@ APOE_REGION <- list(chr = 19L, start = 44409011L, end = 46412650L)
 in_apoe_region <- function(chr, pos)
   chr == APOE_REGION$chr & pos >= APOE_REGION$start & pos <= APOE_REGION$end
 
+# Paired classes of 10a. Since 2026-10-27 its attenuated and detection-limited are one
+# class, a single-fluid signal with a same-direction effect in the other fluid ("present"):
+# their split compared effect sizes across fluids measured with different precision, and 111
+# "attenuated" signals had the larger effect in the other fluid. Figures key colours on the
+# codes (CLASS_COL); the text uses the words. 10a also writes "APOE region" (left out of the
+# analyses by apoe_region). An unknown class stops.
+PAIRED_WORD <- c(shared = "shared", present = "concordant", `effect-specific` = "divergent",
+                 unresolved = "undetermined", `APOE region` = "APOE region")
+paired_code <- function(class) {
+  x <- data.table::fifelse(class %in% c("attenuated", "detection-limited"), "present", class)
+  if (!all(x %in% names(PAIRED_WORD)))
+    stop("unknown 10a class: ", paste(setdiff(unique(x), names(PAIRED_WORD)), collapse = ", "))
+  x
+}
+paired_word <- function(class) unname(PAIRED_WORD[paired_code(class)])
+# One class per protein (2026-11-26), from the paired_code()s of its signals:
+# effect-specific if any is, else present if any is, else shared.
+protein_code <- function(code)
+  if (any(code == "effect-specific")) "effect-specific" else if (any(code == "present")) "present" else "shared"
+
 # GRCh37 chromosome lengths in Mb, for genome-wide x axes.
 CHR_LEN_HG19 <- c(
   "1" = 249.25, "2" = 243.19, "3" = 198.02, "4" = 191.15,

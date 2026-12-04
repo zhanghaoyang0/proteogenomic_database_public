@@ -1,6 +1,7 @@
 #!/usr/bin/env Rscript
-# Shared body of the two "x disease" coloc runners (protein x disease,
-# MetaBrain eQTL x disease). They were 77% identical: same loop, same
+# Shared body of x_disease_02_coloc.R, the runner of the chains whose outcome is a
+# fine-mapped GWAS (protein, MetaBrain eQTL and metabolite x disease; protein x metabolite).
+# The per-chain runners it replaced were 77% identical: same loop, same
 # coloc.susie call, same status vocabulary, differing only in where the exposure
 # side comes from and which id columns travel with a row.
 #

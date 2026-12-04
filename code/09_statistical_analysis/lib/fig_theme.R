@@ -58,11 +58,6 @@ save_fig <- function(fig, out_dir, name, height_mm, width_mm = FIG_W_MM,
   message("Saved: ", f, " (", width_mm, " x ", height_mm, " mm)")
 }
 
-# A key drawn inside a panel: white fill, so points behind it do not show through, and no
-# frame (2026-11-26): keys and in-panel labels are unframed in every figure.
-legend_box <- ggplot2::theme(
-  legend.background = ggplot2::element_rect(fill = "white", colour = NA),
-  legend.margin = ggplot2::margin(2, 3, 2, 3))
 
 # Axis text and titles for the multi-panel figures (03c, 10d): 6 and 7 pt, inside the 5-7 pt range.
 axes_fig <- ggplot2::theme(
@@ -78,7 +73,7 @@ FLUID_COL <- c(CSF = "#0072B2", Plasma = "#D55E00")
 BETA_COL <- c(low = "#3B6BB0", mid = "white", high = "#E8735A")
 # Paired-effect classes of single-fluid signals (10a); shared/unresolved are greys, divergent
 # the beta red and concordant a light beta blue (as novel and matched in Fig. 3a). The
-# order matters: 10_plot.R and 12c take names(CLASS_COL) as the factor levels, which set
+# order matters: lib/paired_panels.R and 12c take names(CLASS_COL) as the factor levels, which set
 # the stacking and drawing order.
 # Mid and light grey, so the coloured classes stay visible in the Fig. 4a scatter too.
 CLASS_COL <- c(shared = "grey60", present = "#A9BEDD", `effect-specific` = BETA_COL[["high"]],
@@ -98,15 +93,15 @@ NOVEL_COL <- c(novel = BETA_COL[["high"]], reference = "#7570B3")
 # in Western, unresolved, B, A, C).
 NOVELTY_CLS_COL <- c(known = CLASS_COL[["present"]], detected = "#7B8FCB", unresolved = "#C9CEDF",
                      B = BRAIN_COL[["any"]], A = NOVEL_COL[["novel"]], C = "#E8B04B")
+# Fig. 3a display group "New signal for known pQTL protein" (09f): teal, clearly apart from
+# the red of the first cis-pQTLs.
+NEW_SIGNAL_COL <- "#1B9E77"
+# One colour per example protein of Fig. 6 (12e), for its point in a and its name over c's
+# columns; neither blue/orange (fluids) nor the tertile blue/grey/red.
+PROT_COL <- c(NPTX2 = "#7B3294", NCAM1 = "#1B7837")
 # Alzheimer's disease stage at which a protein's CSF level changes (12e, Fig. 6a): muted
 # warm reds, light to dark from early to late (Core between the two).
 STAGE_COL <- c(Early = "#E9A17F", Core = "#CD6859", Late = "#B94B42")
-# Drug evidence of supported pairs (05c, Fig. 5d), as the opacity of each bar's own colour
-# (CSF only blue, plasma only orange, both grey): full for a drug for the same disease,
-# half for an approved drug for another disease only, faint for neither (2026-11-13; plain
-# greys looked uncoloured, a separate hue appeared nowhere else). Names are 05c's parts in
-# stacking order.
-DRUG_ALPHA <- c(`Same disease` = 1, `Other disease` = 0.5, Neither = 0.12)
 # Most severe VEP consequence (03c). Grouped by hue: protein-altering alone in red, splice
 # and UTR oranges, synonymous and non-coding exon greys, the non-coding positions blues
 # that differ clearly in lightness.
@@ -141,11 +136,6 @@ theme_compact <- function() ggplot2::theme_classic(base_size = 7, base_family = 
 # Protein-level tertiles in the clinical figures (12e): the beta ends, low blue and high
 # red, with a grey middle, so Fig. 6 reads blue as lower and red as higher throughout.
 LEVEL_COL <- c(Low = BETA_COL[["low"]], Middle = "grey60", High = BETA_COL[["high"]])
-# Gene-set source in the hotspot enrichment panel (Supplementary Fig. 1b): the three GO
-# branches as shades of one green, Reactome and UniProt keywords in hues no other figure uses
-# for a meaning (blue/orange are the fluids, red/blue the beta classes).
-SOURCE_COL <- c(`GO BP` = "#1B7837", `GO CC` = "#5AAE61", `GO MF` = "#A6DBA0",
-                Reactome = "#E8B04B", UniProt = "#8C510A")
 
 # Regional association plots (Fig. 5c-e, 10d; Fig. 6b,c, 05g): LD r2 in five bins, the
 # LocusZoom scheme, and the purple lead / credible-set diamond. One definition, so the

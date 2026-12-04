@@ -1,8 +1,10 @@
 #!/usr/bin/env Rscript
-# Per-chunk coloc runner for the three COGNATE-scope eQTL chains, coloc.susie only:
+# Per-chunk coloc runner for the COGNATE-scope molecular-QTL chains (EQTL_RESOURCE in
+# ../lib/common.R), coloc.susie only:
 #   gtex  GTEx multi-tissue eQTL
 #   sb    SingleBrain single-nucleus eQTL ("tissue" is a brain cell type)
 #   mb    MetaBrain bulk brain eQTL (had its own copy of this file until 2026-10-06)
+#   bpq   FunGen xQTL brain pQTL ("tissue" is cohort_region)
 # A protein's CIS credible sets are colocalized against the eQTL of ITS OWN gene
 # only (cognate ENSG from assay_ensg.csv), across all tissues / cell types. The
 # body is in coloc_protein_x_qtl.R.
@@ -17,10 +19,8 @@ source(file.path(SCRIPT_DIR, "functions_coloc.R"))
 source(file.path(SCRIPT_DIR, "functions_db.R"))
 source(file.path(SCRIPT_DIR, "coloc_protein_x_qtl.R"))
 
-CHAIN    <- commandArgs(trailingOnly = TRUE)[1L]
-RESOURCE <- c(gtex = "gtex", sb = "singlebrain", mb = "metabrain", bpq = "fungen_xqtl")[CHAIN]
-if (is.na(RESOURCE)) stop("usage: protein_x_eqtl_02_coloc.R <gtex|sb|mb|bpq>  (got: ",
-                          if (is.na(CHAIN)) "nothing" else CHAIN, ")")
+CHAIN    <- eqtl_chain(commandArgs(trailingOnly = TRUE)[1L])   # ../lib/common.R
+RESOURCE <- EQTL_RESOURCE[[CHAIN]]
 
 run_coloc_protein_x_qtl(list(
   coloc_dir = file.path(COLOC_ROOT, sprintf("protein_x_%s", CHAIN)),

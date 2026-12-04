@@ -22,7 +22,7 @@ INPUT_DIR <- "clump/protein/input_5e-8Pthres"
 NO_SIG_RE <- "^No significant SNPs in input|No significant --clump results"
 
 # BF1 is a replication lookup and is never clumped for the resource (docs/project_status.md);
-# a bf1/clump/protein/ dir from a side analysis (lina_rs5848) is not read.
+# a bf1/clump/protein/ dir from a side analysis is not read.
 if (dir.exists(file.path(GWAS_BASE, "bf1", CLUMP_DIR)))
   message("bf1: clump dir exists but is skipped (bf2 only)")
 rows <- list()

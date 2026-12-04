@@ -7,8 +7,9 @@
 #          genome-wide significant in Western's full summary statistics (07c); secondary
 #          cis signals are not candidates
 #   trans  tier A in 07b's locus-level call
-# assoc_class carries the call: A, B, "B, detected in Western", known, unresolved, C, and
-# "secondary" for cis signals that are not their protein's primary association.
+# assoc_class carries the call: A, B, "A, detected in Western", "B, detected in Western",
+# known, unresolved, C, and "secondary" for cis signals that are not their protein's primary
+# association.
 #
 # Every CSF signal is written, not only the candidates; that served the local
 # regressions (09b, archived 2026-10-31). 09d and 09e read only the candidates.

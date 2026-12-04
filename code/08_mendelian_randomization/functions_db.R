@@ -151,7 +151,7 @@ db_done_n <- function(con) {
 }
 
 # A clumped file with >= 2 lines has at least one lead SNP (line 1 is the header).
-# Used by 01_pair_protein2disease.R.
+# Used by 01_pair.R.
 clump_has_lead <- function(dir) {
   files <- list.files(dir, pattern = "\\.clumped$", full.names = TRUE)
   ids   <- sub("\\.clumped$", "", basename(files))
@@ -159,8 +159,7 @@ clump_has_lead <- function(dir) {
   ids[keep]
 }
 
-# Write the not-yet-done pair list, and return its path. Shared by
-# 01_pair_protein2disease.R.
+# Write the not-yet-done pair list, and return its path. Used by 01_pair.R.
 #
 # Two reasons done comes from the ledger rather than from files:
 #  - tmp_chunks/ alone is not enough: 04_collect deletes it on success, so a finished

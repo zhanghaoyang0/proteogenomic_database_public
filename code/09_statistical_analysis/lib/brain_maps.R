@@ -26,13 +26,10 @@ theme_brain_fig <- theme_void(base_size = 9) +
 # max_labels: at most this many significant regions are named (the smallest P), so a map
 # with many significant regions stays readable.
 # position: optional ggseg position_brain(), e.g. hemi ~ side for a 2 x 2 cortical block.
-# outside: put the significant names outside the drawing, above it for regions in its upper
-# half and below it for the rest, each on a thin leader to its region (names on the map hid
-# the small regions they point to).
 # outline: labels to draw with a dark border (e.g. FDR < 0.05); given, no region is named,
 # so every significant region is marked the same way and none is picked out by name.
 brain <- function(d, atlas, lim, title, fill_lab, label_ns = TRUE, names = NULL, max_labels = 8,
-                  position = NULL, outside = FALSE, outline = NULL) {
+                  position = NULL, outline = NULL) {
   # outline + names: the outlined map with every named region labelled at its left (names
   # are anatomy, not results; for a reference column)
   d <- data.frame(label = d$label, fill = pmax(pmin(d$std_beta, lim), -lim), p = d$p)
@@ -81,24 +78,6 @@ brain <- function(d, atlas, lim, title, fill_lab, label_ns = TRUE, names = NULL,
         segment.colour = "grey30", min.segment.length = 0, box.padding = unit(0.1, "lines"),
         max.overlaps = Inf, seed = 1, xlim = c(-Inf, Inf), ylim = c(-Inf, Inf)) +
       coord_sf(clip = "off") + labs(title = title) + theme_brain_fig)
-  }
-  if (outside) {
-    # whole drawing, unlabelled outline (the aseg cortex) included
-    bb <- st_bbox(st_as_sf(built[, "geometry", drop = FALSE]))
-    pad <- 0.10 * (bb[["ymax"]] - bb[["ymin"]])
-    up <- xy$Y > (bb[["ymin"]] + bb[["ymax"]]) / 2
-    xy$ty <- ifelse(up, bb[["ymax"]] + pad, bb[["ymin"]] - pad)
-    xy$vj <- ifelse(up, 0, 1)
-    sig <- xy[xy$sig, ]
-    return(g +
-      { if (nrow(sig)) geom_text_repel(data = sig, aes(X, Y, label = region, vjust = vj),
-          nudge_y = sig$ty - sig$Y, direction = "x", size = 2.1, colour = "black",
-          segment.size = 0.2, segment.colour = "grey30", min.segment.length = 0,
-          box.padding = unit(0.15, "lines"), max.overlaps = Inf, seed = 1,
-          ylim = c(-Inf, Inf), xlim = c(-Inf, Inf)) } +
-      expand_limits(y = c(bb[["ymin"]] - 3 * pad, bb[["ymax"]] + 3 * pad)) +
-      coord_sf(clip = "off") +
-      labs(title = title) + theme_brain_fig)
   }
   g +
     { if (label_ns && any(!xy$sig)) geom_text_repel(data = xy[!xy$sig, ], aes(X, Y, label = region),

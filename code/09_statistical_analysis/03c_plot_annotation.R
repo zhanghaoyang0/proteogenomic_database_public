@@ -2,7 +2,7 @@
 # Plotting only, from paired effects, variant annotation and exported tissue/locus summaries.
 #
 #   03_variant_annotation        integrated cross-fluid effects and regulatory contexts
-#     a  paired CSF against plasma effects (data prepared by 10_plot.R)
+#     a  paired CSF against plasma effects (data prepared by lib/paired_panels.R)
 #     b  strongest divergent signals of each pattern (CSF effect only, plasma effect only,
 #        opposite directions), five per pattern, as a forest plot
 #     c  conditional GTEx support by protein-level detection class
@@ -11,7 +11,7 @@
 # 2026-11-26 (manuscript_review, Settled): the ROR1/THY1 loci and the matrix's per-row
 # proportion bars were dropped, and the correlation/albumin panels moved to the supplement.
 #   03_supp_single_fluid          shared and single-fluid signals (supplement)
-#     a  single-fluid class shares by discovery strength (10_plot.R make_b)
+#     a  single-fluid class shares by discovery strength (lib/paired_panels.R make_b)
 #     b  cross-fluid protein correlation (10a) and albumin-quotient association (10h)
 #     c  VEP consequences of shared and single-fluid signals
 #   (beta in Abeta+ against Abeta- moved to Supplementary Fig. 1c, 09f / lib/repl_panel.R)
@@ -24,7 +24,7 @@ suppressPackageStartupMessages({
   library(patchwork)
 })
 OUT_DIR <- "output"
-source("code/09_statistical_analysis/10_plot.R")           # fh, MAIN_COL, make_a; draws nothing when sourced
+source("code/09_statistical_analysis/lib/paired_panels.R")   # fh, make_b; draws nothing
 source("code/09_statistical_analysis/lib/fig_theme.R")   # theme_pgd, save_fig, pt_size, p_expr
 
 # Only the names are used (class order and checks); no layer is coloured by these.
@@ -87,15 +87,13 @@ pa <- ggplot(csq, aes(100 * share, class, fill = csq)) +
              panel.spacing.y = unit(8, "pt"))
 
 # The previous standalone regulatory figure exposes its panel definitions when sourced.
-an <- list(fh = fh, pa = pa, csq = csq)
 reg <- new.env(parent = globalenv())
-sys.source("code/09_statistical_analysis/10d_plot_regulatory_context.R", envir = reg)
+sys.source("code/09_statistical_analysis/lib/regulatory_panels.R", envir = reg)
 FONT <- FIG_FAMILY
 theme_set(theme_compact())
 invisible(cowplot::set_null_device("agg"))
 update_geom_defaults("text", list(family = FONT))
 update_geom_defaults("label", list(family = FONT))
-fh <- copy(an$fh)
 # Drawn shared, concordant, divergent (on top). The few undetermined signals (2026-11-26:
 # 18) are left out of a; the caption gives their number.
 cl_order <- c("Shared (both fluids)", "Undetermined", "Concordant", "Divergent")
@@ -126,7 +124,7 @@ a_key <- theme(legend.position = "inside", legend.position.inside = c(.99, .01),
                legend.background = element_rect(fill = alpha("white", .85), colour = NA))
 
 # Four display groups (CSQ_GRP), soft context colours around the PAV highlight.
-vep_supp <- an$pa + theme_compact() +
+vep_supp <- pa + theme_compact() +
   scale_fill_manual(values = GRP_COL, breaks = GRP_LV, name = NULL) +
   labs(tag = NULL, title = NULL, subtitle = NULL,
        x = "Fine-mapped probability (%)") +
@@ -248,8 +246,7 @@ save_fig(fig4, file.path(OUT_DIR, "figures"), "03_variant_annotation", 120, dpi 
 # Right: 10h albumin-quotient effect and its summary test for the two groups shown.
 BOX_LV <- c(shared = "Both fluids", present = "Concordant", `effect-specific` = "Divergent")
 rr_u <- fh[class %in% names(BOX_LV),
-           .(class = if (any(class == "effect-specific")) "effect-specific" else if (any(class == "present")) "present" else "shared",
-             y = unique(resid_r)), by = gene]
+           .(class = protein_code(class), y = unique(resid_r)), by = gene]   # lib/common.R
 stopifnot(!anyDuplicated(rr_u$gene), !anyNA(rr_u$y))
 rr_p <- wilcox.test(y ~ class, data = rr_u[class != "present"])$p.value
 alb <- fread(file.path(OUT_DIR, "10h_albumin_protein.csv"))[
