@@ -41,7 +41,8 @@ message(sprintf("signals: %d (%d CSF, %d plasma; %d in the APOE region)%s", nrow
                 sig[fluid == "CSF", .N], sig[fluid == "Plasma", .N], sig[apoe_region == TRUE, .N],
                 if (PILOT) " [PILOT]" else ""))
 
-sigdose <- signal_dosages(sig, if (PILOT) "10b_dosage_pilot" else "10b_dosage", max_missing = 0.005)
+sigdose <- signal_dosages(sig, if (PILOT) "10b_dosage_pilot" else "10b_dosage", max_missing = 0.005,
+                          pfile = PFILE, work_dir = WORK_DIR)
 sig <- sigdose$sig; dose <- sigdose$dose
 
 ph  <- load_pheno()

@@ -16,6 +16,7 @@
 #                                        (min, max, mean, SD; years) and men (n, %).
 #                                        Nothing reads it yet: kept for the population
 #                                        characteristics of the reporting summary.
+#   output/00c_cohort_overlap.csv        set, n: persons in both BF1 and BF2 (below)
 # sex is gender_baseline_variable as 02_process_covar.py copies it: 0 = man, 1 = woman
 # (code/process_wgs/03_bf2_qc/03_bf2_apoe_report.py); any other value stops the script.
 #
@@ -77,7 +78,7 @@ count_cohort <- function(cohort) {
   list(counts = data.table(cohort = cohort, fluid = c("CSF", "Plasma", "any", "both"),
                            n = c(length(seen$CSF), length(seen$Plasma),
                                  length(any_ids), length(intersect(seen$CSF, seen$Plasma)))),
-       demo = demo)
+       demo = demo, ids = seen)
 }
 
 out <- lapply(c("bf2", "bf1"), count_cohort)
@@ -85,7 +86,55 @@ res  <- rbindlist(lapply(out, `[[`, "counts"))
 demo <- rbindlist(lapply(out, `[[`, "demo"))
 print(res)
 print(demo)
+
+# --- Persons in both cohorts (issues/resolved/bf1_bf2_overlap_20261204) --------------------------
+# A person is in both when the person link aid (code/process_pheno/docs/ids.md: the person's
+# sids from each sub-study joined with "__") joins a BioFINDER-1 sid (MetaStudy) to a BF2 sid.
+# Counted among all linked persons, those genotyped in both, and those in both analysis
+# samples (any fluid, and per fluid: BF1 replicates BF2 within a fluid). People never linked
+# through aid are not found, so these are lower bounds.
+OUT_OV  <- "output/00c_cohort_overlap.csv"
+IDS_CSV <- file.path(SECURE, "bf/pheno/clean/haoyang__20260227_112046_PET_ids.csv")
+ids <- fread(IDS_CSV, select = c("uid", "Study", "MetaStudy", "sid", "aid"),
+             colClasses = "character", na.strings = c("", "NA"))
+# rows with only uid set: Study and sid come from uid = Study__sid__Visit (ids.md)
+ids[is.na(sid) & !is.na(uid), c("Study", "sid") := tstrsplit(uid, "__", fixed = TRUE)[1:2]]
+ids[, sid := norm_id(sid)]
+ms <- unique(ids[!is.na(MetaStudy), .(Study, MetaStudy)])
+if (anyDuplicated(ms$Study)) stop("a Study has more than one MetaStudy in ", IDS_CSV)
+bf1_studies <- ms[MetaStudy == "BioFINDER-1", Study]
+if (!length(bf1_studies) || !"BF2" %in% ids$Study) stop("no BioFINDER-1 or BF2 rows in ", IDS_CSV)
+sids <- ids[!is.na(sid), .(n_aid = uniqueN(na.omit(aid)), aid = na.omit(aid)[1]), by = .(Study, sid)]
+if (any(sids$n_aid > 1)) stop("a sid carries more than one aid")
+if (anyDuplicated(sids$sid)) stop("a sid appears under more than one Study; the aid lookup is ambiguous")
+grp <- unique(sids[!is.na(aid), .(sid = norm_id(strsplit(aid, "__", fixed = TRUE)[[1]])), by = aid])
+n0 <- nrow(grp)
+grp <- merge(grp, sids[, .(sid, Study)], by = "sid", all.x = TRUE)
+if (nrow(grp) != n0 || anyNA(grp$Study)) stop("aid members missing from, or repeated in, the sid list")
+pairs <- merge(grp[Study %in% bf1_studies, .(aid, sid1 = sid)], grp[Study == "BF2", .(aid, sid2 = sid)],
+               by = "aid", allow.cartesian = TRUE)
+key_of <- function(co) {
+  k <- fread(file.path(SECURE, "bf/pheno/clean", paste0(co, "_sid_iid.csv")), colClasses = "character")
+  k <- k[, .(sid = norm_id(sid), IID = norm_iid(IID))]
+  if (anyDuplicated(k$sid)) stop(co, "_sid_iid.csv: a sid has more than one IID")
+  k
+}
+n0 <- nrow(pairs)
+pairs <- merge(pairs, key_of("bf1")[, .(sid1 = sid, IID1 = IID)], by = "sid1", all.x = TRUE)
+pairs <- merge(pairs, key_of("bf2")[, .(sid2 = sid, IID2 = IID)], by = "sid2", all.x = TRUE)
+if (nrow(pairs) != n0) stop("sid -> IID merge changed the number of linked pairs")
+ana <- setNames(lapply(out, `[[`, "ids"), c("bf2", "bf1"))
+n_both <- function(s1, s2) uniqueN(pairs[IID1 %in% s1 & IID2 %in% s2, aid])
+ov <- data.table(
+  set = c("linked by aid", "genotyped in both", "analysis sample in both, any fluid",
+          "analysis sample in both, CSF", "analysis sample in both, plasma"),
+  n = c(uniqueN(pairs$aid), uniqueN(pairs[!is.na(IID1) & !is.na(IID2), aid]),
+        n_both(union(ana$bf1$CSF, ana$bf1$Plasma), union(ana$bf2$CSF, ana$bf2$Plasma)),
+        n_both(ana$bf1$CSF, ana$bf2$CSF), n_both(ana$bf1$Plasma, ana$bf2$Plasma)))
+print(ov)
+
 fwrite(res, OUT)
 fwrite(demo, OUT_DEMO)
-for (f in c(OUT, OUT_DEMO)) if (!file.exists(f)) stop("not written: ", f)
-message("00c_sample_counts done -> ", OUT, ", ", OUT_DEMO)
+fwrite(ov, OUT_OV)
+for (f in c(OUT, OUT_DEMO, OUT_OV)) if (!file.exists(f)) stop("not written: ", f)
+message("00c_sample_counts done -> ", OUT, ", ", OUT_DEMO, ", ", OUT_OV)

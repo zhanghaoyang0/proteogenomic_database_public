@@ -99,7 +99,8 @@ message(sprintf("signals tested: %d (%d CSF, %d plasma, %d in both)%s", nrow(sig
 # One counted allele per SNP; a SNP that leads two proteins with different effect
 # alleles is flipped per signal.
 sigdose <- signal_dosages(sig, paste0(if (PILOT) "10a_dosage_pilot" else "10a_dosage", if (COHORT == "bf2") "" else paste0("_", COHORT)),
-                          max_missing = if (COHORT == "bf2") 0.005 else 0.02, pfile = PFILE_OF(COHORT))
+                          max_missing = if (COHORT == "bf2") 0.005 else 0.02, pfile = PFILE_OF(COHORT),
+                          work_dir = WORK_DIR)
 sig <- sigdose$sig; dose <- sigdose$dose
 
 cov <- load_covar(COHORT)

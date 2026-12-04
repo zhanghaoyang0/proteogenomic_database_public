@@ -30,6 +30,7 @@ for (f in c(PET_X, TAU_QC, SID_IID, COVAR, paste0(PFILE, ".pgen")))
 dir.create(WORK_DIR, recursive = TRUE, showWarnings = FALSE)
 
 source("code/lib/ids.R")  # norm_id, norm_iid, int
+source("code/lib/dosages.R")   # export_dosages, signal_dosages
 # Dates in the export come in an undocumented format: take the format that parses the
 # most non-empty values and say which (only the value shapes are logged, e.g. 99999999).
 parse_date <- function(x, what = "date") {
@@ -183,51 +184,8 @@ atlas_signals <- function() {
   sig
 }
 
-# Dosage of a counted allele per SNP, keyed by normalized IID, one column per SNP.
-# `snps` is data.table(snp, ea) with one row per SNP; a caller that needs another
-# allele for the same SNP flips it (2 - dosage). Files go to WORK_DIR, never the repo.
-# max_missing: the share of SNPs allowed to be absent from the export (the pfile was
-# re-imputed after the GWAS, so a lead can be gone); they are listed and left out of
-# the returned table. Above it, or at the default 0, a missing SNP stops the run.
-export_dosages <- function(snps, name, max_missing = 0, pfile = PFILE) {
-  plink2 <- Sys.which("plink2")
-  if (plink2 == "") stop("plink2 not on PATH")
-  if (anyDuplicated(snps$snp)) stop("export_dosages: one counted allele per SNP")
-  prefix <- file.path(WORK_DIR, name)
-  writeLines(snps$snp, paste0(prefix, ".snps"))
-  fwrite(snps[, .(snp, ea)], paste0(prefix, ".allele"), sep = "\t", col.names = FALSE)
-  if (!file.exists(paste0(pfile, ".pgen"))) stop("missing input: ", pfile, ".pgen")
-  rc <- system2(plink2, c("--pfile", pfile, "--extract", paste0(prefix, ".snps"),
-                          "--export", "A", "--export-allele", paste0(prefix, ".allele"),
-                          "--out", prefix), stdout = FALSE, stderr = FALSE)
-  if (rc != 0 || !file.exists(paste0(prefix, ".raw")))
-    stop("plink2 dosage export failed; see ", prefix, ".log")
-  raw <- fread(paste0(prefix, ".raw"), colClasses = list(character = "IID"))
-  want <- paste0(snps$snp, "_", snps$ea)
-  miss <- setdiff(want, names(raw))
-  if (length(miss) > max_missing * length(want))
-    stop(length(miss), " SNPs missing from the dosage export (absent from the pfile or ",
-         "counted allele differs), e.g. ", miss[1])
-  if (length(miss)) message(sprintf("dosages: %d of %d SNPs missing from the export, left out: %s",
-                                    length(miss), length(want), paste(miss, collapse = ", ")))
-  keep <- want %in% names(raw)
-  dose <- raw[, c("IID", want[keep]), with = FALSE]
-  setnames(dose, want[keep], snps$snp[keep])
-  dose[, IID := norm_iid(IID)]
-  dose
-}
-
-# Lead dosages for a signal table (one row per signal, columns snp and ea): one counted
-# allele per SNP, flip = TRUE where a signal's ea is the other allele (use 2 - dosage).
-# Signals whose lead is missing from the export are dropped (export_dosages lists them).
-# Returns list(sig, dose).
-signal_dosages <- function(sig, name, max_missing, pfile = PFILE) {
-  snps <- unique(sig[, .(snp, ea)], by = "snp")
-  dose <- export_dosages(snps, name, max_missing = max_missing, pfile = pfile)
-  sig <- sig[snp %in% names(dose)]
-  sig[snps, flip := ea != i.ea, on = "snp"]
-  list(sig = sig, dose = dose)
-}
+# export_dosages() and signal_dosages(): code/lib/dosages.R (sourced above); pass
+# pfile = PFILE (or PFILE_OF(cohort)) and work_dir = WORK_DIR.
 
 # Covariate matrix of dat[, cols] through model.matrix, so a character or factor column
 # (sex) is dummy-coded instead of turning the whole matrix into text; NA rows are kept
@@ -255,7 +213,8 @@ load_exposures <- function(cov, proteins, snps_spec, name) {
     spec <- strsplit(snps_spec, ",")[[1]]
     snps <- data.table(snp = sub(":.*", "", spec), ea = sub(".*:", "", spec))
     if (any(snps$snp == snps$ea)) stop("SNPS must be rsid:allele, e.g. rs5848:T")
-    dose <- export_dosages(snps, name, max_missing = 0.01)   # a lead can be gone from the re-imputed pfile
+    dose <- export_dosages(snps, name, pfile = PFILE, work_dir = WORK_DIR,
+                           max_missing = 0.01)   # a lead can be gone from the re-imputed pfile
     snps <- snps[snp %in% names(dose)]
     if (!nrow(snps)) stop("none of the requested SNPs is in the pfile")
     extra_cov <- setNames(rep(list(character()), nrow(snps)), snps$snp)
