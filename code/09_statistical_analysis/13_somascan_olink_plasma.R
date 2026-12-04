@@ -9,7 +9,7 @@
 #   13_somascan_olink_summary.csv          compact target, signal and direction summary
 #   13_somascan_olink_targets.csv          one-to-one UniProt target mapping and assay N
 #   13_somascan_olink_signals.csv.gz       Olink lead-level comparison details
-# Fig. 2c is drawn from the signals table by 01c_plot.R.
+# Fig. 2c is drawn from the signals table by 01d_plot.R.
 
 suppressPackageStartupMessages({
   library(data.table)

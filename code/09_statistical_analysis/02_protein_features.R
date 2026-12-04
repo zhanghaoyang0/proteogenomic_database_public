@@ -2,7 +2,7 @@
 # Which intrinsic protein properties predict carrying a fine-mapped pQTL.
 #
 # Analysis and plotting in one file. They used to be two scripts; the
-# split existed only by analogy with 01a/01c, where it earns its keep because the
+# split existed only by analogy with 01a/01d, where it earns its keep because the
 # hotspot analysis is slow. Here both halves run in about three seconds together, so
 # the split bought nothing and cost a file.
 #

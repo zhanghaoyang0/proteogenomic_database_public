@@ -13,7 +13,7 @@
 #   01b_hotspot_summary.csv  - hotspots only (>= 5 proteins), ranked
 #   01b_hotspot_replication.csv - BF1 replication of the trans signals in each hotspot
 # The hotspot panel drawn from these tables (01_pqtl_architecture.png c) is in
-# lib/hotspot_panels.R and is drawn by 01c_plot.R.
+# lib/hotspot_panels.R and is drawn by 01d_plot.R.
 # Usage:
 #   Rscript code/09_statistical_analysis/01b_hotspot_data.R [loci_csv] [summary_csv]
 
@@ -105,7 +105,7 @@ loci <- trans[, {
     lead_pos = lead$pos,
     lead_n_proteins = lead$n_prot,
     target_genes = paste(ug, collapse = ";"),
-    # per fluid, for the pathway enrichment of each fluid's hotspot (01b_hotspot_enrichment.R)
+    # per fluid, for the pathway enrichment of each fluid's hotspot (01c_hotspot_enrichment.R)
     target_genes_csf = paste(sort(unique(gene[fluid == "CSF"])), collapse = ";"),
     target_genes_plasma = paste(sort(unique(gene[fluid == "Plasma"])), collapse = ";")
   )

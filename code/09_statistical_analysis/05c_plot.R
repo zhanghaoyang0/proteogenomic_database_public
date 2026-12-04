@@ -1,7 +1,7 @@
 #!/usr/bin/env Rscript
 # 05_protein_disease.png and 05_supp_disease.png.
 # Plotting only; every table read here is written by 05a_disease_data.R,
-# 05b_case_data.R, 05b_drug_support.py, 05d_link_matrix.R and 05f_locus_data.R.
+# 05i_case_data.R, 05b_drug_support.py, 05d_link_matrix.R and 05f_locus_data.R.
 #
 # Main figure since 2026-10-27 (assembled at the end of this file):
 #   panel a    neurological link matrix (05d_link_matrix.R, sourced)
@@ -10,7 +10,7 @@
 #   panel d    drug evidence across CSF-only, plasma-only and shared genetic support
 # Built here but no longer in the main figure: the category dumbbell (now
 # 05_supp_disease.png) and the approved-drug table (named in the text). The forest of six
-# CSF links once called unreported was dropped on 2026-11-13 (05b_case_data.R keeps the
+# CSF links once called unreported was dropped on 2026-11-13 (05i_case_data.R keeps the
 # record).
 #
 # A module x disease-category enrichment of the joint proteins was tested as a network

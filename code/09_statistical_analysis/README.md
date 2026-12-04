@@ -12,7 +12,7 @@ All other scripts here use summary-level results.
 Order exceptions: [`local/10a_fluid_heterogeneity.R`](local/10a_fluid_heterogeneity.R)
 runs before `04d`, `10f` and the figures that show its classes, and
 [`13_somascan_olink_plasma.R`](13_somascan_olink_plasma.R) runs before
-[`01c_plot.R`](01c_plot.R).
+[`01d_plot.R`](01d_plot.R).
 
 ## 00 Assays, samples, GWAS QC
 
@@ -28,8 +28,8 @@ runs before `04d`, `10f` and the figures that show its classes, and
 |---|---|
 | [`01a_pqtl_data.R`](01a_pqtl_data.R) | Discovery and replication counts and summaries |
 | [`01b_hotspot_data.R`](01b_hotspot_data.R) | *trans* loci, hotspots, candidate regulators |
-| [`01b_hotspot_enrichment.R`](01b_hotspot_enrichment.R) | Gene-set enrichment of hotspot targets |
-| [`01c_plot.R`](01c_plot.R) | pQTL architecture figure |
+| [`01c_hotspot_enrichment.R`](01c_hotspot_enrichment.R) | Gene-set enrichment of hotspot targets |
+| [`01d_plot.R`](01d_plot.R) | pQTL architecture figure |
 | [`lib/hotspot_panels.R`](lib/hotspot_panels.R) | *trans*-hotspot panel |
 | [`lib/repl_panel.R`](lib/repl_panel.R) | BioFINDER-2 versus BioFINDER-1 effect panel |
 
@@ -62,13 +62,13 @@ runs before `04d`, `10f` and the figures that show its classes, and
 | Script | Role |
 |---|---|
 | [`05a_disease_data.R`](05a_disease_data.R) | Pairs supported by MR and colocalization, by fluid and category |
-| [`05b_case_data.R`](05b_case_data.R) | Supported pairs without a prior report |
 | [`05b_drug_support.py`](05b_drug_support.py) | Drug support of the pairs |
 | [`05c_plot.R`](05c_plot.R) | Protein–disease figures |
 | [`05d_link_matrix.R`](05d_link_matrix.R) | Protein–disease links by fluid |
 | [`05e_joint_iv_match.R`](05e_joint_iv_match.R) | MR instruments versus colocalizing loci |
 | [`05f_locus_data.R`](05f_locus_data.R), [`05g_locus_plot.R`](05g_locus_plot.R) | Locus plots of protein–disease examples |
 | [`05h_ad_gwas.R`](05h_ad_gwas.R) | Colocalization with the Alzheimer's disease GWAS |
+| [`05i_case_data.R`](05i_case_data.R) | Supported pairs without a prior report |
 
 ## 06 Supplementary tables
 
@@ -114,7 +114,7 @@ The signal classes carry different names in the code and in the paper:
 | Script | Role |
 |---|---|
 | [`local/12_fluid_clinical.R`](local/12_fluid_clinical.R) | Joint and single-fluid clinical models |
-| [`local/12e_clinical_sample.R`](local/12e_clinical_sample.R) | Participants, observations and events per outcome |
+| [`local/12d_clinical_sample.R`](local/12d_clinical_sample.R) | Participants, observations and events per outcome |
 | [`12b_fluid_clinical_summary.R`](12b_fluid_clinical_summary.R) | Association counts, heterogeneity, correlation with the genetic difference |
 | [`12f_pathology_proteins.R`](12f_pathology_proteins.R) | Proteins by A/T stage |
 | [`12g_amyloid_sensitivity.R`](12g_amyloid_sensitivity.R) | Amyloid PET sensitivity analysis |

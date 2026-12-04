@@ -17,7 +17,7 @@ source("code/09_statistical_analysis/lib/eqtl_coloc_scope.R")   # load_assay_ann
 
 out_summary <- "output/05a_disease_category_summary.csv"
 out_pairs <- "output/05a_disease_joint_pairs.csv"
-# Full per-row pair table (856k rows) that 05b, 05d, 05e, 06 and 09d read. In output/
+# Full per-row pair table (856k rows) that 05b, 05d, 05e, 05i, 06 and 09d read. In output/
 # but gitignored on its own line: too large for git, and rerunning 05a rebuilds it.
 out_pair_evidence <- "output/05a_disease_pair_evidence.csv.gz"
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env Rscript
 # Data for 01_pqtl_architecture.png and 09_supp_replication.png a. Analysis only: this script reads the
-# raw pQTL and replication inputs and writes tidy per-panel tables; 01c_plot.R
+# raw pQTL and replication inputs and writes tidy per-panel tables; 01d_plot.R
 # draws from those tables and never touches the raw inputs. The hotspot tables are
 # prepared by 01b_hotspot_data.R.
 # Outputs:

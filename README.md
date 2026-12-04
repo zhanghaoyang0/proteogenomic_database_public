@@ -68,7 +68,7 @@ outputs of the scripts listed.
 | Item | Content | Script that writes it |
 |---|---|---|
 | Fig. 1 | Study overview | [`overview_plot.R`](code/09_statistical_analysis/overview_plot.R) (panels, assembled by hand) |
-| Fig. 2 | pQTL architecture, *trans* hotspots | [`01c_plot.R`](code/09_statistical_analysis/01c_plot.R) |
+| Fig. 2 | pQTL architecture, *trans* hotspots | [`01d_plot.R`](code/09_statistical_analysis/01d_plot.R) |
 | Fig. 3 | Previously unreported CSF *cis*-pQTLs, *LRRC25* | [`09h_plot_novelty.R`](code/09_statistical_analysis/09h_plot_novelty.R) |
 | Fig. 4 | Cross-fluid effects and regulatory context | [`03c_plot_annotation.R`](code/09_statistical_analysis/03c_plot_annotation.R) |
 | Fig. 5 | Protein–disease associations | [`05c_plot.R`](code/09_statistical_analysis/05c_plot.R) |
@@ -80,7 +80,7 @@ outputs of the scripts listed.
 | Supplementary Fig. 5 | Protein–disease support by category | [`05c_plot.R`](code/09_statistical_analysis/05c_plot.R) |
 | Supplementary Fig. 6 | Clinical associations of proteins in both fluids | [`12c_plot.R`](code/09_statistical_analysis/12c_plot.R) |
 | Supplementary Table 1 | Discovery and replication counts | [`01a_pqtl_data.R`](code/09_statistical_analysis/01a_pqtl_data.R) |
-| Supplementary Table 2 | *trans*-pQTL hotspots | [`01b_hotspot_data.R`](code/09_statistical_analysis/01b_hotspot_data.R), [`01b_hotspot_enrichment.R`](code/09_statistical_analysis/01b_hotspot_enrichment.R) |
+| Supplementary Table 2 | *trans*-pQTL hotspots | [`01b_hotspot_data.R`](code/09_statistical_analysis/01b_hotspot_data.R), [`01c_hotspot_enrichment.R`](code/09_statistical_analysis/01c_hotspot_enrichment.R) |
 | Supplementary Table 3 | Paired-fluid effects | [`local/10a_fluid_heterogeneity.R`](code/09_statistical_analysis/local/10a_fluid_heterogeneity.R) |
 | Supplementary Table 4 | Albumin quotient | [`10h_albumin_summary.R`](code/09_statistical_analysis/10h_albumin_summary.R) |
 | Supplementary Table 5 | Tissue and cell-type colocalization | [`06_supplementary_tables.R`](code/09_statistical_analysis/06_supplementary_tables.R) |
@@ -94,7 +94,7 @@ outputs of the scripts listed.
 | Supplementary Table 13 | Panels and GWAS sample sizes per cohort | [`00b_gwas_qc.R`](code/09_statistical_analysis/00b_gwas_qc.R) |
 | Supplementary Table 14 | All credible sets, replication and novelty | [`06_supplementary_tables.R`](code/09_statistical_analysis/06_supplementary_tables.R) (novelty from [`07b_novelty_scan.R`](code/09_statistical_analysis/07b_novelty_scan.R), Western replication from [`07c_western_replication.R`](code/09_statistical_analysis/07c_western_replication.R)) |
 | Supplementary Table 15 | External resources | [`collect_trait_info.R`](code/06_external_data/collect_trait_info.R), [`metabrain_clean.R`](code/06_external_data/metabrain_clean.R) |
-| Supplementary Table 16 | Clinical sample | [`local/12e_clinical_sample.R`](code/09_statistical_analysis/local/12e_clinical_sample.R) |
+| Supplementary Table 16 | Clinical sample | [`local/12d_clinical_sample.R`](code/09_statistical_analysis/local/12d_clinical_sample.R) |
 
 ## Running the code
 

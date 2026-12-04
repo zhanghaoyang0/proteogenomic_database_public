@@ -12,7 +12,7 @@
 # The BF2 vs BF1 replication panel (lib/repl_panel.R) is drawn by 09h_plot_novelty.R.
 # The hotspot panels are drawn by lib/hotspot_panels.R from 01b's tables.
 # Usage:
-#   Rscript code/09_statistical_analysis/01c_plot.R [out_dir]
+#   Rscript code/09_statistical_analysis/01d_plot.R [out_dir]
 
 suppressPackageStartupMessages({
   library(data.table)
@@ -31,7 +31,7 @@ OUT_DIR <- if (length(args) >= 1) args[1] else DEFAULT_OUT
 read_panel <- function(name) {
   f <- file.path(OUT_DIR, name)
   if (!file.exists(f)) {
-    stop("Missing ", f, ": run 01a_pqtl_data.R / 01b_hotspot_data.R / 01b_hotspot_enrichment.R first.")
+    stop("Missing ", f, ": run 01a_pqtl_data.R / 01b_hotspot_data.R / 01c_hotspot_enrichment.R first.")
   }
   fread(f)
 }

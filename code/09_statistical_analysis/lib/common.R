@@ -72,7 +72,7 @@ CHR_LEN_HG19 <- c(
   "21" = 48.13, "22" = 51.30, "X" = 155.27
 )
 # The genome-wide x axis (Mb): where each chromosome starts when all are laid end to end
-# in CHR_LEN_HG19 order, and a position on it (01a, 01c, lib/hotspot_panels.R).
+# in CHR_LEN_HG19 order, and a position on it (01a, 01d, lib/hotspot_panels.R).
 CHR_OFFSET_HG19 <- setNames(c(0, cumsum(CHR_LEN_HG19[-length(CHR_LEN_HG19)])), names(CHR_LEN_HG19))
 to_linear <- function(chr, pos) CHR_OFFSET_HG19[as.character(chr)] + as.numeric(pos) / 1e6
 

@@ -13,7 +13,7 @@
 # MAX_SET measured genes are not tested. BH-FDR runs within each hotspot x fluid over
 # all collections together.
 #
-# Output: output/01b_hotspot_enrichment.csv, one row per hotspot x fluid x tested set.
+# Output: output/01c_hotspot_enrichment.csv, one row per hotspot x fluid x tested set.
 suppressPackageStartupMessages(library(data.table))
 OUT_DIR <- "output"
 source("code/09_statistical_analysis/lib/common.R")
@@ -75,11 +75,11 @@ setcolorder(res, c("regulator", "lead_snp", "fluid", "n_targets", "n_background"
                    "collection", "set", "n_set", "n_hit", "fold", "p", "fdr", "hits"))
 setorder(res, regulator, fluid, p)
 
-out <- file.path(OUT_DIR, "01b_hotspot_enrichment.csv")
+out <- file.path(OUT_DIR, "01c_hotspot_enrichment.csv")
 fwrite(res, out)
 stopifnot(file.exists(out))
 message("Top set per hotspot x fluid (FDR < 0.05 count in n_sig):")
 print(res[, .(n_targets = n_targets[1], n_sig = sum(fdr < 0.05), top = set[1],
               hit = paste0(n_hit[1], "/", n_set[1]), fold = round(fold[1], 1),
               fdr = signif(fdr[1], 2)), by = .(regulator, fluid)])
-message("01b_hotspot_enrichment.R done: ", nrow(res), " tests, ", out)
+message("01c_hotspot_enrichment.R done: ", nrow(res), " tests, ", out)

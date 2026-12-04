@@ -68,8 +68,7 @@ axes_fig <- ggplot2::theme(
 # changed in one place and two figures cannot drift apart (check_fig_style.sh enforces it).
 # Orange means plasma and blue means CSF everywhere, so no other palette uses them.
 FLUID_COL <- c(CSF = "#0072B2", Plasma = "#D55E00")
-# Diverging beta on the brain maps (lib/brain_maps.R) and the enrichment gradient of the
-# hotspot gene sets (01c).
+# Diverging beta on the brain maps (lib/brain_maps.R) and the clinical overview (12e).
 BETA_COL <- c(low = "#3B6BB0", mid = "white", high = "#E8735A")
 # Paired-effect classes of single-fluid signals (10a); shared/unresolved are greys, divergent
 # the beta red and concordant a light beta blue (as novel and matched in Fig. 3a). The

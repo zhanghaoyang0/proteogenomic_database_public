@@ -5,16 +5,16 @@
 # 12_fluid_clinical.csv (column n); this table is the union over proteins.
 #
 # Writes aggregate counts only (no participant rows):
-#   output/12e_clinical_sample.csv   one row per outcome
+#   output/12d_clinical_sample.csv   one row per outcome
 #
 # Usage (repo root, with the individual-level data):
-#   Rscript code/09_statistical_analysis/local/12e_clinical_sample.R
+#   Rscript code/09_statistical_analysis/local/12d_clinical_sample.R
 
 suppressPackageStartupMessages(library(data.table))
 source("code/09_statistical_analysis/lib/local_data.R")
 source("code/09_statistical_analysis/lib/local_outcomes.R")   # load_mri_cu, load_clinical
 
-OUT <- "output/12e_clinical_sample.csv"
+OUT <- "output/12d_clinical_sample.csv"
 
 # ---- the 12_fluid_clinical protein set and participants with both levels --------------------
 fh <- fread("output/10a_fluid_heterogeneity.csv")[apoe_region == FALSE & !is.na(p_het)]
@@ -74,4 +74,4 @@ if (any(tab$participants < n_max)) stop("a model has more participants than the 
 print(tab)
 fwrite(tab, OUT)
 stopifnot(file.exists(OUT))
-message("12e done: ", OUT)
+message("12d done: ", OUT)

@@ -7,11 +7,11 @@
 # names three of them only as examples of CSF-only links, and S-Table no_prior_report is gone.
 # It computes the evidence; 05a_disease_data.R decides what is supported.
 #
-# (Until 2026-10-29 this file also wrote the three PIP loci of an earlier panel,
+# (Until 2026-10-29 this file, then 05b_case_data.R, also wrote the three PIP loci of an earlier panel,
 # 05b_case_tracks.csv / 05b_case_studies.csv; the locus panels are now 05f / 05g.)
 #
 # Usage:
-#   Rscript code/09_statistical_analysis/05b_case_data.R [out_csv]
+#   Rscript code/09_statistical_analysis/05i_case_data.R [out_csv]
 
 suppressPackageStartupMessages(library(data.table))
 source("code/09_statistical_analysis/lib/common.R")   # assay_platform, assay_fluid
@@ -66,9 +66,9 @@ args <- commandArgs(trailingOnly = TRUE)
 # BH family (FinnGen outcomes; code review 2026-10-30, R9).
 #
 # Output:
-#   05b_novel_pairs.csv
+#   05i_novel_pairs.csv
 out_novel_csv <- if (length(args) >= 1) args[1] else
-  "output/05b_novel_pairs.csv"
+  "output/05i_novel_pairs.csv"
 
 pair_file <- "output/05a_disease_pair_evidence.csv.gz"
 coloc_file <- path.expand(
