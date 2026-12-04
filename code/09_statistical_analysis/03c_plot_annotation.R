@@ -265,8 +265,9 @@ group_n[, label := fifelse(is.na(N_alb) | N_cor == N_alb,
                           sprintf("%s\n(n = %d)", BOX_LV[class], N_cor),
                           sprintf("%s\n(n = %d / %d)", BOX_LV[class], N_cor, N_alb))]
 group_labels <- setNames(group_n$label, group_n$class)
+# The title is a facet strip, so it sits in the strip row of panel a (CSF, Plasma).
 box_panel <- function(d, p, title, xlab, show_groups = TRUE) {
-  ggplot(d, aes(y, class)) +
+  ggplot(cbind(d, panel = title), aes(y, class)) +
     geom_vline(xintercept = 0, colour = "grey70", linetype = "dashed", linewidth = .25) +
     geom_point(aes(colour = class), position = position_jitter(width = 0, height = .22, seed = 1),
                size = .4, alpha = .5, stroke = 0) +
@@ -277,10 +278,11 @@ box_panel <- function(d, p, title, xlab, show_groups = TRUE) {
     scale_fill_manual(values = CLASS_COL[names(BOX_LV)], guide = "none") +
     annotate("text", x = Inf, y = Inf, label = p_expr(p), parse = TRUE,
              hjust = 1.1, vjust = 1.2, size = pt_size(6), family = FONT) +
-    labs(title = title, x = xlab, y = NULL) +
+    facet_wrap(~ panel) +
+    labs(x = xlab, y = NULL) +
     theme(axis.line.y = element_blank(), axis.ticks.y = element_blank(),
           axis.text.y = if (show_groups) element_text(size = 5.8) else element_blank(),
-          plot.title = element_text(hjust = .5, margin = margin(t = 4)))
+          strip.text = element_text(size = 7))   # as theme_pgd() gives panel a
 }
 supp_tag <- theme(plot.tag = element_text(size = 8, face = "bold", family = FONT))
 # Open axes, no panel boxes, as in the main figures (2026-11-12).
@@ -297,19 +299,7 @@ s_b_alb <- box_panel(alb, alb_s$p, "Albumin quotient association", "Association 
 s_c <- vep_supp + labs(tag = "c") + supp_tag
 SUPP_SF_MM <- 94
 supp_top <- (s_a | s_b | s_b_alb) + plot_layout(widths = c(1.25, 1, 1))
-supp_sf <- patchworkGrob(wrap_plots(supp_top, s_c, ncol = 1, heights = c(1.55, 1)))
-# Move the two b titles into the top row occupied by the a legend.
-top_index <- which(supp_sf$layout$name == "patchwork-table-1")
-top_table <- supp_sf$grobs[[top_index]]
-legend_row <- top_table$layout$t[top_table$layout$name == "guide-box-top-1"]
-title_cells <- top_table$layout$name %in% c("title-2", "title-3")
-title_row <- unique(top_table$layout$t[title_cells])
-stopifnot(length(legend_row) == 1, sum(title_cells) == 2, length(title_row) == 1)
-top_table$heights[legend_row] <- grid::unit.pmax(top_table$heights[legend_row],
-                                               top_table$heights[title_row])
-top_table$heights[title_row] <- unit(0, "pt")
-top_table$layout[title_cells, c("t", "b")] <- legend_row
-supp_sf$grobs[[top_index]] <- top_table
+supp_sf <- wrap_plots(supp_top, s_c, ncol = 1, heights = c(1.55, 1))
 save_fig(supp_sf, file.path(OUT_DIR, "figures"), "03_supp_single_fluid", SUPP_SF_MM, dpi = 350,
          raster_device = "ragg", max_h_mm = FIG_H_MAX_SUPP_MM)
 message("03c_plot_annotation.R done")
