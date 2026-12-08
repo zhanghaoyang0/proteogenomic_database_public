@@ -21,7 +21,7 @@ Results can be browsed at https://biofindertools.med.lu.se/proteogenomic.
 | Plasma proteomics | Olink Explore HT (SomaScan for the platform comparison only) | Olink Explore HT |
 | Analysed proteins | 1,406 CSF, 2,132 plasma (1,202 in both) | assays matched to the discovery signals |
 
-The two cohorts have no overlapping participants. External data integrated with the
+Nineteen participants are in both analysis samples. External data integrated with the
 pQTLs:
 
 | Resource | Type | Scope |
