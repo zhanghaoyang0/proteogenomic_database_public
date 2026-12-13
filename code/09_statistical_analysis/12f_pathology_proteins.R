@@ -14,7 +14,8 @@
 # Direction (Fig. 6b): s = |z_CSF| - |z_plasma| of the joint model (12b), > 0 when CSF
 # is the more strongly associated fluid; per outcome, Early, Core, Late (up or down) and Other:
 # median s, 95% percentile bootstrap CI (2,000 resamples of proteins), share with s > 0, and
-# each group against Other (Wilcoxon, two-sided, uncorrected) -> 12f_outcome_direction.csv.
+# each group against Other (Wilcoxon, two-sided; with BH FDR over the 24 comparisons)
+#   -> 12f_outcome_direction.csv.
 # Example proteins (Fig. 7): among the A/T-stage proteins, one per lead-signal group
 # (divergent with the signal detected in CSF, divergent detected in plasma, shared), the one
 # with the largest |z| for cognitive decline (mPACC) or progression (AD-CI).
@@ -92,6 +93,8 @@ dr <- rbindlist(lapply(names(DIR_GROUPS), function(g) sl[, {
     p_vs_other = if (g == "Other") NA_real_ else wilcox.test(a, o)$p.value)
 }, by = .(analysis, outcome)]))
 stopifnot(nrow(dr) == length(DIR_GROUPS) * length(scols))
+dr[group != "Other", fdr_vs_other := p.adjust(p_vs_other, "BH")]
+stopifnot(dr[group != "Other", .N] == 24)
 print(dr[, .(analysis, outcome, group, n, median_s = round(median_s, 2), lo = round(lo, 2), hi = round(hi, 2),
              p_vs_other = signif(p_vs_other, 2))])
 
