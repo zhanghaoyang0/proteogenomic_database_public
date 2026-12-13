@@ -141,6 +141,12 @@ The signal classes carry different names in the code and in the paper:
 |---|---|
 | [`local/15_global_level_gwas.R`](local/15_global_level_gwas.R) | GWAS of the global CSF and plasma protein levels and of the albumin quotient |
 
+## 16 Tests reported in the text
+
+| Script | Role |
+|---|---|
+| [`16_text_tests.R`](16_text_tests.R) | Tests behind statements in the text that no other script computes: the stricter single-fluid call (sensitivity analysis of `local/10a`), the brain pQTL Fisher and binomial tests and the colocalization Fisher test (`04d`), and protein–disease associations with weaker support in the other fluid (`05a`) |
+
 ## Other
 
 | Script | Role |

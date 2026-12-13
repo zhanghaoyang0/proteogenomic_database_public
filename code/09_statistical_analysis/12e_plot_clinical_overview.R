@@ -7,7 +7,9 @@
 #   b     proteins by the A/T stage at which their CSF level changes (Pichet Binette et al.
 #         2024; 12f): Early, Core and Late in columns, rows as in a; median |z_CSF| - |z_plasma|
 #         of the joint model with 95% bootstrap CI, stage against the other measured proteins
-#         (12f_outcome_direction.csv); the stage schematic at the right
+#         (12f_outcome_direction.csv)
+#   above a and b, schematics: what a correlates (G from the lead-pQTL effects, |z_k| from the
+#         joint clinical model; no causal arrows) and how b's stages are defined
 # Fig. 7, 12_clinical_examples.png: the three example proteins of 12f (pQTL detected
 #   in CSF, in plasma, in both) in columns, CSF and plasma within each: a, lead pQTL effect in
 #   each fluid (10a); b, baseline subcortical volume (coronal view, 8 of 32 regions; FDR < 0.05
@@ -191,26 +193,43 @@ pb <- ggplot(bd, aes(median_s, yy)) +
         strip.background = element_blank(), strip.text.x = ggtext::element_markdown(size = 6, margin = margin(b = 1)),
         panel.spacing.x = unit(4, "pt"), plot.title = TITLE_TH)
 pb <- font_layers(pb)
-stg <- data.table(y = c(3, 2, 1), lab = c("A−T−", "A+T−", "A+T+"),
+bracket <- function(x1, x2, y, tick = .25, stem = .2)
+  data.table(x = c(x1, x2, x1, (x1 + x2) / 2), xend = c(x1, x2, x2, (x1 + x2) / 2),
+             y = c(y + tick, y + tick, y, y), yend = c(y, y, y, y - stem))
+br <- rbind(bracket(1.4, 3.6, 2.5), bracket(6.4, 8.6, 2.5), bracket(2.5, 7.5, 1.4))
+SCHEM_Y <- c(.4, 4.05)
+sa <- ggplot() +
+  annotate("text", x = c(2.5, 7.5), y = 3.75, label = c("Lead pQTL", "Joint clinical model"),
+           size = TXT, colour = "grey20") +
+  annotate("text", x = c(1.4, 3.6, 6.4, 8.6), y = 3.05, parse = TRUE, size = TXT,
+           label = c("'β'[CSF]", "'β'[plasma]", "'θ'[CSF]", "'θ'[plasma]"),
+           colour = FLUID_COL[c("CSF", "Plasma", "CSF", "Plasma")]) +
+  geom_segment(data = br, aes(x, y, xend = xend, yend = yend), linewidth = .3, colour = "grey40") +
+  annotate("text", x = c(2.5, 7.5), y = 2, parse = TRUE, size = TXT, colour = "grey20",
+           label = c("italic(G)", "'|'*italic(z)[italic(k)]*'|'")) +
+  annotate("text", x = 5, y = .85, label = "Spearman correlation across proteins", size = TXT,
+           colour = "grey20") +
+  coord_cartesian(xlim = c(0, 10), ylim = SCHEM_Y, expand = FALSE) + theme_void()
+sa <- font_layers(sa)
+stg <- data.table(x = c(1, 3, 5), lab = c("A−T−", "A+T−", "A+T+"),
                   fill = c("grey95", "grey88", "grey80"))
 ps <- ggplot() +
-  geom_tile(data = stg, aes(1, y, fill = fill), width = 1, height = .42, colour = NA) +
+  geom_tile(data = stg, aes(x, 2.4, fill = fill), width = 1.2, height = .7, colour = NA) +
   scale_fill_identity() +
-  geom_text(data = stg, aes(1, y, label = lab), size = TXT, colour = "grey20") +
-  annotate("segment", x = 1, xend = 1, y = c(2.76, 1.76), yend = c(2.24, 1.24),
+  geom_text(data = stg, aes(x, 2.4, label = lab), size = TXT, colour = "grey20") +
+  annotate("segment", x = c(1.65, 3.65), xend = c(2.35, 4.35), y = 2.4, yend = 2.4,
            colour = STAGE_COL[c("Early", "Late")],
            linewidth = .3, arrow = arrow(length = unit(3, "pt"), type = "closed")) +
-  annotate("text", x = 1.12, y = c(2.5, 1.5), label = c("Early", "Late"), hjust = 0,
+  annotate("text", x = c(2, 4), y = 3.05, label = c("Early", "Late"),
            size = TXT, colour = STAGE_COL[c("Early", "Late")]) +
-  annotate("segment", x = c(1.95, 1.85, 1.85), xend = c(1.95, 1.95, 1.95), y = c(2.5, 2.5, 1.5),
-           yend = c(1.5, 2.5, 1.5), colour = STAGE_COL[["Core"]], linewidth = .3) +
-  annotate("text", x = 2.05, y = 2, label = "Core\n(both)", hjust = 0, lineheight = .9,
-           size = TXT, colour = STAGE_COL[["Core"]]) +
-  annotate("point", x = .62, y = c(.05, -.35), shape = 21, size = 1.2, stroke = .4,
+  annotate("segment", x = c(2, 4, 2), xend = c(2, 4, 4), y = c(1.95, 1.95, 1.7),
+           yend = c(1.7, 1.7, 1.7), colour = STAGE_COL[["Core"]], linewidth = .3) +
+  annotate("text", x = 3, y = 1.3, label = "Core (both)", size = TXT, colour = STAGE_COL[["Core"]]) +
+  annotate("point", x = 7.2, y = c(2.7, 2.1), shape = 21, size = 1.2, stroke = .4,
            colour = c("grey60", "grey30"), fill = c("grey60", "grey30")) +
-  annotate("text", x = .8, y = c(.05, -.35), hjust = 0, size = 5.5 / .pt, colour = "grey20",
+  annotate("text", x = 7.45, y = c(2.7, 2.1), hjust = 0, size = 5.5 / .pt, colour = "grey20",
            label = c("Other proteins", "P < 0.05 vs. Other")) +
-  coord_cartesian(xlim = c(.45, 3.1), ylim = c(-1.6, 4.4), expand = FALSE) + theme_void()
+  coord_cartesian(xlim = c(-1.5, 10.5), ylim = SCHEM_Y, expand = FALSE) + theme_void()
 ps <- font_layers(ps)
 
 theme_maps <- theme_pgd() + theme(plot.title = element_text(size = 7, face = "plain", hjust = .5,
@@ -293,10 +312,16 @@ cor_row2 <- function(i) {
     x = unit(0, "npc") - unit(ROW_TTL_MM, "mm"), gp = grid::gpar(fontsize = 7, fontfamily = FIG_FAMILY)))
   wrap_plots(m[[1]], plot_spacer(), m[[2]], nrow = 1, widths = c(1, MAP_GAP, 1))
 }
-pg <- pg + theme(plot.margin = margin(5.5, 10, 5.5, 0))
-top <- pg + labs(tag = "a") + pb + labs(tag = "b") + ps + plot_layout(widths = c(.42, 1, .27))
+pg <- pg + labs(title = NULL) + theme(plot.margin = margin(5.5, 10, 5.5, 0))
+pb <- pb + labs(title = NULL)
+sa <- sa + labs(tag = "a", title = "Correlation of genetic and clinical differences") +
+  theme(plot.title = TITLE_TH)
+ps <- ps + labs(tag = "b", title = "Fluid with the stronger clinical association") +
+  theme(plot.title = TITLE_TH)
+top <- free(sa) + free(ps) + pg + pb +
+  plot_layout(design = "AB\nCD", widths = c(.42, 1.27), heights = c(.32, 1))
 save_fig(top & theme_pgd() & theme(plot.tag = element_text(size = 8, face = "bold")),
-         FIG_DIR, "12_clinical_differences", 78)
+         FIG_DIR, "12_clinical_differences", 100)
 cor_row_tag <- function(i, tag = NULL) {
   m <- lapply(cor_l[[i]], function(p) p + guides(fill = "none", linetype = "none"))
   if (!is.null(tag)) m[[1]] <- m[[1]] + labs(tag = tag) +

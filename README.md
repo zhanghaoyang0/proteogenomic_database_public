@@ -124,10 +124,6 @@ pipeline.
   `01`–`03` and for `09_statistical_analysis/local/`; they are available on request (see
   [Data availability](#cohorts-and-data)). External resources are downloaded by the
   scripts in `06_external_data`. All other steps run on summary-level results.
-- **Manuscript source.** A few counts and tests are computed while rendering the
-  manuscript, from the outputs of the scripts here, and are not in this repository:
-  the stricter single-fluid call, the brain-effect Fisher and binomial tests, and
-  weaker protein–disease support in the other fluid.
 - **Cluster.** Genome-wide steps were run as Slurm array jobs; the job wrappers are not
   included.
 - **Comments.** Some comments cite the authors' internal notes (`docs/*.md`) or review

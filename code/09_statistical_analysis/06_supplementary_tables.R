@@ -108,6 +108,7 @@ repl <- unique(fread(REPL_TSV, select = c(
 s1[, trait := paste(cohort, protein_assay, sep = "__")]
 s1 <- merge(s1, repl, by = c("trait", "cs_lead_snp"), all.x = TRUE)
 s1[, trait := NULL]
+s1[bf1_p > 0 & bf1_p < .Machine$double.xmin, bf1_p := .Machine$double.xmin]
 if (s1[is.na(bf1_status) & cs_hc_p5e8 %in% TRUE, .N])
   stop("credible sets with a genome-wide significant lead have no BF1 status")
 s1[is.na(bf1_status), bf1_status := "not submitted: lead variant not genome-wide significant"]
