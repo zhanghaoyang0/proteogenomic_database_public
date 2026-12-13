@@ -44,8 +44,7 @@ cat("Dataset:", qtd, "| tissue:", tissue, "| sample_size:", row$sample_size, "\n
 
 # reference afreq (hg19) for harmonization + liftover chain hg38 -> hg19
 freq <- fread(path.expand("~/db/shared_data/ref_geno/1kg_v3/EUR.afreq"))
-chain_hg38_to_hg19 <- rtracklayer::import(
-  path.expand("~/db/shared_data/ref_geno/liftover/hg38ToHg19.over.chain"), format = "chain")
+chain_hg38_to_hg19 <- load_chain_hg38_to_hg19()
 
 # --- read full cis sumstats for this dataset ---------------------------------
 file_in <- file.path(path_raw, paste0(qtd, ".all.tsv.gz"))

@@ -4,8 +4,9 @@
 # written to disk.
 
 # MRI of CU participants, one row per scan, with the outcomes: FreeSurfer (longitudinal
-# stream) volumes / ICV per hemisphere, regional thickness, bilateral HV and ILV / ICV, and
-# the surface-area-weighted thickness composites; years from each participant's first scan.
+# stream) volumes / ICV per hemisphere, regional thickness, bilateral HV and lateral ventricle
+# (LV) / ICV, and the surface-area-weighted thickness composites; years from each participant's
+# first scan. The primary outcomes (section 12) are HV, LV and AD-signature thickness (1208-N1/N2).
 # Returns list(mri, measures = the outcome table, e4 = APOE e4 carrier by sid).
 load_mri_cu <- function() {
   hdr <- names(fread(PET_X, nrows = 0))
@@ -46,17 +47,20 @@ load_mri_cu <- function() {
   mri[, (num) := lapply(.SD, function(v) suppressWarnings(as.numeric(v))), .SDcols = num]
   mri[, years := as.numeric(mri_date - min(mri_date)) / 365.25, by = sid]
 
-  # Outcomes: volumes / ICV per hemisphere, thickness as is, HV and ILV bilateral.
+  # Outcomes: volumes / ICV per hemisphere, thickness as is, HV and LV bilateral (LV replaced the
+  # inferior lateral ventricle 2026-12-08: larger, segmented more reliably).
   vol <- c(sub_cols, gv_cols)
   mri[, (vol) := lapply(.SD, function(v) v / icv_mm3), .SDcols = vol]
   mri[, `:=`(HV  = (aseg_vol_Left_Hippocampus + aseg_vol_Right_Hippocampus) / 2,
-             ILV = (aseg_vol_Left_Inf_Lat_Vent + aseg_vol_Right_Inf_Lat_Vent) / 2)]
+             LV  = (aseg_vol_Left_Lateral_Ventricle + aseg_vol_Right_Lateral_Ventricle) / 2)]
+  ADSIGN <- "ct_adsign_surfwt_lr"
+  if (!ADSIGN %in% comp_cols) stop("AD-signature thickness composite missing: ", ADSIGN)
   MEASURES <- rbind(
-    data.table(col = c("HV", "ILV"), measure = "primary"),
+    data.table(col = c("HV", "LV", ADSIGN), measure = "primary"),
     data.table(col = sub_cols, measure = "subcortical volume"),
     data.table(col = gv_cols, measure = "cortical volume"),
     data.table(col = ct_cols, measure = "cortical thickness"),
-    data.table(col = comp_cols, measure = "thickness composite"))
+    data.table(col = setdiff(comp_cols, ADSIGN), measure = "thickness composite"))
   MEASURES[, region := sub("^(aseg_vol_|aparc_grayvol_|aparc_ct_avg_)", "", col)]
   MEASURES <- MEASURES[col %in% names(mri)]
   list(mri = mri, measures = MEASURES, e4 = e4)

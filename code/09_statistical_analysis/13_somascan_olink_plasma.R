@@ -104,13 +104,16 @@ pair[, `:=`(same_lead = olink_snp == soma_snp,
 
 signal <- copy(olink)
 signal[, signal_key := paste(uniprot_id, olink_assay, olink_snp, is_cis, sep = "|")]
-if (nrow(pair)) {
-  overlap <- pair[, .(soma_signal = .N, soma_same_locus = any(same_locus),
-                       soma_same_lead = any(same_lead)),
-                  by = .(uniprot_id, olink_assay, olink_snp, is_cis)]
-  signal <- merge(signal, overlap,
-                  by = c("uniprot_id", "olink_assay", "olink_snp", "is_cis"), all.x = TRUE)
-}
+# Unconditional: with no same-type SomaScan signal, pair and overlap are empty and the
+# merge still adds the three columns (an `if (nrow(pair))` skipped it and the next line
+# failed; code review 2026-12-05 PGD-04).
+overlap <- pair[, .(soma_signal = .N, soma_same_locus = any(same_locus),
+                     soma_same_lead = any(same_lead)),
+                by = .(uniprot_id, olink_assay, olink_snp, is_cis)]
+n_before <- nrow(signal)
+signal <- merge(signal, overlap,
+                by = c("uniprot_id", "olink_assay", "olink_snp", "is_cis"), all.x = TRUE)
+stopifnot(nrow(signal) == n_before)
 signal[is.na(soma_signal), `:=`(soma_signal = 0L, soma_same_locus = FALSE, soma_same_lead = FALSE)]
 signal[, `:=`(comparison = fcase(
   soma_same_lead, "exact lead",

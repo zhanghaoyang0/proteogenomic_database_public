@@ -102,7 +102,11 @@ for (i in seq_len(nrow(pair))) {
 
 dt <- rbindlist(results, fill = TRUE)
 setcolorder(dt, c("exposure_id", "outcome_id", "status", "n_ivs"))
-chunk_file <- sprintf(file.path(TMP_DIR, "chunk_%07d_%07d.tsv"), ROW_START, ROW_END)
+# The job id makes the name unique: row indices name different pairs once a retry's todo
+# has dropped finished pairs, and a retry overwrote the only copy of a finished chunk
+# (code review 2026-12-05 POST-03).
+job_id <- Sys.getenv("SLURM_JOB_ID", paste0("pid", Sys.getpid()))
+chunk_file <- file.path(TMP_DIR, sprintf("chunk_%s_%07d_%07d.tsv", job_id, ROW_START, ROW_END))
 # Written under another name and renamed: 02 and 04 take any chunk_*.tsv as finished.
 fwrite(dt, paste0(chunk_file, ".part"), sep = "\t")
 if (!file.rename(paste0(chunk_file, ".part"), chunk_file)) stop("could not write ", chunk_file)

@@ -2,6 +2,9 @@
 # Output:
 #   ~/db/secure_data/bf/pheno/clean/bf1_sid_iid.csv
 #   ~/db/secure_data/bf/pheno/clean/bf2_sid_iid.csv
+#   ~/db/secure_data/bf/pheno/clean/bf{1,2}_iid_no_pheno.txt, bf{1,2}_iid_flagged.txt
+#     (flagged: from ~/db/secure_data/bf/docs/error_sample_bf{1,2}.txt, one per cohort)
+#     (IIDs that 06_qc_harmonize_1kg.sh drops in its key filter)
 # Usage: Rscript 03_make_genetic_key.R
 #
 # A row is kept only if its IID is a sample in the RAW array delivery (before
@@ -71,9 +74,9 @@ if (file.mtime(pheno_main) > file.mtime(pheno_ids)) {
 # sids (up to 15 sids per value, 00_extract_ids.log). blood_sample_id is reused
 # too (up to 18); a key sid landing on a reused value stops the script below.
 SAMPLE_ID_COLS <- c("OBARCODE", "blood_sample_id")
-pet <- fread(pheno_ids, select = c("sid", SAMPLE_ID_COLS), colClasses = "character")
-if (!all(c("sid", SAMPLE_ID_COLS) %in% names(pet))) {
-  stop("id table lacks: ", paste(setdiff(c("sid", SAMPLE_ID_COLS), names(pet)), collapse = ", "))
+pet <- fread(pheno_ids, select = c("sid", "aid", SAMPLE_ID_COLS), colClasses = "character")
+if (!all(c("sid", "aid", SAMPLE_ID_COLS) %in% names(pet))) {
+  stop("id table lacks: ", paste(setdiff(c("sid", "aid", SAMPLE_ID_COLS), names(pet)), collapse = ", "))
 }
 for (j in names(pet)) set(pet, j = j, value = clean_key_id(pet[[j]]))
 pheno_sids <- unique(na.omit(pet$sid))
@@ -89,6 +92,9 @@ alias_sid <- setNames(alias_first$sid, alias_first$skey)
 alias_col <- setNames(alias_first$col, alias_first$skey)
 message("phenotype table sample ids: ", length(alias_sid), " (", length(alias_ambiguous),
         " on more than one sid)")
+# One person's sids across sub-studies share one aid value (code/process_pheno/docs/ids.md);
+# used to find the genotyped sid of a flagged sid from another sub-study.
+sid_aid <- unique(pet[!is.na(sid) & !is.na(aid), .(sid, aid)])
 rm(pet)
 
 # digit-masked format shape, safe to print
@@ -108,7 +114,7 @@ read_iids <- function(path) {
   unique(clean_key_id(iid))
 }
 
-build_key <- function(label, xlsx, sid_rx, raw_samples, imputed_psam, out) {
+build_key <- function(label, xlsx, sid_rx, raw_samples, imputed_psam, out, flagged = NULL) {
   message("Processing ", label, "...")
   genotyped <- read_iids(raw_samples)
   message("  samples in raw array delivery: ", length(genotyped))
@@ -203,9 +209,33 @@ build_key <- function(label, xlsx, sid_rx, raw_samples, imputed_psam, out) {
          " -- raw and imputed IIDs are not the same id space; not writing ", out)
   }
 
+  # Externally flagged sids (one per line, "#" lines are notes): the person's IIDs
+  # leave in Stage 2 with the other exclusion lists. A sid from another sub-study
+  # (e.g. SAIS s####) reaches the key through the person's aid. Counts only.
+  flagged_iid <- character(0)
+  if (!is.null(flagged)) {
+    if (!file.exists(flagged)) stop("missing ", flagged)
+    fs <- clean_key_id(readLines(flagged, warn = FALSE))
+    fs <- fs[!is.na(fs) & !startsWith(fs, "#")]
+    if (!length(fs)) stop(flagged, ": no sids")
+    unknown <- !(skey(fs) %in% names(pheno_sid))
+    if (any(unknown)) stop(flagged, ": ", sum(unknown), " sids not in the phenotype table -- shapes: ",
+                           paste(unique(id_shape(fs[unknown])), collapse = ", "))
+    fs <- unique(unname(pheno_sid[skey(fs)]))
+    person <- unique(c(fs, sid_aid[aid %in% sid_aid[sid %in% fs, aid], sid]))
+    direct <- key$sid %in% fs
+    linked <- key$sid %in% person & !direct
+    flagged_iid <- unique(key$IID[direct | linked])
+    message("  flagged sids: ", length(fs), "; genotyped IIDs: ", length(flagged_iid),
+            " (own sid ", sum(direct), ", through aid ", sum(linked), ")")
+  }
+
   no_pheno_out <- sub("_sid_iid\\.csv$", "_iid_no_pheno.txt", out)
   writeLines(no_pheno_iid, no_pheno_out)
   message("  IIDs without a phenotype-table sid: ", length(no_pheno_iid), " -> ", no_pheno_out)
+  flagged_out <- sub("_sid_iid\\.csv$", "_iid_flagged.txt", out)
+  writeLines(flagged_iid, flagged_out)
+  message("  flagged IIDs: ", length(flagged_iid), " -> ", flagged_out)
   fwrite(key[, .(sid, FID, IID)], out)
   message("  ", label, " key rows: ", nrow(key), " -> ", out)
   invisible(key)
@@ -220,13 +250,19 @@ build_key("BF1",
           sid_rx       = "Clinical_ID|^sid",
           raw_samples  = file.path(genome_dir, "array/bf1/raw/BioFINDER1RAWDATA/GSP_2018-054-biofinder.fam"),
           imputed_psam = file.path(genome_dir, "array/bf1/for_impute/bf1_hg19.psam"),
-          out          = file.path(pheno_clean_dir, "bf1_sid_iid.csv"))
+          out          = file.path(pheno_clean_dir, "bf1_sid_iid.csv"),
+          # both sids of the duplicate pair with a mix-up of unknown direction (with one
+          # excluded, --king-cutoff would keep the other)
+          # (../02_postimpute_qc/docs/issues.md)
+          flagged      = file.path(genome_dir, "docs/error_sample_bf1.txt"))
 
 build_key("BF2",
           xlsx         = file.path(genome_dir, "array/bf2/raw/GWAS_Full_Data_BF-2.xlsx"),
           sid_rx       = "^sid",
           raw_samples  = file.path(genome_dir, "array/bf2/raw/UB-2844_240229_PLINK_PCF_PLUS/1_BF-2_Genetic_Data.fam"),
           imputed_psam = file.path(genome_dir, "array/bf2/imputed_qc/bf2_hg19_minimalqc.psam"),
-          out          = file.path(pheno_clean_dir, "bf2_sid_iid.csv"))
+          out          = file.path(pheno_clean_dir, "bf2_sid_iid.csv"),
+          # flagged as discordant by a collaborator (../02_postimpute_qc/docs/issues.md)
+          flagged      = file.path(genome_dir, "docs/error_sample_bf2.txt"))
 
 message("\n✓ Complete: bf1_sid_iid.csv and bf2_sid_iid.csv generated")

@@ -37,6 +37,7 @@ suppressPackageStartupMessages({
 })
 
 source("code/09_statistical_analysis/lib/fig_theme.R")   # theme_pgd, save_fig, pt_size
+source("code/09_statistical_analysis/lib/common.R")      # NON_CHAPTER_CLASSES
 OUT_DIR <- "output"
 
 COLS <- FLUID_COL
@@ -51,7 +52,8 @@ s <- fread(file.path(OUT_DIR, "05a_disease_category_summary.csv"))
 # category, so the denominator is one shared protein set (identical on both sides) and
 # the disease GWAS is the same. See the comment above summarize_evidence() in
 # 05a_disease_data.R.
-d <- s[evidence == "MR + coloc",
+stopifnot(all(NON_CHAPTER_CLASSES %in% s$disease_category))   # the names still match the classes
+d <- s[evidence == "MR + coloc" & !disease_category %in% NON_CHAPTER_CLASSES,
        .(fluid, disease_category, analysis,
          n = n_unique_proteins, n_tested = n_tested_genes)]
 # Display labels shared with Supplementary Fig. coloc (04c): "All tested" and "Head-to-head"
@@ -208,9 +210,10 @@ ROW_COL <- c(`CSF only` = FLUID_COL[["CSF"]], `Plasma only` = FLUID_COL[["Plasma
 # Two small multiples on one 0-20% axis, left a drug for the same disease (Phase I+), right
 # a drug approved for another disease only: each part from its own baseline, so the classes
 # compare directly (stacked, the second part started at different places). Labels give the
-# percentage and the count; n per class in the row labels.
+# percentage and the count; n per class in the row labels, on a second, smaller line
+# (a narrower label column, so d's panels line up better with b and c).
 D_MAX <- 20
-dw[, row_lab := sprintf("%s (n = %d)", support_label, n)]
+dw[, row_lab := sprintf("%s<br><span style='font-size:5pt'>(n = %d)</span>", support_label, n)]
 dl <- melt(dw, id.vars = c("support_label", "row_lab", "n"),
            measure.vars = c("Same disease", "Other disease"), variable.name = "part", value.name = "k")
 dl[, `:=`(pct = 100 * k / n,
@@ -231,7 +234,7 @@ p_drug <- ggplot(dl, aes(pct, row_lab, fill = row_lab)) +
   labs(x = "Protein\u2013disease associations (%)", y = NULL) +
   base_theme +
   theme(panel.grid.major = element_blank(), axis.ticks.length = unit(2, "pt"),
-        axis.text.y = element_text(size = 6), strip.background = element_blank(),
+        axis.text.y = ggtext::element_markdown(size = 6, lineheight = .9, hjust = 1), strip.background = element_blank(),
         strip.text = element_text(size = 6.2, lineheight = 0.9), panel.spacing.x = unit(10, "pt"))
 
 

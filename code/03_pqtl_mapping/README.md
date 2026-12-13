@@ -13,7 +13,7 @@ individual-level data; everything after it runs on summary statistics.
 | [`04_clump_input.sh`](04_clump_input.sh) | Genome-wide significant variants for clumping |
 | [`05_clump.sh`](05_clump.sh) | LD clumping; one lead kept in the MHC |
 | [`06_collect_pqtl.R`](06_collect_pqtl.R) | Lead pQTLs, *cis*/*trans* class |
-| [`07_annotation.R`](07_annotation.R) | Ensembl VEP annotation of clump leads and credible-set variants |
+| [`07_annotation.R`](07_annotation.R), [`07_annotation_vep.sh`](07_annotation_vep.sh) | Ensembl VEP annotation of clump leads and credible-set variants (the `.sh` runs VEP between the two passes of the `.R`) |
 
 Related scripts in other folders:
 [`00b_gwas_qc.R`](../09_statistical_analysis/00b_gwas_qc.R) reports GWAS sample size

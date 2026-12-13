@@ -47,8 +47,9 @@ check_inputs() {
       continue
     fi
 
-    echo "ERROR: missing or invalid ${IMPUTED_DIR}/chr${chr}.dose.vcf.gz or ${IMPUTED_DIR}/chr${chr}.info.gz" >&2
-    echo "Please unzip TOPMed results first, then rerun this script." >&2
+    echo "ERROR: missing or invalid ${IMPUTED_DIR}/chr_${chr}/chr${chr}.dose.vcf.gz or ${IMPUTED_DIR}/chr_${chr}/chr${chr}.info.gz" >&2
+    echo "Extract each TOPMed zip into its own chr_N/ dir with the password, e.g. in ${IMPUTED_DIR}:" >&2
+    echo "  for n in {1..22}; do 7z x -p\"\$(cat passwd.txt)\" -ochr_\$n chr_\$n.zip; done" >&2
     exit 1
   done
 }

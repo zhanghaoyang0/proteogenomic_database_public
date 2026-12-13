@@ -58,12 +58,8 @@ msg("MetaBrain cis windows: ", nrow(mb_win), " (tissue,ENSG)")
 # manifest (finemap/prep_eqtl_cis_loci.R) defines them, so every pair here has a fit
 # made by the current code. All BF2 assays' genes used to be taken, and 2,094 of
 # those tissue-genes only had June fits.
-PROT_LIST <- file.path(COLOC_ROOT, "protein_x_mb/info/protein_list.csv")
-if (!file.exists(PROT_LIST)) stop("missing ", PROT_LIST, " -- run protein_x_eqtl_01_pair.R mb first")
-prot <- fread(PROT_LIST)
-ae <- fread(path.expand("./info/bf_protein/ensg/assay_ensg.csv"))
-ae[, exposure_id := paste0(cohort, "__", protein_assay)]
-cog <- unique(sub("\\..*$", "", trimws(unlist(strsplit(ae[exposure_id %in% prot$exposure_id & !is.na(ensembl_gene_id), ensembl_gene_id], ",")))))
+# coloc_protein_list / cognate_ensg: ../lib/common.R, the same calls the manifest makes.
+cog <- cognate_ensg(coloc_protein_list()$exposure_id)
 mb_win <- mb_win[sub("\\..*$", "", ENSG) %in% cog]
 msg("... restricted to genes encoding a BF2 protein: ", nrow(mb_win), " (tissue,ENSG)")
 

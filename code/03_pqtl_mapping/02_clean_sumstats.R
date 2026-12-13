@@ -122,8 +122,10 @@ for (i in seq_along(traits)) {
   output_ok = file.exists(file_out) && !is.na(file.info(file_out)$size) && file.info(file_out)$size > 0 &&
     file.mtime(file_out) >= file.mtime(file_in)
   if (output_ok) {
-    if (!is.null(file_qc) && !file.exists(file_qc)) {
-      message("Clean output exists; creating missing QC: ", trait)
+    # A run stopped between the clean and the QC write leaves an old QC next to a new
+    # clean file (code review 2026-12-05 GWAS-04): rebuild a QC older than its clean file.
+    if (!is.null(file_qc) && (!file.exists(file_qc) || file.mtime(file_qc) < file.mtime(file_out))) {
+      message("Clean output exists; creating missing or stale QC: ", trait)
       gwas_clean = fread(file_out, showProgress = FALSE)
       write_atomic(clean_qc(gwas_clean, trait), file_qc)
     } else {

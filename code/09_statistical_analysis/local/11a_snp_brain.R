@@ -8,15 +8,15 @@
 # PC1-10 as in the GWAS, for a genotype exposure only: protein mode has no PCs (a protein
 # level is not a genotype; review 2026-11-21, C1/C2).
 # y: FreeSurfer (longitudinal stream, aseg_vol_* / aparc_*) regional volume / ICV per
-# hemisphere, regional cortical thickness, and bilateral hippocampus and inferior
-# lateral ventricle (HV, ILV; mean of L and R, / ICV).
+# hemisphere, regional cortical thickness, and bilateral hippocampus and lateral
+# ventricle (HV, LV; mean of L and R, / ICV).
 # CU = baseline cognitive status Normal or SCD.
 #
 # Writes summary statistics only (no participant rows):
 #   output/11a_snp_brain_assoc.csv   one row per variant x analysis x measure x region
 #
 # Longitudinal models are the slow part (about 1 s each). By default they are fitted only
-# for the primary outcomes (HV, ILV and the thickness composites: the FDR family of the
+# for the primary outcomes (HV, LV, AD-signature thickness and the other thickness composites: the FDR family of the
 # scan, docs/pipeline.md section 11); the regional ones get fit = "skipped".
 # LONG_ALL=1 fits every region, for the variants drawn as brain maps (11b_plot_brain.R, removed 2026-10-28; in git history).
 # OUT_NAME sets the output prefix (default 11a_snp_brain), so a scan does not overwrite

@@ -160,17 +160,37 @@ harmonize_to_1kg <- function(gwas, freq, impute_frq = FALSE, collapse_by_snp = T
   return(d)
 }
 
+# The GRCh38 -> GRCh37 liftOver chain every hg38 source is lifted with (lift_to_hg19);
+# env CHAIN_HG38_TO_HG19 overrides the path.
+load_chain_hg38_to_hg19 <- function(path = Sys.getenv("CHAIN_HG38_TO_HG19",
+    path.expand("~/db/shared_data/ref_geno/liftover/hg38ToHg19.over.chain"))) {
+  if (!file.exists(path)) stop("liftOver chain not found: ", path)
+  rtracklayer::import(path, format = "chain")
+}
+
+# GRCh38 -> GRCh37 positions. The allele letters stay as they are, so a variant that lands on
+# the reverse strand keeps its GRCh38-strand letters. harmonize_to_1kg() resolves that from the
+# letters except at A/T and C/G SNPs, whose complement is the same pair: their effect allele
+# would be read on the wrong strand, the sign flipped against GRCh37-native data (code review
+# 2026-12-05 GWAS-01). They are dropped here (dt needs EA and NEA). Dropping, not complementing,
+# because the letters of the external sources are not all on one strand: SingleBrain lists most
+# of these positions twice, once per strand (issues/gwas_full_rerun, R1). The BF genotypes,
+# whose letters are known to be GRCh38-strand, are complemented instead (process_geno Stage 2).
 lift_to_hg19 <- function(dt, chain) {
+  if (!all(c("EA", "NEA") %in% names(dt))) stop("lift_to_hg19: dt needs EA and NEA")
   chr <- as.character(dt$CHR)
   chr <- ifelse(grepl("^chr", chr, ignore.case = TRUE), chr, paste0("chr", chr))
   gr <- GenomicRanges::GRanges(
     seqnames = chr,
-    ranges = IRanges::IRanges(start = dt$POS, end = dt$POS)
+    ranges = IRanges::IRanges(start = dt$POS, end = dt$POS),
+    strand = "+"
   )
   lifted <- rtracklayer::liftOver(gr, chain)
   keep <- lengths(lifted) == 1L
   if (!any(keep)) return(dt[0])
   lifted_gr <- unlist(lifted[keep])
+  lifted_strand <- as.character(GenomicRanges::strand(lifted_gr))
+  if (!all(lifted_strand %in% c("+", "-"))) stop("lift_to_hg19: liftOver returned no strand")
   # A variant can land on an alt or unplaced contig (chr6_cox_hap2): as.integer() made
   # its CHR NA and harmonize_to_1kg kept it, 140 rows per FinnGen file. chr1-22 only.
   lifted_chr <- sub("^chr", "", as.character(GenomeInfoDb::seqnames(lifted_gr)))
@@ -178,9 +198,12 @@ lift_to_hg19 <- function(dt, chain) {
   dt2 <- dt[keep][auto]
   dt2[, CHR := as.integer(lifted_chr[auto])]
   dt2[, POS := as.integer(IRanges::start(lifted_gr))[auto]]
+  rev <- lifted_strand[auto] == "-"
+  pal <- paste0(toupper(dt2$EA), toupper(dt2$NEA)) %in% c("AT", "TA", "CG", "GC")
   message("liftover unique-mapped variants rate: ", round(mean(keep), 3),
-          "; landed off chr1-22, dropped: ", sum(!auto))
-  return(dt2)
+          "; landed off chr1-22, dropped: ", sum(!auto),
+          "; reverse strand: ", sum(rev), ", of them A/T or C/G, dropped: ", sum(rev & pal))
+  return(dt2[!(rev & pal)])
 }
 
 # --- Manhattan + QQ (CMplot): trait title on top; square QQ panel on the right ---
@@ -445,9 +468,10 @@ write_atomic <- function(x, path) {
   invisible(path)
 }
 
-#' Round harmonized GWAS columns to compact significant figures, and stop on a row with
-#' no CHR, POS or SNP. Apply after harmonize_to_1kg() before fwrite(): every clean
-#' script ends here, so this is the one check that no such row reaches a clean file.
+#' Round harmonized GWAS columns to compact significant figures, stop on a row with
+#' no CHR, POS or SNP, and drop rows with NA BETA/SE/P or SE <= 0. Apply after
+#' harmonize_to_1kg() before fwrite(): every clean script ends here, so these are the
+#' checks that no such row reaches a clean file.
 round_gwas_clean <- function(d) {
   no_key <- is.na(d$CHR) | is.na(d$POS) | is.na(d$SNP) | !nzchar(d$SNP)
   if (any(no_key))
@@ -461,6 +485,13 @@ round_gwas_clean <- function(d) {
   d <- d[!is.na(BETA) & !is.na(SE) & !is.na(P)]
   n_drop <- n_before - nrow(d)
   if (n_drop > 0) message("round_gwas_clean: dropped ", n_drop, " rows with NA in BETA/SE/P")
+  # A zero SE has no z (GP2 2025 PD: 28,860 rows of beta -0.0, SE 0.0, P ~1); kept, it made
+  # MR's Steiger test NaN and stopped the run (handoff r069)
+  zero_se <- d$SE <= 0
+  if (any(zero_se)) {
+    message("round_gwas_clean: dropped ", sum(zero_se), " rows with SE <= 0")
+    d <- d[!zero_se]
+  }
   d
 }
 

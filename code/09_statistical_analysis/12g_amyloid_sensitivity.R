@@ -7,8 +7,7 @@
 # Outputs:
 #   output/12g_amyloid_sensitivity.csv  one row per summary x fluid: n_main, n_adjusted
 #     summaries as in the Results: baseline structure (all baseline outcomes), structural
-#     change (longitudinal outcomes except mPACC), medial temporal thinning, mPACC decline,
-#     progression
+#     change (longitudinal outcomes except mPACC), mPACC decline, progression
 #   output/12g_amyloid_retention.csv    per analysis, the share of each joint model's participants
 #     kept when centiloid is required (min, median, max over proteins and outcomes)
 #
@@ -19,7 +18,6 @@ OUT_DIR <- "output"
 F_MAIN <- file.path(OUT_DIR, "12_fluid_clinical.csv")
 F_ADJ  <- file.path(OUT_DIR, "12_fluid_clinical_adj_centiloid.csv")
 for (f in c(F_MAIN, F_ADJ)) if (!file.exists(f)) stop("missing input: ", f)
-MT <- "ct_medialtemporal_surfwt_lr"
 
 counts <- function(f) {
   sf <- fread(f)[model %in% c("CSF only", "plasma only")]
@@ -28,13 +26,13 @@ counts <- function(f) {
   n12 <- function(fl, an, oc = NULL) r[model == fl & analysis == an & (is.null(oc) | outcome %in% oc), sum(n_fdr)]
   structural <- setdiff(unique(r$outcome), "mPACC")
   rbindlist(lapply(c(CSF = "CSF only", plasma = "plasma only"), function(m) data.table(
-    summary = c("baseline structure", "structural change", "medial temporal thinning", "mPACC decline", "progression"),
-    n = c(n12(m, "baseline"), n12(m, "longitudinal", structural), n12(m, "longitudinal", MT),
+    summary = c("baseline structure", "structural change", "mPACC decline", "progression"),
+    n = c(n12(m, "baseline"), n12(m, "longitudinal", structural),
           n12(m, "longitudinal", "mPACC"), n12(m, "progression")))), idcol = "fluid")
 }
 a <- counts(F_MAIN); b <- counts(F_ADJ)
 out <- merge(a, b, by = c("summary", "fluid"), suffixes = c("_main", "_adjusted"), sort = FALSE)
-stopifnot(nrow(out) == 10)
+stopifnot(nrow(out) == 8)
 print(out)
 fwrite(out, file.path(OUT_DIR, "12g_amyloid_sensitivity.csv"))
 

@@ -40,6 +40,16 @@ p_expr <- function(p) vapply(p, function(x) {
 }, "")
 
 # PNG only, at the final print size; the HTML manuscript shows it (no PDFs, 2026-10-29).
+# The one colour-bar guide of every figure: a thin neutral-grey frame round the bar itself
+# (about 0.4 pt), so a pale end stays visible on white; no box round the legend. Use it for
+# every continuous fill or colour scale (check_fig_style.sh refuses guide_colourbar
+# elsewhere); size or title placement go in through theme, e.g.
+#   guide_cbar(theme = theme(legend.key.width = unit(60, "pt"), legend.title.position = "top"))
+guide_cbar <- function(..., theme = NULL) {
+  th <- ggplot2::theme(legend.frame = ggplot2::element_rect(colour = "grey50", linewidth = 0.2))
+  ggplot2::guide_colourbar(..., theme = if (is.null(theme)) th else th + theme)
+}
+
 save_fig <- function(fig, out_dir, name, height_mm, width_mm = FIG_W_MM,
                      dpi = 300, raster_device = c("cairo", "ragg"), max_h_mm = FIG_H_MAX_MM) {
   raster_device <- match.arg(raster_device)
@@ -72,7 +82,7 @@ FLUID_COL <- c(CSF = "#0072B2", Plasma = "#D55E00")
 BETA_COL <- c(low = "#3B6BB0", mid = "white", high = "#E8735A")
 # Paired-effect classes of single-fluid signals (10a); shared/unresolved are greys, divergent
 # the beta red and concordant a light beta blue (as novel and matched in Fig. 3a). The
-# order matters: lib/paired_panels.R and 12c take names(CLASS_COL) as the factor levels, which set
+# order matters: lib/paired_panels.R takes names(CLASS_COL) as the factor levels, which set
 # the stacking and drawing order.
 # Mid and light grey, so the coloured classes stay visible in the Fig. 4a scatter too.
 CLASS_COL <- c(shared = "grey60", present = "#A9BEDD", `effect-specific` = BETA_COL[["high"]],

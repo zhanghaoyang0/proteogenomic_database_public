@@ -22,10 +22,10 @@ CLEAN_FIN        <- file.path(FIN_DIR, "clean")
 FIN_INFO_UKBB    <- file.path(FIN_DIR, "info", "finngen_R12_meta_analysis_mapping_with_definitions.tsv")
 FIN_INFO_MVP     <- file.path(FIN_DIR, "info", "FinnGen_R12_MVP_UKBB_manifest.tsv")
 FIN_INFO_R12     <- file.path(FIN_DIR, "info", "finngen_R12_manifest.tsv")
-# Single source of truth for FinnGen category -> short disease class (editable
-# data, not buried code). Includes semantic remaps (e.g. Diabetes/GI/ILD
-# endpoint-groups folded into their parent ICD chapter).
-FIN_CAT_MAP_FILE <- file.path(INFO_DIR, "finngen_category_map.csv")
+# FinnGen endpoint -> disease class (the ICD-10 chapter of the endpoint's own inclusion
+# codes, "Multiple chapters" or "No ICD-10 code") and its chapters; written by
+# code/06_external_data/finngen_reclass.R from the DF12 definitions (user, 2026-12-11, r075).
+FIN_CLASS_FILE <- file.path(INFO_DIR, "finngen_endpoint_class.csv")
 
 dir.create(INFO_DIR, showWarnings = FALSE, recursive = TRUE)
 
@@ -499,15 +499,17 @@ tab[source %in% c("BioFINDER1", "BioFINDER2") & clump_type == "protein",
     category := ifelse(grepl("csf$", trait_id, ignore.case = TRUE), "Protein CSF", "Protein plasma")]
 tab[source %in% c("BioFINDER1", "BioFINDER2") & clump_type == "pheno", category := "Phenotype"]
 tab[source == "Other", category := "Published GWAS"]
-# FinnGen raw category -> short class from the external map. The map is generated
-# (with a fail-loud manifest-coverage check) by code/06_external_data/finngen_reclass.R --
-# edit the taxonomy there and re-run it, not this file. A trait with no category in
-# any manifest, or a raw category missing from the map, stops the run below.
-if (!file.exists(FIN_CAT_MAP_FILE)) stop("Missing FinnGen category map: ", FIN_CAT_MAP_FILE)
-fin_cat_map_dt <- fread(FIN_CAT_MAP_FILE, showProgress = FALSE)
-FIN_CAT_MAP <- setNames(fin_cat_map_dt$class, fin_cat_map_dt$finngen_category)
-msg("FinnGen category map: ", length(FIN_CAT_MAP), " raw -> ",
-    uniqueN(fin_cat_map_dt$class), " short classes (", basename(FIN_CAT_MAP_FILE), ")")
+# FinnGen class per endpoint from the external map, generated (with a fail-loud DF12
+# coverage check) by code/06_external_data/finngen_reclass.R -- change the rule there and re-run it,
+# not this file. FinnGen's own raw category is kept as finngen_category_raw (provenance).
+# A trait with no category in any manifest, or an endpoint missing from the map, stops
+# the run below.
+if (!file.exists(FIN_CLASS_FILE)) stop("Missing FinnGen endpoint class map: ", FIN_CLASS_FILE)
+fin_class <- fread(FIN_CLASS_FILE, showProgress = FALSE,
+                   select = c("fg_phenotype", "class", "icd10_chapters"), colClasses = "character")
+if (anyDuplicated(fin_class$fg_phenotype)) stop(basename(FIN_CLASS_FILE), " repeats an endpoint")
+msg("FinnGen endpoint class map: ", nrow(fin_class), " endpoints -> ",
+    uniqueN(fin_class$class), " classes (", basename(FIN_CLASS_FILE), ")")
 
 # Source was relabeled to "FinnGen meta-analysis" above (line ~344); the old
 # split labels never exist here, which silently left FinnGen category empty.
@@ -520,10 +522,14 @@ tab[is_fin, finngen_category_raw :=
 unmatched <- tab[is_fin & is.na(finngen_category_raw), trait_id]
 if (length(unmatched)) stop(length(unmatched), " FinnGen trait(s) with no category in any manifest: ",
                             paste(head(unmatched, 10L), collapse = ", "))
-tab[is_fin, category := unname(FIN_CAT_MAP[finngen_category_raw])]
-unmapped <- unique(tab[is_fin & (is.na(category) | !nzchar(category)), finngen_category_raw])
-if (length(unmapped)) stop("FinnGen raw categories missing from ", basename(FIN_CAT_MAP_FILE), ": ",
-                           paste(unmapped, collapse = " | "), " -- add them in code/06_external_data/finngen_reclass.R")
+fin_i <- match(vapply(tab$trait_id, fg_pheno_from_trait_id, character(1)), fin_class$fg_phenotype)
+tab[, icd10_chapters := NA_character_]
+tab[is_fin, `:=`(category = fin_class$class[fin_i[is_fin]],
+                 icd10_chapters = fin_class$icd10_chapters[fin_i[is_fin]])]
+unmapped <- tab[is_fin & (is.na(category) | !nzchar(category)), trait_id]
+if (length(unmapped)) stop(length(unmapped), " FinnGen trait(s) missing from ", basename(FIN_CLASS_FILE), ": ",
+                           paste(head(unmapped, 10L), collapse = ", "),
+                           " -- re-run code/06_external_data/finngen_reclass.R")
 # No count-based folding: a class with few analysed traits keeps its name. A figure
 # that needs fewer rows groups them at plot time, not here.
 stopifnot(sum(tab$source == "FinnGen meta-analysis") == n_fin0)
@@ -620,7 +626,7 @@ msg("BF protein decomposition: ", sum(is_prot), " assays | platforms ",
 
 trait_info <- tab[, .(trait_id, trait_name, source, category, cohort, assay, panel,
                       platform, fluid, N, n_lead_snp, n_lead_cis, n_lead_trans,
-                      finngen_category_raw)]
+                      finngen_category_raw, icd10_chapters)]
 if (anyDuplicated(trait_info$trait_id)) stop("trait_id not unique in trait_info")
 setorder(trait_info, source, trait_id)
 

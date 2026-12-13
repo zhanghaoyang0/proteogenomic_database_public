@@ -69,8 +69,7 @@ for (f in c(file_top, file_full)) if (!file.exists(f)) stop("Missing sumstats fi
 
 # reference afreq (hg19) for harmonization + liftover chain hg38 -> hg19
 freq <- fread(path.expand("~/db/shared_data/ref_geno/1kg_v3/EUR.afreq"))
-chain_hg38_to_hg19 <- rtracklayer::import(
-  path.expand("~/db/shared_data/ref_geno/liftover/hg38ToHg19.over.chain"), format = "chain")
+chain_hg38_to_hg19 <- load_chain_hg38_to_hg19()
 
 # --- eGenes from the small top_assoc file ------------------------------------
 # The full_assoc file is ~5 GB gzipped (~10^8 rows) and cannot be read whole, so

@@ -18,6 +18,11 @@ if (length(clean_files) != sum(expected$expected_assays)) {
   stop("Expected ", sum(expected$expected_assays), " clean files, found ", length(clean_files))
 }
 
+# A QC file older than its clean file describes an earlier run (code review 2026-12-05 GWAS-04)
+qc_clean = file.path(clean_dir, sub("\\.qc\\.tsv$", ".tsv.gz", basename(qc_files)))
+stale = !file.exists(qc_clean) | file.mtime(qc_files) < file.mtime(qc_clean)
+if (any(stale)) stop(sum(stale), " QC files are missing their clean file or older than it, e.g. ",
+                     basename(qc_files[stale][1]), "; rerun the clean, which rebuilds them")
 trait_qc = rbindlist(lapply(qc_files, fread), use.names = TRUE, fill = TRUE)
 required = c("trait", "panel", "n_variants", "n_min", "n_median", "n_max",
              "invalid_beta", "invalid_se", "duplicated_snps", "invalid_p", "lambda_gc")

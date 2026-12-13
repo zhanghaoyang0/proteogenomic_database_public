@@ -54,7 +54,7 @@ fh[, display_class := factor(fcase(class == "effect-specific", "Divergent",
   class == "present", "Concordant", class == "shared", "Shared (both fluids)",
   default = "Undetermined"), levels = names(MAIN_COL))]
 
-# ---- b: class shares by discovery P -----------------------------------------
+# ---- b: class shares by GWAS P in the fluid of detection -----------------------------------------
 make_b <- function() {
   one <- fh[class != "shared"]
   one[, p_bin := factor(fcase(p_gwas > 1e-10, "weak", p_gwas > 1e-20, "mid", default = "strong"),
@@ -72,13 +72,13 @@ make_b <- function() {
   es_pct <- 100 * mean(one$class == "effect-specific")
   ggplot(d, aes(p_bin, share, fill = class)) +
     # No legend of its own: panel a's, which also has shared, serves both panels.
-    geom_col(width = 0.75, colour = "white", linewidth = 0.3, show.legend = TRUE) +
+    geom_col(width = 0.85, colour = "white", linewidth = 0.3, show.legend = TRUE) +
     geom_text(data = es_lab, aes(p_bin, base + share / 2, label = sprintf("%.0f%%", 100 * share)),
               inherit.aes = FALSE, size = pt_size(6), colour = "white", fontface = "bold", family = FIG_FAMILY) +
     geom_text(data = n_lab, aes(p_bin, 1.04, label = N), inherit.aes = FALSE,
               size = pt_size(6), colour = "grey30", family = FIG_FAMILY) +
-    # Strips read "CSF" / "Plasma" as in panel b; the y title says they are discovery fluids.
-    facet_wrap(~ disc_fluid) +
+    # Strips name the fluid each signal was detected in.
+    facet_wrap(~ disc_fluid, labeller = as_labeller(c(CSF = "Detected in CSF", Plasma = "Detected in plasma"))) +
     scale_fill_manual(values = CLASS_COL, labels = CLASS_LAB, limits = rev(setdiff(DRAW_ORDER, "shared")),
                       name = NULL, drop = FALSE) +
     # Thresholds in the caption: weak P > 1e-10, moderate 1e-20 to 1e-10, strong P < 1e-20.
@@ -86,7 +86,7 @@ make_b <- function() {
     scale_y_continuous(labels = function(x) paste0(100 * x, "%"), breaks = c(0, 0.5, 1),
                        expand = expansion(mult = c(0, 0.02))) +
     coord_cartesian(ylim = c(0, 1.08), clip = "off") +
-    labs(x = "Discovery signal strength", y = "Single-fluid signals\nby discovery fluid",
+    labs(x = "Signal strength", y = "Single-fluid signals",
          subtitle = sprintf("%.0f%% of %s single-fluid signals are divergent",
                             es_pct, format(nrow(one), big.mark = ","))) +
     theme_supp + theme(panel.grid.major.x = element_blank(),

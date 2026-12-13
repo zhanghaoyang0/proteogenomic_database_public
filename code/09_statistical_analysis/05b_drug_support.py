@@ -37,7 +37,7 @@ import numpy as np
 import pandas as pd
 import pyarrow.dataset as ds
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = Path(__file__).resolve().parents[2]
 PROJ = REPO
 OUT = PROJ / "output"
 OT_INFO = REPO / "info/druggable_genome"

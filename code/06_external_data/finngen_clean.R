@@ -30,7 +30,6 @@ PLOT_DIR   <- get_arg(6, Sys.getenv("PLOT_DIR", "~/db/shared_data/gwas/finngen/p
 SKIP_PLOT  <- as.logical(Sys.getenv("SKIP_PLOT", "TRUE"))
 INFO_DIR <- get_arg(7, Sys.getenv("INFO_DIR", "~/db/shared_data/gwas/finngen/info/"))
 FILE_FREQ <- Sys.getenv("FILE_FREQ", path.expand("~/db/shared_data/ref_geno/1kg_v3/EUR.afreq"))
-CHAIN_HG38_TO_HG19 <- Sys.getenv("CHAIN_HG38_TO_HG19", path.expand("~/db/shared_data/ref_geno/liftover/hg38ToHg19.over.chain"))
 
 if (!MODE %in% c("both", "clean", "plot")) {
   stop("MODE must be one of: both, clean, plot")
@@ -204,7 +203,6 @@ clean_one_trait <- function(file_in, source_name, trait_raw, trait, n_lookup_fin
     beta_col <- "all_inv_var_meta_beta"
     se_col <- "all_inv_var_meta_sebeta"
     p_col <- "all_inv_var_meta_p"
-    n_col <- "all_meta_N"
   } else {
     phenocode <- sub("^finngen_R12_", "", trait_raw)
     phenocode <- sub("_meta_out$", "", phenocode)
@@ -213,12 +211,15 @@ clean_one_trait <- function(file_in, source_name, trait_raw, trait, n_lookup_fin
     beta_col <- "all_inv_var_meta_beta"
     se_col <- "all_inv_var_meta_sebeta"
     p_col <- "all_inv_var_meta_p"
-    n_col <- "all_meta_N"
   }
 
-  if (!all(c(af_col, beta_col, se_col, p_col, n_col) %in% names(dt))) {
+  if (!all(c(af_col, beta_col, se_col, p_col) %in% names(dt))) {
     stop("Missing required columns for ", trait)
   }
+  # N comes from the manifest only: the files' all_meta_N is the number of contributing
+  # studies, not participants, and a missing lookup wrote N = 2 (code review 2026-12-05 GWAS-02).
+  if (!is.finite(n_sample) || n_sample <= 0)
+    stop("no participant count for ", trait, " (phenocode not in the ", source_name, " manifest)")
 
   gwas <- dt[, .(
     CHR = as.integer(gsub("^chr", "", as.character(`#CHR`), ignore.case = TRUE)),
@@ -230,7 +231,7 @@ clean_one_trait <- function(file_in, source_name, trait_raw, trait, n_lookup_fin
     BETA = as.numeric(get(beta_col)),
     SE = as.numeric(get(se_col)),
     P = as.numeric(get(p_col)),
-    N = if (is.na(n_sample)) as.numeric(get(n_col)) else n_sample
+    N = n_sample
   )]
 
   gwas <- gwas[!is.na(CHR) & CHR >= 1 & CHR <= 22]
@@ -284,7 +285,7 @@ n_lookup_fin_ukbb_mvp <- NULL
 
 if (MODE %in% c("both", "clean")) {
   freq <- fread(FILE_FREQ)
-  chain_hg38_to_hg19 <- rtracklayer::import(CHAIN_HG38_TO_HG19, format = "chain")
+  chain_hg38_to_hg19 <- load_chain_hg38_to_hg19()   # env CHAIN_HG38_TO_HG19 still overrides
   info_fin_ukbb <- fread(file.path(path.expand(INFO_DIR), "finngen_R12_meta_analysis_mapping_with_definitions.tsv"))
   info_fin_ukbb_mvp <- fread(file.path(path.expand(INFO_DIR), "FinnGen_R12_MVP_UKBB_manifest.tsv"))
 

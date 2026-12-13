@@ -23,8 +23,7 @@ file_freq <- path.expand("~/db/shared_data/ref_geno/1kg_v3/EUR.afreq")
 freq <- fread(file_freq)
 
 # liftover chain: hg38 -> hg19
-chain_file <- path.expand("~/db/shared_data/ref_geno/liftover/hg38ToHg19.over.chain")
-chain_hg38_to_hg19 <- rtracklayer::import(chain_file, format = "chain")
+chain_hg38_to_hg19 <- load_chain_hg38_to_hg19()
 
 # Find all files
 files <- list.files(path_raw)

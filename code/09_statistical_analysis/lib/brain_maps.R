@@ -40,10 +40,7 @@ brain <- function(d, atlas, lim, title, fill_lab, label_ns = TRUE, names = NULL,
                colour = "grey25", size = 0.15, position = position)) +
     scale_fill_gradient2(low = BETA_COL[["low"]], mid = BETA_COL[["mid"]], high = BETA_COL[["high"]], midpoint = 0,   # lib/fig_theme.R
                          limits = c(-lim, lim), na.value = NOT_TESTED, name = fill_lab,
-                         # A thin frame round the colour bar, so its pale middle reads as part
-                         # of the bar (2026-11-12).
-                         guide = guide_colourbar(order = 1, theme = theme(
-                           legend.frame = element_rect(colour = "grey30", linewidth = 0.25))))
+                         guide = guide_cbar(order = 1))   # lib/fig_theme.R
   built <- ggplot_build(g)$data[[1]]
   if (!"label" %in% names(built)) stop("ggseg layer lost its labels; cannot place region names")
   if (!is.null(outline)) {
@@ -73,10 +70,15 @@ brain <- function(d, atlas, lim, title, fill_lab, label_ns = TRUE, names = NULL,
   if (!is.null(outline)) {
     bb <- st_bbox(st_as_sf(built[, "geometry", drop = FALSE]))
     tx <- bb[["xmin"]] - 0.08 * (bb[["xmax"]] - bb[["xmin"]])
-    return(g + geom_text_repel(data = xy, aes(X, Y, label = region), nudge_x = tx - xy$X,
-        direction = "y", hjust = 1, size = 1.95, colour = "black", segment.size = 0.2,
-        segment.colour = "grey30", min.segment.length = 0, box.padding = unit(0.1, "lines"),
-        max.overlaps = Inf, seed = 1, xlim = c(-Inf, Inf), ylim = c(-Inf, Inf)) +
+    # Names in one evenly spaced column, in the vertical order of the regions, each joined
+    # to its region by a straight leader, so the leaders do not cross (repel crossed them).
+    xy <- xy[order(xy$Y), ]
+    h <- bb[["ymax"]] - bb[["ymin"]]
+    xy$ty <- seq(bb[["ymin"]] - .02 * h, bb[["ymax"]] - .02 * h, length.out = nrow(xy))
+    return(g + geom_segment(data = xy, aes(x = tx, y = ty, xend = X, yend = Y), linewidth = 0.2,
+        colour = "grey30", inherit.aes = FALSE) +
+      geom_text(data = xy, aes(tx, ty, label = region), hjust = 1, nudge_x = -.01 * h, size = 1.95,
+        colour = "black", inherit.aes = FALSE) +
       coord_sf(clip = "off") + labs(title = title) + theme_brain_fig)
   }
   g +

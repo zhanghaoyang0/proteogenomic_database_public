@@ -64,10 +64,14 @@ writeLines(files, file_list)
 # lines (pilot 2026-11-21), so the parts are read back after all workers finish.
 parts <- file.path(in_dir, "parts")
 dir.create(parts, showWarnings = FALSE)
+# bash with pipefail: under sh a truncated gzip failed zcat while awk exited 0, so a partial
+# part passed as complete; a part is renamed into place only after its worker succeeded
+# (code review 2026-12-05 GWAS-03).
 run_parts <- function(awk_cmd, tag) {
-  unlink(list.files(parts, pattern = paste0("\\.", tag, "$"), full.names = TRUE))
-  cmd <- sprintf("xargs -P %d -I{} sh -c %s < %s", CORES,
-                 shQuote(sprintf("zcat {} | %s > %s/$(basename {}).%s", awk_cmd, parts, tag)), shQuote(file_list))
+  unlink(list.files(parts, pattern = paste0("\\.", tag, "(\\.part)?$"), full.names = TRUE))
+  cmd <- sprintf("xargs -P %d -I{} bash -c %s < %s", CORES,
+                 shQuote(sprintf("set -o pipefail; f=%s/$(basename {}).%s; zcat {} | %s > $f.part && mv $f.part $f",
+                                 parts, tag, awk_cmd)), shQuote(file_list))
   if (system(cmd) != 0) stop("worker failed: ", tag)
   out <- list.files(parts, pattern = paste0("\\.", tag, "$"), full.names = TRUE)
   if (length(out) != length(files)) stop(tag, ": ", length(out), " part files for ", length(files), " inputs")
@@ -128,8 +132,7 @@ if (nrow(df) == 0) stop("No parseable autosomal rows for ", tis)
 df[, `:=`(REGION = tis, ENSG_id = GENE)]
 
 # --- liftover hg38 -> hg19 ---------------------------------------------------
-chain_hg38_to_hg19 <- rtracklayer::import(
-  path.expand("~/db/shared_data/ref_geno/liftover/hg38ToHg19.over.chain"), format = "chain")
+chain_hg38_to_hg19 <- load_chain_hg38_to_hg19()
 df <- lift_to_hg19(df, chain_hg38_to_hg19)
 if (nrow(df) == 0) stop("Nothing lifted to hg19 for ", tis)
 

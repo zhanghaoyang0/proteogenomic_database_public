@@ -1,18 +1,25 @@
 #!/usr/bin/env Rscript
 # Section 12: do proteins whose CSF levels track Aβ and tau pathology differ more between
-# fluids in their clinical associations? Uses the A/T-stage categories of Pichet Binette et
-# al., Nat Neurosci 2024 (BioFINDER-2 CSF Olink Explore; Supplementary Tables 1 and 5):
+# fluids in their clinical associations, and in their genetic effects? Uses the A/T-stage
+# categories of Pichet Binette et al., Nat Neurosci 2024 (BioFINDER-2 CSF Olink Explore;
+# Supplementary Tables 1 and 5):
 #   Early  changed from A-T- to A+T- (Aβ stage);  Core  changed at every stage;
 #   Late   changed from A+T- to A+T+ (tau stage), up or down.
 # Background: the proteins of 12b_protein_summary.csv that the same study measured (its
 # Supplementary Table 1), so a protein it could not have selected is not counted as "other".
-# Tests (Wilcoxon, two-sided): each category and all categories together against the other
-# measured proteins, on clinical effect heterogeneity P and on the CSF-minus-plasma asymmetry.
-# Also Early against Late directly, and P recomputed within four outcome types (baseline
-# structure, structural change, cognitive decline, progression) from the joint-model CSF-minus-
-# plasma differences in 12_fluid_clinical.csv, to show which outcomes carry each group's P.
-# Writes output/12f_pathology_proteins.csv (one row per protein), output/12f_tests.csv and
-# output/12f_outcome_tests.csv (one row per outcome type x group).
+# Tests (Wilcoxon, two-sided), each category, all categories together and Late (up or down)
+# against the other measured proteins: on the genetic effect difference G (12f_tests.csv) and,
+# for each of the 8 outcomes separately, on |z| of the clinical association difference
+# (12f_outcome_tests.csv, with Late against Early). No average over outcomes (1208-N1).
+# Direction (Fig. 6b, 2026-12-12): s = |z_CSF| - |z_plasma| of the joint model (12b), > 0 when CSF
+# is the more strongly associated fluid; per outcome, Early, Core, Late (up or down) and Other:
+# median s, 95% percentile bootstrap CI (2,000 resamples of proteins), share with s > 0, and
+# each group against Other (Wilcoxon, two-sided, uncorrected) -> 12f_outcome_direction.csv.
+# Example proteins (Fig. 6c, 1208-N3): among the A/T-stage proteins, one per lead-signal group
+# (divergent with the signal detected in CSF, divergent detected in plasma, shared), the one
+# with the largest |z| for cognitive decline (mPACC) or progression (AD-CI).
+# Writes output/12f_pathology_proteins.csv, 12f_tests.csv, 12f_outcome_tests.csv,
+# 12f_outcome_direction.csv, 12f_examples.csv.
 # Usage (repo root): Rscript code/09_statistical_analysis/12f_pathology_proteins.R
 
 suppressPackageStartupMessages(library(data.table))
@@ -48,52 +55,76 @@ stopifnot(nrow(pr) == uniqueN(pr$ensembl_gene_id))
 pr[is.na(category), category := "Other"]
 message(sprintf("%d of %d clinical proteins measured by Pichet Binette et al.; %d in a category",
                 nrow(pr), n0, pr[category != "Other", .N]))
+GROUPS <- list(`Any category` = c("Early", "Core", "Late, up", "Late, down"), Early = "Early", Core = "Core",
+               `Late, up` = "Late, up", `Late, down` = "Late, down", `Late (up or down)` = c("Late, up", "Late, down"))
 
+# ---- genetic effect difference G by group ------------------------------------------------------
 oth <- pr[category == "Other"]
-test_one <- function(lab, x) data.table(
-  group = lab, n = nrow(x), n_other = nrow(oth),
-  median_P = median(x$P), median_P_other = median(oth$P),
-  p_P = wilcox.test(x$P, oth$P)$p.value,
-  median_csf = median(x$mean_absz_csf), median_plasma = median(x$mean_absz_plasma),
-  median_asym = median(x$asym), median_asym_other = median(oth$asym),
-  p_asym = wilcox.test(x$asym, oth$asym)$p.value)
-tests <- rbind(test_one("Any category", pr[category != "Other"]),
-               rbindlist(lapply(c("Early", "Core", "Late, up", "Late, down"),
-                                function(k) test_one(k, pr[category == k]))),
-               test_one("Late (up or down)", pr[category %in% c("Late, up", "Late, down")]))
-tests <- rbind(tests, data.table(group = "Other", n = nrow(oth),
-  median_csf = median(oth$mean_absz_csf), median_plasma = median(oth$mean_absz_plasma)), fill = TRUE)
-el <- wilcox.test(log10(pr[category %in% c("Late, up", "Late, down"), P]),
-                  log10(pr[category == "Early", P]), conf.int = TRUE)
-tests <- rbind(tests, data.table(group = "Late vs Early", n = pr[category %like% "^Late", .N],
-  n_other = pr[category == "Early", .N], p_P = el$p.value, fold_P = 10^el$estimate,
-  fold_lo = 10^el$conf.int[1], fold_hi = 10^el$conf.int[2]), fill = TRUE)
+tests <- rbindlist(lapply(names(GROUPS), function(g) { x <- pr[category %in% GROUPS[[g]]]
+  data.table(group = g, n = nrow(x), n_other = nrow(oth), median_G = median(x$G),
+             median_G_other = median(oth$G), p_G = wilcox.test(x$G, oth$G)$p.value) }))
 print(tests, digits = 3)
 
-# ---- by outcome type --------------------------------------------------------------------------
-r <- fread(file.path(OUT_DIR, "12_fluid_clinical.csv"))[model == "joint" & term == "difference"]
-r <- r[ensembl_gene_id %in% pr$ensembl_gene_id][, z := est / se]
-r[, outcome_type := fcase(analysis == "baseline", "Baseline structure",
-                          analysis == "progression", "Progression",
-                          outcome == "mPACC", "Cognitive decline",
-                          default = "Structural change")]
-stopifnot(r[, uniqueN(outcome_type)] == 4, r[, .N, by = .(ensembl_gene_id, outcome_type)][, all(N >= 1)])
-po <- r[, .(P = mean(z^2)), by = .(ensembl_gene_id, outcome_type)]
-po <- merge(po, pr[, .(ensembl_gene_id, group = fifelse(category %like% "^Late", "Late", category))],
-            by = "ensembl_gene_id")
-stopifnot(nrow(po) == 4 * nrow(pr))
-ot <- po[, {
-  o <- P[group == "Other"]
-  .SD[, .(n = .N, median_P = median(P),
-          p_vs_other = if (group[1] == "Other") NA_real_ else wilcox.test(P, o)$p.value), by = group]
-}, by = outcome_type]
-ot <- merge(ot, po[, .(p_late_vs_early = wilcox.test(P[group == "Late"], P[group == "Early"])$p.value),
-                   by = outcome_type], by = "outcome_type")
-print(ot, digits = 3)
-fwrite(ot, file.path(OUT_DIR, "12f_outcome_tests.csv"))
+# ---- clinical association difference |z|, per outcome --------------------------------------------
+zcols <- grep(": ", names(pr), value = TRUE)
+stopifnot(length(zcols) == 8)
+zl <- melt(pr[, c("ensembl_gene_id", "category", zcols), with = FALSE], id.vars = c("ensembl_gene_id", "category"),
+           variable.name = "key", value.name = "z", variable.factor = FALSE)[!is.na(z)]
+zl[, `:=`(analysis = sub(": .*", "", key), outcome = sub("^[^:]*: ", "", key), absz = abs(z))]
+ot <- rbindlist(lapply(names(GROUPS), function(g) zl[, {
+  a <- absz[category %in% GROUPS[[g]]]; o <- absz[category == "Other"]
+  .(group = g, n = length(a), median_absz = median(a), median_absz_other = median(o),
+    p_vs_other = wilcox.test(a, o)$p.value)
+}, by = .(analysis, outcome)]))
+le <- zl[, .(p_late_vs_early = wilcox.test(absz[category %like% "^Late"], absz[category == "Early"])$p.value),
+         by = .(analysis, outcome)]
+ot <- merge(ot, le, by = c("analysis", "outcome"))
+print(ot[, .(analysis, outcome, group, n, median_absz = round(median_absz, 2), p_vs_other = signif(p_vs_other, 2))])
 
-fwrite(pr[, .(gene, ensembl_gene_id, category, P, mean_absz_csf, mean_absz_plasma, asym, class)],
+# ---- direction: which fluid carries the association, per outcome -------------------------------
+sw <- fread(file.path(OUT_DIR, "12b_protein_direction.csv"))
+scols <- grep(": ", names(sw), value = TRUE)
+stopifnot(setequal(scols, zcols), !anyDuplicated(sw$ensembl_gene_id))
+sl <- melt(sw[, c("ensembl_gene_id", scols), with = FALSE], id.vars = "ensembl_gene_id",
+           variable.name = "key", value.name = "s", variable.factor = FALSE)[!is.na(s)]
+sl <- merge(sl, pr[, .(ensembl_gene_id, category)], by = "ensembl_gene_id")   # proteins the study measured
+stopifnot(sl[, uniqueN(ensembl_gene_id)] == nrow(pr))
+sl[, `:=`(analysis = sub(": .*", "", key), outcome = sub("^[^:]*: ", "", key))]
+DIR_GROUPS <- c(GROUPS[c("Early", "Core", "Late (up or down)")], list(Other = "Other"))
+boot_ci <- function(x, B = 2000) quantile(replicate(B, median(sample(x, replace = TRUE))), c(0.025, 0.975), names = FALSE)
+set.seed(20261212)
+dr <- rbindlist(lapply(names(DIR_GROUPS), function(g) sl[, {
+  a <- s[category %in% DIR_GROUPS[[g]]]; o <- s[category == "Other"]; ci <- boot_ci(a)
+  .(group = g, n = length(a), median_s = median(a), lo = ci[1], hi = ci[2], share_csf = mean(a > 0),
+    p_vs_other = if (g == "Other") NA_real_ else wilcox.test(a, o)$p.value)
+}, by = .(analysis, outcome)]))
+stopifnot(nrow(dr) == length(DIR_GROUPS) * length(scols))
+print(dr[, .(analysis, outcome, group, n, median_s = round(median_s, 2), lo = round(lo, 2), hi = round(hi, 2),
+             p_vs_other = signif(p_vs_other, 2))])
+
+# ---- example proteins ---------------------------------------------------------------------------
+ex <- pr[category != "Other"]
+ex[, example_group := fcase(class == "effect-specific" & disc_fluid == "CSF", "Divergent, CSF signal",
+                            class == "effect-specific" & disc_fluid == "Plasma", "Divergent, plasma signal",
+                            class == "shared", "Shared", default = NA_character_)]
+ex[, max_absz_clin := pmax(abs(`longitudinal: mPACC`), abs(`progression: AD-CI`), na.rm = TRUE)]
+ex <- ex[!is.na(example_group)][order(-max_absz_clin)][, .SD[1], by = example_group]
+stopifnot(nrow(ex) == 3)
+ka <- fread(file.path(OUT_DIR, "00_kept_assays.csv"))
+ka <- dcast(ka[ensembl_gene_id %in% ex$ensembl_gene_id], ensembl_gene_id ~ fluid, value.var = "protein_assay")
+ex <- merge(ex, ka[, .(ensembl_gene_id, csf_assay = CSF, plasma_assay = Plasma)], by = "ensembl_gene_id")
+stopifnot(nrow(ex) == 3, !anyNA(ex$csf_assay), !anyNA(ex$plasma_assay))
+ex <- ex[order(match(example_group, c("Divergent, CSF signal", "Divergent, plasma signal", "Shared")))]
+print(ex[, .(example_group, gene, category, G = round(G, 1), max_absz_clin = round(max_absz_clin, 1))])
+
+fwrite(pr[, c("gene", "ensembl_gene_id", "category", "class", "disc_fluid", "G"), with = FALSE],
        file.path(OUT_DIR, "12f_pathology_proteins.csv"))
 fwrite(tests, file.path(OUT_DIR, "12f_tests.csv"))
-stopifnot(file.exists(file.path(OUT_DIR, "12f_tests.csv")))
+fwrite(ot, file.path(OUT_DIR, "12f_outcome_tests.csv"))
+fwrite(dr, file.path(OUT_DIR, "12f_outcome_direction.csv"))
+fwrite(ex[, .(example_group, gene, ensembl_gene_id, csf_assay, plasma_assay, category, class, disc_fluid, G, max_absz_clin)],
+       file.path(OUT_DIR, "12f_examples.csv"))
+for (f in c("12f_pathology_proteins.csv", "12f_tests.csv", "12f_outcome_tests.csv", "12f_outcome_direction.csv",
+           "12f_examples.csv"))
+  if (!file.exists(file.path(OUT_DIR, f))) stop("not written: ", f)
 message("12f done")

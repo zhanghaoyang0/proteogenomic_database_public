@@ -60,6 +60,8 @@ bf2_metabolite_traits <- function(info_dir) {
   qc_dir <- file.path(GWAS_BASE, "bf2/clean/metabolite_qc")
   qc <- rbindlist(lapply(file.path(qc_dir, paste0(lead$id, ".qc.tsv")), function(f) {
     if (!file.exists(f)) stop("no clean QC row: ", f)
+    cf <- file.path(GWAS_BASE, "bf2/clean/metabolite", sub("\\.qc\\.tsv$", ".tsv.gz", basename(f)))
+    if (!file.exists(cf) || file.mtime(f) < file.mtime(cf)) stop("QC older than its clean file: ", f)
     fread(f, select = c("trait", "n_median"))
   }))
   qc[, id := paste0("bf2__", trait)]

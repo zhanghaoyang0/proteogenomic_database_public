@@ -21,6 +21,7 @@ runs before `04d`, `10f` and the figures that show its classes, and
 | [`00_dedup_assays.R`](00_dedup_assays.R) | Analysed assays, one per protein and fluid |
 | [`00b_gwas_qc.R`](00b_gwas_qc.R) | GWAS sample size and genomic inflation per assay |
 | [`local/00c_sample_counts.R`](local/00c_sample_counts.R) | Participants per cohort and fluid |
+| [`local/00d_cohort_kinship.sh`](local/00d_cohort_kinship.sh) | Relatedness within and between BioFINDER-1 and BioFINDER-2 |
 
 ## 01 pQTL architecture, replication, *trans* hotspots
 
@@ -54,7 +55,7 @@ runs before `04d`, `10f` and the figures that show its classes, and
 | [`04_protein_tissue.R`](04_protein_tissue.R) | GTEx and MetaBrain colocalization summaries |
 | [`04b_protein_celltype.R`](04b_protein_celltype.R) | SingleBrain cell-type summaries |
 | [`04c_plot_tissue_context.R`](04c_plot_tissue_context.R) | Tissue-context figure |
-| [`04d_brain_pqtl.R`](04d_brain_pqtl.R), [`lib/brain_pqtl_filter.awk`](lib/brain_pqtl_filter.awk) | Brain pQTL lookup and colocalization |
+| [`04d_brain_pqtl.R`](04d_brain_pqtl.R), [`04d_brain_pqtl_extract.sh`](04d_brain_pqtl_extract.sh), [`lib/brain_pqtl_filter.awk`](lib/brain_pqtl_filter.awk) | Brain pQTL lookup and colocalization |
 | [`lib/eqtl_coloc_scope.R`](lib/eqtl_coloc_scope.R) | Loading and scope of the eQTL colocalizations |
 
 ## 05 Protein–disease support, drug targets
@@ -119,7 +120,7 @@ The signal classes carry different names in the code and in the paper:
 | [`12f_pathology_proteins.R`](12f_pathology_proteins.R) | Proteins by A/T stage |
 | [`12g_amyloid_sensitivity.R`](12g_amyloid_sensitivity.R) | Amyloid PET sensitivity analysis |
 | [`local/11a_snp_brain.R`](local/11a_snp_brain.R), [`local/11c_snp_clinical.R`](local/11c_snp_clinical.R) | Brain structure, cognition and progression models for the example proteins |
-| [`12c_plot.R`](12c_plot.R), [`12e_plot_clinical_overview.R`](12e_plot_clinical_overview.R) | Clinical figures |
+| [`12e_plot_clinical_overview.R`](12e_plot_clinical_overview.R) | Clinical figures; subcortical regions of the representative proteins |
 | [`lib/local_outcomes.R`](lib/local_outcomes.R), [`lib/brain_maps.R`](lib/brain_maps.R) | Outcome definitions; brain-map panels |
 
 ## 13 Olink–SomaScan comparison
@@ -127,6 +128,18 @@ The signal classes carry different names in the code and in the paper:
 | Script | Role |
 |---|---|
 | [`13_somascan_olink_plasma.R`](13_somascan_olink_plasma.R) | Plasma Olink versus SomaScan pQTLs in BioFINDER-2 |
+
+## 14 *trans*-hotspot effects across fluids
+
+| Script | Role |
+|---|---|
+| [`14a_trans_hotspot_effects.R`](14a_trans_hotspot_effects.R), [`14b_plot_trans_hotspot_effects.R`](14b_plot_trans_hotspot_effects.R) | Effect of each hotspot's variant on every protein assayed in both fluids, and its figure |
+
+## 15 Global protein level
+
+| Script | Role |
+|---|---|
+| [`local/15_global_level_gwas.R`](local/15_global_level_gwas.R) | GWAS of the global CSF and plasma protein levels and of the albumin quotient |
 
 ## Other
 

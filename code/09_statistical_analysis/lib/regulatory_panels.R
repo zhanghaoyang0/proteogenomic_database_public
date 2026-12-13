@@ -1,10 +1,10 @@
 #!/usr/bin/env Rscript
 # Regulatory-context panel definitions for Fig. 4 (03c_plot_annotation.R), from exported summaries.
-#   heat    brain context of colocalization for the head-to-head proteins (Fig. 4d): one
+#   heat    brain context of colocalization for the head-to-head proteins (Fig. 4e): one
 #           column per protein, one row per MetaBrain region / SingleBrain cell type (plus
 #           GTEx peripheral as reference), tile = colocalizes in both fluids / CSF only /
-#           plasma only
-#   bridge  where GTEx support lies by protein-level pQTL detection class (Fig. 4c, 04)
+#           plasma only / not at all (pale, keyed as "No colocalization")
+#   bridge  where GTEx support lies by protein-level pQTL detection class (Fig. 4d, 04)
 # The per-row proportion bars beside the matrix and the GRN/ROR1/THY1 loci (10e) were
 # dropped on 2026-11-26 with the Fig. 4 relayout (manuscript_review, Settled).
 # Sourced by 03c_plot_annotation.R, which draws the figure; this file writes nothing (its
@@ -79,6 +79,9 @@ chk[is.na(n2), n2 := 0L]
 stopifnot(nrow(chk) == nrow(db), all(chk$n == chk$n2))
 
 STATES <- c(`Both fluids` = "grey35", `CSF only` = FLUID_COL[["CSF"]], `Plasma only` = FLUID_COL[["Plasma"]])
+# The pale background tile is a key entry of its own, so the legend defines it.
+NO_COLOC <- "No colocalization or not tested"   # grey tiles include untested pairs (1210-X11)
+HEAT_FILL <- c(STATES, setNames("grey95", NO_COLOC))
 MB <- c(cortex = "Cortex", cerebellum = "Cerebellum", hippocampus = "Hippocampus",
         basalganglia = "Basal ganglia", spinalcord = "Spinal cord")
 SB <- CELLTYPE_LAB[c("Ext", "IN", "Ast", "OD", "OPC", "MG", "End")]   # row order of the panel
@@ -92,9 +95,11 @@ periph <- sig[resource == "GTEx" & tissue_class == "Peripheral"][, ctx := "GTEx 
 st <- rbind(brain, periph)[, .(state = fifelse(uniqueN(fluid) == 2L, "Both fluids",
                                 fifelse(fluid[1] == "CSF", "CSF only", "Plasma only"))), by = .(gene, ctx)]
 
-# Columns: the brain-colocalizing proteins, grouped by their most frequent state across
-# the 12 brain rows (ties to "Mostly shared"), then ordered row by row so blocks read
-# left to right.
+# Columns: the brain-colocalizing proteins, ordered by their most frequent state across
+# the 12 brain rows (ties to "Mostly shared"), then row by row so blocks read left to
+# right. The order only; the groups are not labelled (dropped 2026-12-10: the text uses
+# neither them nor their counts, and a plasma-only tile inside "Mostly CSF" read as a
+# contradiction).
 genes <- unique(brain$gene)
 gs <- st[ctx != "GTEx peripheral", .(nb = sum(state == "Both fluids"), nc = sum(state == "CSF only"),
                                      np = sum(state == "Plasma only")), by = gene]
@@ -113,34 +118,23 @@ tiles <- st[gene %in% genes]
 tiles[, `:=`(gene = factor(gene, levels = gene_lv), ctx = factor(ctx, levels = rev(ROWS)),
              grp = factor(GROUP[as.character(ctx)], levels = GRP_LV))]
 grid <- CJ(gene = factor(gene_lv, levels = gene_lv), ctx = factor(ROWS, levels = rev(ROWS)))
-grid[, grp := factor(GROUP[as.character(ctx)], levels = GRP_LV)]
-breaks_at <- cumsum(table(code$grp))[1:2] + 0.5
-glab <- data.table(x = c(0.5, breaks_at) + diff(c(0.5, breaks_at, length(gene_lv) + 0.5)) / 2, y = -Inf,
-                   label = paste0(levels(code$grp), " (", as.integer(table(code$grp)), ")"),
-                   grp = factor("SingleBrain", levels = GRP_LV))
-# Labelled: the cell-type examples the colocalization paragraph of the Results names (the
-# qmd's ctx() checks) that are matrix columns; EFEMP1 is named but has no cis-pQTL in both
-# fluids, so it is not a column, and CD55 is the column next to C1QA, too close for both
-# labels (C1QA kept). Keep in step with that paragraph (2026-11-26: FAS and GRN, named
-# nowhere there, dropped). Per-protein colocalizations are in S3.
-NAMED <- c("C1QA", "CD14", "CNTN2", "CTSH", "PILRB")
-stopifnot(all(NAMED %in% gene_lv))
+grid[, `:=`(grp = factor(GROUP[as.character(ctx)], levels = GRP_LV), state = NO_COLOC)]
+# No protein is labelled (column gene labels dropped 2026-12-10); per-protein
+# colocalizations are in S3.
 
 heat <- ggplot() +
-  geom_tile(data = grid, aes(gene, ctx), fill = "grey95", colour = NA, height = 0.78) +
-  geom_tile(data = tiles, aes(gene, ctx, fill = state), colour = NA, height = 0.78) +
-  geom_vline(xintercept = breaks_at, colour = "black", linewidth = 0.3) +
-  scale_fill_manual(values = STATES, name = NULL) +
-  scale_x_discrete(breaks = NAMED, position = "top", expand = c(0, 0)) +
+  geom_tile(data = grid, aes(gene, ctx, fill = state), colour = NA, height = 0.78) +
+  # coloured tiles narrower than a column, so each protein reads as its own bar
+  geom_tile(data = tiles, aes(gene, ctx, fill = state), colour = NA, height = 0.78, width = 0.75) +
+  scale_fill_manual(values = HEAT_FILL, breaks = names(HEAT_FILL), name = NULL) +
+  scale_x_discrete(breaks = NULL, expand = c(0, 0)) +
   scale_y_discrete(expand = c(0, 0)) +
   facet_grid(grp ~ ., scales = "free_y", space = "free_y", switch = "y",
              labeller = labeller(grp = c(Reference = "", MetaBrain = "MetaBrain", SingleBrain = "SingleBrain"))) +
-  geom_text(data = glab, aes(x, y, label = label), vjust = 1.5, size = pt_size(6), inherit.aes = FALSE) +
   coord_cartesian(clip = "off") +
   labs(x = NULL, y = NULL) +
   theme_bw(base_size = 7) +
-  theme(axis.text.x.top = element_text(size = 5.5, angle = 90, hjust = 0, vjust = 0.5, face = "italic"),
-        axis.ticks.x = element_line(linewidth = 0.2), axis.text.y = element_text(size = 6),
+  theme(axis.text.y = element_text(size = 6),
         panel.grid = element_blank(), panel.spacing.y = unit(2, "pt"),
         strip.text.y.left = element_text(size = 6, angle = 90), strip.background = element_blank(),
         strip.placement = "outside")

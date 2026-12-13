@@ -14,7 +14,7 @@
 #
 # Two passes, as 07c. Pass 1 writes the rsID|gene pairs to tmp/proteogenomic_database/ and
 # stops while the extract is missing or older than the pairs; then run
-#   sbatch code/09_statistical_analysis/04d_brain_pqtl_extract.sbatch
+#   bash code/09_statistical_analysis/04d_brain_pqtl_extract.sh   (cluster: its .sbatch)
 # and this script again. Outputs:
 #   output/04d_brain_pqtl.csv.gz       one row per cis credible set x brain cohort that
 #                                      measured its protein (sentinel NA: variant not there)
@@ -67,7 +67,7 @@ old <- if (file.exists(PAIRS)) readLines(PAIRS) else character()
 if (!identical(old, pairs)) writeLines(pairs, PAIRS)
 if (!file.exists(HITS) || !file.exists(TESTED) || file.mtime(HITS) < file.mtime(PAIRS))
   stop(length(pairs), " pairs in ", PAIRS,
-       "; run 04d_brain_pqtl_extract.sbatch (repo root), then this script again")
+       "; run 04d_brain_pqtl_extract.sh (repo root; cluster: its .sbatch), then this script again")
 
 # ---- pass 2 ----
 hits <- fread(HITS, header = FALSE, sep = "\t", colClasses = "character",

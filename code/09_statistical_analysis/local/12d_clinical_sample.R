@@ -57,7 +57,7 @@ mri <- M$mri[sid %in% paired & sid %in% adj_ok]
 cog <- K$long[sid %in% paired & sid %in% cu_base & !is.na(mpacc) & sid %in% adj_ok & sid %in% edu_ok]
 sv  <- K$cu[sid %in% paired & sid %in% adj_ok & sid %in% edu_ok & !is.na(ad_ci)]
 tab <- rbindlist(list(
-  row("MRI (HV, ILV, thickness composites)", mri),
+  row("MRI (HV, LV, AD-signature thickness)", mri),
   row("mPACC", cog),
   data.table(outcome = "AD-CI (Cox)", participants = nrow(sv), observations = NA_integer_,
              with_followup = nrow(sv), obs_per_participant = NA_character_,
@@ -65,7 +65,7 @@ tab <- rbindlist(list(
 ), fill = TRUE)
 rng <- n_res[model == "joint", .(n_range = sprintf("%d-%d", min(n), max(n))),
              by = .(outcome_group = fifelse(outcome == "mPACC", "mPACC",
-                                    fifelse(outcome == "AD-CI", "AD-CI (Cox)", "MRI (HV, ILV, thickness composites)")))]
+                                    fifelse(outcome == "AD-CI", "AD-CI (Cox)", "MRI (HV, LV, AD-signature thickness)")))]
 n0 <- nrow(tab); tab <- merge(tab, rng, by.x = "outcome", by.y = "outcome_group", all.x = TRUE)
 stopifnot(nrow(tab) == n0, !anyNA(tab$n_range))
 # The table is the union over proteins, so no single model may have more participants.

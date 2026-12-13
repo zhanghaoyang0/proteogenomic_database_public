@@ -2,17 +2,18 @@
 # Previously unmatched primary CSF cis associations (plotting only).
 #   Fig. 3 (09_novelty.png)
 #     a  minor allele frequency x effect of every primary CSF cis association, coloured
-#        by its 09a assoc_class in four display groups; inset, the counts per group (the
-#        colour key); the CSF LRRC25 association of b is marked with b's lead diamond
-#     b  LRRC25 locus: Alzheimer's disease GWAS, CSF and plasma LRRC25 pQTLs and microglial
-#        LRRC25 eQTL (09f tracks), each with the rs1985157-C effect and 95% CI
+#        by its 09a assoc_class in four display groups; the colour key gives the counts per
+#        group; the CSF LRRC25 association of b is marked with b's lead diamond
+#     b  LRRC25 locus, in evidence order (2026-12-10; not a causal order): CSF and plasma
+#        LRRC25 pQTLs, microglial LRRC25 eQTL, Alzheimer's disease GWAS (09f tracks), each with the rs1985157-C effect and 95% CI
 #        (09g_lrrc25_alleles.csv) and, for the pQTLs, PP4 with the AD GWAS. Since 2026-11-26
 #        the former c (the same effects as a separate forest) is folded into b, and a
 #        replication panel was tried and dropped (the rates are in the text).
-#        Under b's gene track (part of b; c under a on 2026-11-28, folded into b 2026-11-29),
-#        the working model of the Discussion: risk allele -> lower LRRC25 and risk allele ->
-#        AD (observed, solid), lower LRRC25 -> inflammatory activation of microglia -> AD
-#        (hypothesized, dashed)
+#     c  under b's gene track (c under a on 2026-11-28, part of b 2026-11-29, c again 2026-12-10),
+#        the working model of the Discussion: the risk allele's four observed associations side
+#        by side (lower LRRC25 in CSF, plasma and microglia; higher AD risk; solid), and from
+#        microglia only, altered inflammatory activity -> AD (hypothesized, dashed). No arrow
+#        joins the fluid boxes to anything, so fluid levels are not drawn as mediators.
 #   Supplementary Fig. 1 (09_supp_replication.png)
 #     a  BF2 vs BF1 effect sizes of all credible-set sentinels (lib/repl_panel.R, 01a table)
 #     b  BF2 vs Olink CSF study effects (07c), unmatched and BF1-untestable CSF signals
@@ -70,19 +71,13 @@ cnt <- pri[, .N, by = label]
 stopifnot(sum(cnt$N) == n0, setequal(cnt$label, names(DISP_COL)))
 cnt[, row := factor(label, rev(names(DISP_COL)))]
 fwrite(pri[, .N, by = .(assoc_class, label)], file.path(out, "09h_primary_classes.csv"))
-# The inset is a's key: each bar in its class colour.
-inset <- ggplot(cnt, aes(N, row, fill = label)) +
-  geom_col(width = .72) +
-  geom_text(aes(label = N), hjust = -.2, size = pt_size(6.5), family = FONT) +
-  scale_fill_manual(values = DISP_COL, guide = "none") +
-  # cis in italics, as in the text.
-  scale_y_discrete(labels = function(x) lapply(x, function(l) if (grepl("cis-pQTL", l))
-    bquote(.(sub(" cis-pQTL.*", "", l)) ~ italic("cis") * "-pQTL" * .(sub(".*cis-pQTL", "", l))) else l)) +
-  scale_x_continuous(limits = c(0, 900), expand = c(0, 0)) +
-  labs(x = NULL, y = NULL) +
-  theme(axis.line = element_blank(), axis.ticks = element_blank(), axis.text.x = element_blank(),
-        axis.text.y = element_text(size = 6.5),
-        plot.background = element_rect(fill = "white", colour = NA))
+# a's key: one point per class in its colour, with the class count (replaced the inset count
+# bars on 2026-12-10). cis in italics, as in the text.
+key_lab <- lapply(names(DISP_COL), function(l) {
+  n <- cnt[label == l, N]
+  if (grepl("cis-pQTL", l)) bquote(.(sub(" cis-pQTL.*", "", l)) ~ italic("cis") * "-pQTL" * .(sub(".*cis-pQTL", "", l)) ~ "(" * .(n) * ")")
+  else paste0(l, " (", n, ")")
+})
 sc <- pri[!is.na(maf)]
 sc[, top := label %in% c(L_FIRST, L_NEW)]
 setorder(sc, top)
@@ -99,18 +94,23 @@ f3a <- ggplot(sc, aes(maf, beta, fill = label)) +
   geom_point(data = lr_pt, shape = 23, size = 2.1, fill = LEAD_COL, colour = "grey20", stroke = .3) +
   geom_text(data = lr_lab, aes(lx, ly, label = lab), vjust = 1, lineheight = .95,
             size = pt_size(6), family = FONT, inherit.aes = FALSE) +
-  scale_fill_manual(values = DISP_COL, guide = "none") +
+  scale_fill_manual(values = DISP_COL, breaks = names(DISP_COL), labels = as.expression(key_lab), name = NULL) +
+  guides(fill = guide_legend(override.aes = list(size = 2.2, alpha = 1))) +
   scale_size_manual(values = c(`FALSE` = 1.3, `TRUE` = 1.9), guide = "none") +
   scale_alpha_manual(values = c(`FALSE` = .8, `TRUE` = 1), guide = "none") +
   scale_x_continuous(limits = c(0, .5), breaks = seq(0, .5, .1), expand = c(.01, 0)) +
   labs(tag = "a", x = "Minor allele frequency", y = "Effect (s.d. per effect allele)") +
-  inset_element(inset, left = .33, bottom = .74, right = 1, top = 1.02, align_to = "panel")
+  # key in the sparse upper right of the panel
+  theme(legend.position = "inside", legend.position.inside = c(.99, .99),
+        legend.justification.inside = c(1, 1), legend.text = element_text(size = 6.5),
+        legend.key.size = unit(7, "pt"), legend.key.spacing.y = unit(1, "pt"),
+        legend.background = element_rect(fill = alpha("white", .9), colour = NA))
 
 # ---- b: LRRC25 locus, four tracks, each with the rs1985157-C effect --------------------
 tr <- fread(file.path(input, "09f_lrrc25_tracks.csv.gz"))
 co <- fread(file.path(input, "09f_lrrc25_coloc.csv"))
 al <- fread(file.path(input, "09g_lrrc25_alleles.csv"))
-TRK <- c("AD GWAS", "CSF pQTL", "Plasma pQTL", "Microglia eQTL")
+TRK <- c("CSF pQTL", "Plasma pQTL", "Microglia eQTL", "AD GWAS")   # evidence order, top to bottom
 lead_pos <- unique(tr[lead_variant == TRUE, POS])
 stopifnot(length(lead_pos) == 1L, setequal(unique(tr$track), TRK), all(tr$P > 0),
           all(co[status == "ok" & primary == TRUE, PP4] > .99),
@@ -140,8 +140,8 @@ f3b <- ggplot(tr, aes(POS / 1e6, mlp)) +
   geom_point(aes(colour = ld), size = 1, alpha = .8, stroke = 0) +
   geom_point(data = tr[lead_variant == TRUE], shape = 23, size = 2.1,
              fill = LEAD_COL, colour = "grey20", stroke = .3) +
-  # the variant named once, above its diamond in the AD track (as rs5848 in Fig. 5c)
-  geom_text(data = tr[lead_variant == TRUE & track == "AD GWAS"], label = al$snp[1],
+  # the variant named once, above its diamond in the first (CSF) track
+  geom_text(data = tr[lead_variant == TRUE & track == TRK[1]], label = al$snp[1],
             vjust = -0.9, size = pt_size(6), family = FONT) +
   geom_text(data = al, aes(x = xr[2] - .003, y = Inf, label = lab), hjust = 1, vjust = 1.15,
             lineheight = .95, size = pt_size(6), family = FONT, inherit.aes = FALSE) +
@@ -157,7 +157,7 @@ f3b <- ggplot(tr, aes(POS / 1e6, mlp)) +
   # the caption. The LD key centred on top; the x axis sits under the gene track below.
   labs(tag = "b", x = NULL, y = "−log₁₀ P") +
   theme(strip.text = element_text(size = 6.5, hjust = 0.5, margin = margin(b = 1)),
-        panel.spacing.y = unit(4, "pt"),
+        panel.spacing.y = unit(8, "pt"),
         axis.text.x = element_blank(), axis.ticks.x = element_blank(),
         legend.position = "top", legend.justification = "center", legend.title = element_text(size = 6.5),
         legend.key.width = unit(5, "pt"), legend.spacing.x = unit(1, "pt"),
@@ -177,55 +177,69 @@ f3g <- ggplot(gi) +
   theme(axis.text.y = element_blank(), axis.ticks.y = element_blank(), axis.line.y = element_blank())
 
 # ---- b, bottom: working model at the LRRC25 locus --------------------------------------
-# The hypothesis of the Discussion under b's gene track, as part of b (2026-11-29; was c under
-# a). Solid arrows are observed associations: the risk allele with lower LRRC25 (pQTLs,
-# eQTL) and with Alzheimer's disease (GWAS, the arc over the top). Dashed arrows and the
-# dashed box are the hypothesized mechanism; the microglial step has no data here.
-NODE <- data.table(x = 1:4,
-  lab = c(sprintf("%s-%s\n(risk allele)", al$snp[1], al$ea[1]), "Lower LRRC25\nin microglia,\nCSF, plasma",
-          "Inflammatory\nactivation of\nmicroglia?", "Higher\nAlzheimer's\ndisease risk"),
-  edge = c(LEAD_COL, "grey40", "grey55", "grey40"), txt = c("grey10", "grey10", "grey40", "grey10"),
-  lty = c("solid", "solid", "22", "solid"))
-BW <- .38    # half box width, x units
-GAP <- .03   # space between an arrow and a box
-ARR <- data.table(x = NODE$x[-4] + BW + GAP, xend = NODE$x[-1] - BW - GAP,
-                  lty = c("solid", "22", "22"))
+# The hypothesis of the Discussion under b's gene track, as part of b (2026-11-29; redrawn
+# 2026-12-10).
+# Source box on top; a bus line with four solid arrows to the four observed associations
+# (CSF, plasma, microglia, AD) side by side, none leading to another. Below the microglia
+# box a dashed box for the hypothesized mechanism, with dashed arrows from microglia and
+# on to AD risk. Fluid boxes edged in the fluid colours.
+BW <- .44; BH <- .38; GAP <- .04
+NODE <- data.table(x = 1:4, y = 0,
+  lab = c("Lower CSF\nLRRC25 protein", "Lower plasma\nLRRC25 protein", "Lower microglial\nLRRC25 expression",
+          "Higher\nAlzheimer's\ndisease risk"),
+  edge = c(FLUID_COL[["CSF"]], FLUID_COL[["Plasma"]], "grey40", "grey40"))
+SRC <- data.table(x = 2.5, y = 1.22, hw = .55, hh = .28,
+                  lab = sprintf("%s-%s\n(risk allele)", al$snp[1], al$ea[1]))
+HYP <- data.table(x = 3.3, y = -1.12, hw = .6, hh = .3,
+                  lab = "Altered microglial\ninflammatory activity?")
+BUS_Y <- .72
 HEAD <- arrow(length = unit(2.5, "pt"), type = "closed")
-ARC_Y <- .78
-LEG_Y <- -.86
-LEG <- data.table(x = c(1 - BW, 2.55), lty = c("solid", "22"),
-                  lab = c("Observed association", "Hypothesized mechanism"))
-f3m <- ggplot(NODE) +
-  geom_rect(aes(xmin = x - BW, xmax = x + BW, ymin = -.5, ymax = .5, colour = edge, linetype = lty),
-            fill = "white", linewidth = .3) +
-  geom_text(aes(x, 0, label = lab, colour = txt), size = pt_size(5.5), lineheight = .95, family = FONT) +
-  # arrows between boxes: a dashed shaft ends in a short solid piece that carries the head
-  # (a dashed head draws broken)
-  geom_segment(data = ARR, aes(x = x, xend = xend - .05, y = 0, yend = 0, linetype = lty),
-               linewidth = .35, colour = "grey30") +
-  geom_segment(data = ARR, aes(x = xend - .06, xend = xend, y = 0, yend = 0), linewidth = .35,
+dashed_arrow <- function(x, y, xend, yend) {   # dashed shaft, short solid end carrying the head
+  f <- .9
+  list(annotate("segment", x = x, y = y, xend = x + f * (xend - x), yend = y + f * (yend - y),
+                linetype = "22", linewidth = .35, colour = "grey30"),
+       annotate("segment", x = x + f * (xend - x), y = y + f * (yend - y), xend = xend, yend = yend,
+                linewidth = .35, colour = "grey30", arrow = HEAD))
+}
+LEG_Y <- -1.72
+LEG <- data.table(x = c(.7, 2.6), lty = c("solid", "22"), lab = c("Observed association", "Hypothesized mechanism"))
+f3m <- ggplot() +
+  # observed: source -> bus -> four boxes
+  annotate("segment", x = SRC$x, xend = SRC$x, y = SRC$y - SRC$hh, yend = BUS_Y, linewidth = .35, colour = "grey30") +
+  annotate("segment", x = 1, xend = 4, y = BUS_Y, yend = BUS_Y, linewidth = .35, colour = "grey30") +
+  geom_segment(data = NODE, aes(x = x, xend = x, y = BUS_Y, yend = BH + GAP), linewidth = .35,
                colour = "grey30", arrow = HEAD) +
-  # observed genetic association of the risk allele with the disease, over the top
-  annotate("segment", x = 1, xend = 1, y = .5, yend = ARC_Y, linewidth = .35, colour = "grey30") +
-  annotate("segment", x = 1, xend = 4, y = ARC_Y, yend = ARC_Y, linewidth = .35, colour = "grey30") +
-  annotate("segment", x = 4, xend = 4, y = ARC_Y, yend = .5 + GAP, linewidth = .35, colour = "grey30",
-           arrow = HEAD) +
-  annotate("text", x = 2.5, y = ARC_Y, label = "Genetic association", vjust = -.4,
-           size = pt_size(5.5), colour = "grey20", family = FONT) +
+  geom_rect(data = SRC, aes(xmin = x - hw, xmax = x + hw, ymin = y - hh, ymax = y + hh),
+            fill = "white", colour = LEAD_COL, linewidth = .35) +
+  geom_text(data = SRC, aes(x, y, label = lab), size = pt_size(5.5), lineheight = .95, family = FONT) +
+  geom_rect(data = NODE, aes(xmin = x - BW, xmax = x + BW, ymin = y - BH, ymax = y + BH, colour = edge),
+            fill = "white", linewidth = .35) +
+  geom_text(data = NODE, aes(x, y, label = lab), size = pt_size(5.5), lineheight = .95, family = FONT,
+            colour = "grey10") +
+  # hypothesized: microglia -> mechanism -> AD risk
+  geom_rect(data = HYP, aes(xmin = x - hw, xmax = x + hw, ymin = y - hh, ymax = y + hh),
+            fill = "white", colour = "grey55", linetype = "22", linewidth = .3) +
+  geom_text(data = HYP, aes(x, y, label = lab), size = pt_size(5.5), lineheight = .95, family = FONT,
+            colour = "grey35") +
+  dashed_arrow(3, -BH - GAP, 3, HYP$y + HYP$hh + GAP) +
+  annotate("segment", x = HYP$x + HYP$hw + GAP, xend = 4, y = HYP$y, yend = HYP$y,
+           linetype = "22", linewidth = .35, colour = "grey30") +
+  dashed_arrow(4, HYP$y, 4, -BH - GAP) +
   # line-type key
   geom_segment(data = LEG, aes(x = x, xend = x + .3, y = LEG_Y, yend = LEG_Y, linetype = lty),
                linewidth = .35, colour = "grey30") +
   geom_text(data = LEG, aes(x = x + .36, y = LEG_Y, label = lab), hjust = 0,
             size = pt_size(5.5), colour = "grey20", family = FONT) +
   scale_colour_identity() + scale_linetype_identity() +
-  coord_cartesian(xlim = c(1 - BW - .02, 4 + BW + .02), ylim = c(-1, 1.02), expand = FALSE, clip = "off") +
-  theme_void()
+  coord_cartesian(xlim = c(1 - BW - .02, 4 + BW + .02), ylim = c(-1.85, 1.55), expand = FALSE, clip = "off") +
+  labs(tag = "c") +
+  theme_void() + theme(plot.tag = element_text(size = 8, face = "bold", family = FONT))
 
 # a on the left spanning the full height; on the right b's tracks, its gene track and the
 # working model, all one panel (b).
 fig3 <- f3a + f3b + f3g + f3m +
-  plot_layout(design = "AB\nAC\nAD", widths = c(100, 83), heights = c(1, 0.07, 0.3))
-save_fig(fig3, file.path(out, "figures"), "09_novelty", 125, dpi = 350, raster_device = "ragg")
+  plot_layout(design = "AB\nAC\nAD", widths = c(45, 55), heights = c(1, 0.07, 0.42))
+save_fig(fig3, file.path(out, "figures"), "09_novelty", 135, dpi = 350, raster_device = "ragg")
 
 # ---- supplementary: replication and protein features -------------------------------
 wn <- fread(file.path(input, "07c_western_replication.csv"))[cs_key %in% pri[grp == "Unmatched", cs_key]]
@@ -253,10 +267,13 @@ stopifnot(wb[grp == "Unmatched", .N] == rd[study == "External Olink", n],
           !anyNA(wb[, .(beta_bf2, beta_western)]))
 ws <- wb[, .(r = cor(beta_bf2, beta_western), pct = 100 * mean(western_status == "replicated")),
          keyby = grp]
-# Key below the panel, as in a; short group names (defined in the caption).
+# Key below the panel, as in a: group, r and % replicated (the caption says what % is).
+# Unmatched = 09a class A or B; some of them are not testable in BF1 either, so the grey
+# group is the "other" signals not testable there.
 W_COL <- c(Unmatched = WINE, Other = "grey60")
-W_LAB <- c(Unmatched = "Unmatched", Other = "Other untestable")
-w_keys <- setNames(sprintf('"%s:"~italic(r) == "%.2f"*","~"%.0f%%"', W_LAB[ws$grp], ws$r, ws$pct), ws$grp)
+W_LAB <- c(Unmatched = '"Previously unreported"~italic(cis)*":"',
+           Other = '"Other untestable in BioFINDER-1:"')
+w_keys <- setNames(sprintf('%s~italic(r) == "%.2f"*","~"%.0f%%"', W_LAB[ws$grp], ws$r, ws$pct), ws$grp)
 setorder(wb, -grp)   # unmatched drawn on top
 s_a <- ggplot(wb, aes(beta_western, beta_bf2, colour = grp)) +
   geom_hline(yintercept = 0, linewidth = .2, colour = "grey70") +
@@ -265,20 +282,28 @@ s_a <- ggplot(wb, aes(beta_western, beta_bf2, colour = grp)) +
   scale_colour_manual(values = W_COL, breaks = c("Unmatched", "Other"),
                       labels = function(x) parse(text = w_keys[x]), name = NULL,
                       guide = guide_legend(override.aes = list(size = 2, alpha = 1))) +
-  labs(tag = "b", title = "CSF", x = "Olink CSF study effect (replication)",
+  labs(title = "CSF", x = "Olink CSF study effect (replication)",
        y = "BioFINDER-2 effect (discovery)") +
   theme_bw(base_size = 7) +
   theme(panel.grid = element_blank(), axis.title = element_text(size = 7),
         axis.text = element_text(size = 6), plot.title = element_text(size = 7, hjust = .5),
-        axis.title.x = element_text(margin = margin(t = 2)), aspect.ratio = 1) + KEY_BELOW
+        axis.title.x = element_text(margin = margin(t = 2)), aspect.ratio = 1) + KEY_BELOW +
+  # aligned to the plot's left edge: the key is about as wide as the square
+  theme(legend.location = "plot", legend.justification.bottom = "left")
 
 # BioFINDER-1 replication (a, two squares) and the Olink CSF study (b) in the first row,
 # amyloid-negative vs amyloid-positive (c, two squares) in the second: equal squares on a
-# 3-column grid so that they align, the last cell left empty.
+# 3-column grid so that they align, the last cell left empty. Each panel has a heading row
+# above it, which carries the panel letter; the fluid titles stay on the squares.
 rp <- make_repl(read_repl(input))
 am <- make_amyloid(input)
-rp[[1]] <- rp[[1]] + labs(tag = "a"); am[[1]] <- am[[1]] + labs(tag = "c")
-s_fig <- wrap_plots(rp, s_a, am, plot_spacer(), design = "AAB\nCCD") &
+hdr <- function(txt, tag) wrap_elements(full = grid::textGrob(txt,
+  gp = grid::gpar(fontsize = 7, fontfamily = FIG_FAMILY))) + labs(tag = tag)
+s_fig <- wrap_plots(rp, s_a, am, plot_spacer(),
+                    hdr("Replication in BioFINDER-1", "a"),
+                    hdr("External replication in the Olink CSF study", "b"),
+                    hdr("Genetic effects by amyloid status", "c"),
+                    design = "EEF\nAAB\nGG#\nCCD", heights = c(0.06, 1, 0.06, 1)) &
   theme_pgd() & theme(plot.tag = element_text(size = 8, face = "bold"))
 save_fig(s_fig, file.path(out, "figures"), "09_supp_replication", 140, dpi = 350, raster_device = "ragg",
          max_h_mm = FIG_H_MAX_SUPP_MM)

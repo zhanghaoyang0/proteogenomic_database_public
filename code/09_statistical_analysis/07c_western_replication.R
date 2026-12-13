@@ -149,11 +149,11 @@ setorder(res, -is_cis, gene, cs_key)
 fwrite(res[, .(cs_key, protein_assay, gene, uniprot_id, is_cis, novelty, bf1_status,
                western_gene = w_gene, western_olink_id = w_olink_id, accession, tested_snp,
                tested_pip_rank, beta_bf2, beta_western, p_western, western_status,
-               western_cs_min_p)], OUT)
+               western_cs_min_p, s1_cs_fingerprint = cs_fingerprint(s1))], OUT)
 if (!file.exists(OUT)) stop("not written: ", OUT)
 # na.strings: as in 07b, so an unchanged S1 is rewritten byte-identical
 s1_new <- add_western(fread(S1, na.strings = c("", "NA")), OUT)
-if (is.null(s1_new)) stop("07c credible sets missing from S1: rerun 07c after 06")
+if (is.null(s1_new)) stop("07c results were made from other credible sets than S1 (S1 changed during the run?)")
 fwrite(s1_new, S1)
 
 res[, `:=`(tier = sub(":.*", "", novelty), bf1_testable = !startsWith(bf1_status, "not"))]

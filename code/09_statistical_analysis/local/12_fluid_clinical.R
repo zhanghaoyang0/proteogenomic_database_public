@@ -4,7 +4,7 @@
 # with a 10a signal outside APOE +- 1 Mb, in CU participants with both measurements:
 #   joint model  y ~ CSF + plasma + covariates   -> d = beta_CSF - beta_plasma, z_pheno
 #   separate     y ~ CSF + covariates, y ~ plasma + covariates (same participants)
-# Outcomes (lib/local_outcomes.R, as 11a/11c): HV, ILV and the thickness composites at the
+# Outcomes (lib/local_outcomes.R, as 11a/11c): HV, LV and AD-signature thickness at the
 # first MRI (lm) and x time (lmer, random intercept and slope); mPACC v3 x time (lmer);
 # time to AD-CI (Cox). Exposures are the GWAS-input INT levels. Covariates: age, sex,
 # APOE e4 carrier, mean_protein of both panels; education for mPACC and Cox.
@@ -66,7 +66,8 @@ brain <- merge(M$mri, ind, by = "sid")
 cog   <- merge(K$long[, .(sid, years, mpacc)], ind, by = "sid")
 cog   <- cog[sid %in% K$base[cu == TRUE, sid]]
 surv  <- merge(K$cu[!is.na(ad_ci), .(sid, t_years, ad_ci)], ind, by = "sid")   # NA: no baseline Abeta
-OUTCOMES <- M$measures[measure %in% c("primary", "thickness composite"), col]
+OUTCOMES <- M$measures[measure == "primary", col]   # HV, LV, AD-signature thickness (1208-N1)
+if (length(OUTCOMES) != 3) stop("expected 3 primary MRI outcomes, got: ", paste(OUTCOMES, collapse = ", "))
 message(sprintf("CU: %d with MRI and proteins (%d scans); %d with mPACC; %d in the AD-CI analysis (%d events)",
                 uniqueN(brain$sid), nrow(brain), uniqueN(cog$sid), nrow(surv), sum(surv$ad_ci)))
 
@@ -143,7 +144,7 @@ message(sprintf("fitted %d proteins in %.1f min", nrow(prot), as.numeric(difftim
 
 # ---- checks -----------------------------------------------------------------------------------
 # Every model of every outcome, not just the joint difference: the single-fluid models
-# feed 12b and 12c.
+# feed 12b.
 cover <- res[model != "joint" | term == "difference", .(N = uniqueN(gene)), by = .(analysis, outcome, model)]
 # Against the full grid of fits fit_protein() asks for: an outcome that failed for every
 # protein has no rows at all and would pass a check over `res` alone (code review

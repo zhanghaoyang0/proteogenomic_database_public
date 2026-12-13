@@ -10,6 +10,9 @@
 # call: novel = no reported cis-pQTL (A), known = a reported one; C is out. B proteins
 # have a reported cis-pQTL, so they are known here.
 # MAF comes from 10a (the paired sample), so it covers proteins assayed in both fluids.
+# Protein-altering share: 03b's definition, through member_csq() in lib/common.R; these
+# are cis signals, so each member's consequence is on the gene encoding the measured
+# protein (user, 2026-12-11, r072).
 #
 # Outputs: output/09e_novel_vs_known.csv, one row per metric, with the count (k) and
 # denominator (n) for proportions or the median (mean for pav_mean) for continuous
@@ -24,7 +27,7 @@
 # Usage: Rscript code/09_statistical_analysis/09e_novel_vs_known.R
 
 suppressPackageStartupMessages(library(data.table))
-source("code/09_statistical_analysis/lib/common.R")      # csq_class, COLOC_PP4
+source("code/09_statistical_analysis/lib/common.R")      # member_csq, COLOC_PP4
 source("code/09_statistical_analysis/lib/cs_signals.R")  # distinct_signals
 
 OUT_DIR <- "output"
@@ -35,12 +38,11 @@ HET  <- file.path(OUT_DIR, "10a_fluid_heterogeneity.csv")
 TIS  <- file.path(OUT_DIR, "04_protein_tissue_pair_evidence.csv.gz")
 FEAT <- file.path(OUT_DIR, "02_uniprot_feature_data.csv.gz")
 DRUG <- "info/bf_protein/drug_targets.tsv.gz"
-VEP  <- file.path(GWAS_BASE, "bf2/annotation/protein/variant_annotation.tsv.gz")
 MHC  <- "code/lib/mhc_hg19.range"
 OUT  <- file.path(OUT_DIR, "09e_novel_vs_known.csv")
 OUT_COV <- file.path(OUT_DIR, "09e_platform_coverage.csv")
 
-for (f in c(S1, CAND, NOV7, HET, TIS, FEAT, DRUG, VEP, MHC)) if (!file.exists(f)) stop("missing input: ", f)
+for (f in c(S1, CAND, NOV7, HET, TIS, FEAT, DRUG, MHC)) if (!file.exists(f)) stop("missing input: ", f)
 
 # ---- signals ------------------------------------------------------------------
 s1 <- fread(S1)
@@ -96,9 +98,8 @@ te <- sig[!startsWith(bf1_status, "not")]
 out$rep <- prop_row("bf1_replicated", "signal", te$bf1_status == "replicated", te$grp)
 
 # protein-altering share of each signal's PIP (03b's definition)
-vep <- unique(fread(VEP, select = c("SNP", "Consequence")), by = "SNP")
-mem <- s1[cs_key %chin% sig$cs_key, .(cs_key, snp, pip)]
-mem <- merge(mem, vep[, .(snp = SNP, csq = csq_class(Consequence))], by = "snp", all.x = TRUE)
+mem <- s1[cs_key %chin% sig$cs_key, .(cs_key, snp, pip, is_cis, ensembl_gene_id)]
+mem <- member_csq(mem)   # lib/common.R: cis on the target gene
 miss <- mem[is.na(csq), sum(pip)] / mem[, sum(pip)]
 if (miss > 0.01) stop(sprintf("%.1f%% of PIP mass has no VEP record", 100 * miss))
 mem[, w := pip / sum(pip), by = cs_key]

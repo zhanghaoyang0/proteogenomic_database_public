@@ -10,7 +10,7 @@
 #
 # Section 1: parse clumped files -> per-trait summary + clump lead sets.
 # Section 2: build unified SNP table (clump leads U finemap CS SNPs) -> VCF for VEP.
-# Section 3: VEP, run by 06_annotation.sbatch between Section 2 and 4.
+# Section 3: VEP (07_annotation_vep.sh), run between Section 2 and 4.
 # Section 4: read VEP output, fill is_cis, write final tables.
 #
 # Env vars:
@@ -163,7 +163,7 @@ vcf_lines <- c("##fileformat=VCFv4.2",
                "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO",
                vcf_body)
 
-# Idempotent: the sbatch runs this script twice (before and after VEP). Only
+# Idempotent: this script runs twice (before and after VEP). Only
 # (re)write the VCF and drop the VEP output when the variant set actually changed,
 # so the post-VEP pass keeps the fresh VEP result instead of nuking it. A changed
 # VCF invalidates any old VEP output (else we'd silently annotate a stale set).
@@ -178,13 +178,13 @@ if (vcf_unchanged) {
     message("Removed stale VEP output (VCF changed): ", vep_out)
   }
 }
-message("Now run VEP (06_annotation.sbatch does), then re-run this script for Section 4.")
+message("Now run VEP (07_annotation_vep.sh), then re-run this script for Section 4.")
 
 # ============================================================
 # Section 4: Read VEP output; fill is_cis; write final tables
 # ============================================================
 if (!file.exists(vep_out)) {
-  # The sbatch's post-VEP call sets REQUIRE_VEP=1: there a missing VEP output means
+  # The post-VEP call sets REQUIRE_VEP=1: there a missing VEP output means
   # VEP was skipped or failed, and exiting 0 would leave the old tables in place.
   if (Sys.getenv("REQUIRE_VEP") == "1") stop("VEP output not found after the VEP step: ", vep_out)
   message("VEP output not found: ", vep_out, " — skipping Section 4.")
@@ -221,11 +221,13 @@ if ("Extra" %in% names(vep_dt) && nrow(vep_dt)) {
 
 # Fill is_cis for clump-lead-only rows (NA, i.e. not from finemap). The clump-lead cis
 # rule lives in clump/06_collect_pqtl.R; take its flag rather than a second copy.
-if (use_protein_info && any(is.na(snp_dt$is_cis))) {
+if (use_protein_info) {
   pq <- fread(file.path(wb_info_dir, "bf_protein/clump_lead_pqtl.csv.gz"),
               select = c("cohort", "protein_assay", "SNP", "is_cis"))
   pq <- pq[, .(trait = paste0(cohort, "__", protein_assay), SNP, is_cis_pq = is_cis)]
   if (anyDuplicated(pq, by = c("trait", "SNP"))) stop("clump_lead_pqtl.csv.gz has duplicate (trait, SNP)")
+}
+if (use_protein_info && any(is.na(snp_dt$is_cis))) {
   need <- snp_dt[is.na(is_cis), .(trait, SNP)]
   miss <- need[!pq, on = c("trait", "SNP")]
   if (nrow(miss)) stop(nrow(miss), " clump leads are not in clump_lead_pqtl.csv.gz, e.g. ",
@@ -237,9 +239,14 @@ if (use_protein_info && any(is.na(snp_dt$is_cis))) {
 sig_counts <- snp_dt[, .(n_cs          = uniqueN(cs_id[!is.na(cs_id)]),
                          n_finemap_snp = uniqueN(SNP[!is.na(cs_id)])), by = trait]
 if (use_protein_info) {
-  lead_cis <- snp_dt[is_clump_lead == TRUE,
-                     .(n_lead_cis   = sum(is_cis %in% TRUE),
-                       n_lead_trans = sum(is_cis %in% FALSE)), by = trait]
+  # One count per clump lead, with the clump-lead table's flag: snp_dt has a row per
+  # credible-set membership, so a lead in two overlapping sets was counted twice
+  # (242 bf2 assays with cis + trans > n_lead; code review 2026-12-05 POST-04).
+  leads <- unique(snp_dt[is_clump_lead == TRUE, .(trait, SNP)])
+  leads <- pq[leads, on = c("trait", "SNP")]
+  if (anyNA(leads$is_cis_pq)) stop(sum(is.na(leads$is_cis_pq)), " clump leads have no cis/trans flag in ",
+                                   "clump_lead_pqtl.csv.gz -- rerun clump/06_collect_pqtl.R")
+  lead_cis <- leads[, .(n_lead_cis = sum(is_cis_pq), n_lead_trans = sum(!is_cis_pq)), by = trait]
   sig_counts <- merge(sig_counts, lead_cis, by = "trait", all = TRUE)
   message("Lead cis: ", sum(lead_cis$n_lead_cis), "  trans: ", sum(lead_cis$n_lead_trans))
 }
@@ -316,10 +323,37 @@ snp_anno <- cbind(snp_dt, vep_dt_uniq[match(snp_dt$SNP, vep_dt_uniq$Uploaded_var
                                       !"Uploaded_variation"])
 stopifnot(nrow(snp_anno) == nrow(snp_dt))
 # Every variant needs a VEP row. A VEP run killed part-way left NA consequences in a
-# table that was written anyway, and the sbatch never reran VEP once it existed.
+# table that was written anyway, and the pipeline never reran VEP once it existed.
 setDT(snp_anno)
 n_unannot <- uniqueN(snp_anno[is.na(Location), SNP])
 if (n_unannot) stop(n_unannot, " variants have no VEP row; delete ", vep_out, " and rerun VEP")
+
+# MAF of each (trait, SNP) in that trait's own GWAS sample, from its clean sumstats
+# (EA_FREQ). One read of two columns per trait; BF2 protein is 5,552 files of ~145 MB,
+# so the reads run in parallel on SLURM_CPUS_PER_TASK cores.
+clean_dir <- if (nchar(type_dir) > 0) file.path(gwas_dir, "clean", type_dir) else file.path(gwas_dir, "clean")
+want_by_trait <- split(snp_anno$SNP, snp_anno$trait)
+trait_maf <- function(tr) {
+  f <- file.path(clean_dir, paste0(tr, ".tsv.gz"))
+  if (!file.exists(f)) stop("clean sumstats missing for ", tr, ": ", f)
+  d <- fread(f, select = c("SNP", "EA_FREQ"), nThread = 1L)
+  d <- d[SNP %chin% want_by_trait[[tr]]]
+  if (anyDuplicated(d$SNP)) stop("duplicate SNP ids in ", f)
+  d[, .(trait = tr, SNP, MAF = pmin(EA_FREQ, 1 - EA_FREQ))]
+}
+n_cores <- as.integer(Sys.getenv("SLURM_CPUS_PER_TASK", "1"))
+maf_parts <- parallel::mclapply(names(want_by_trait), trait_maf, mc.cores = n_cores)
+bad <- which(vapply(maf_parts, function(x) !is.data.table(x), logical(1L)))
+if (length(bad)) stop("MAF read failed for ", names(want_by_trait)[bad[1L]], ": ", maf_parts[[bad[1L]]])
+maf_dt <- rbindlist(maf_parts)
+n_before <- nrow(snp_anno)
+snp_anno[maf_dt, on = c("trait", "SNP"), MAF := i.MAF]
+stopifnot(nrow(snp_anno) == n_before)
+n_absent <- nrow(snp_anno[!maf_dt, on = c("trait", "SNP")])
+if (n_absent) stop(n_absent, " (trait, SNP) rows not found in their clean sumstats")
+message(sprintf("MAF: %d rows from %d clean files; %d with EA_FREQ missing in the sumstats",
+                nrow(snp_anno), length(want_by_trait), sum(is.na(snp_anno$MAF))))
+
 fwrite(snp_anno, file.path(anno_dir, "variant_annotation.tsv.gz"), sep = "\t", na = "NA", compress = "gzip")
 message("Wrote variant_annotation.tsv.gz (", nrow(snp_anno), " rows)")
 file.remove(c(out_vcf, vep_out))

@@ -33,8 +33,10 @@ make_repl <- function(d) {
   one <- function(fl) {
     rf <- r[fluid_lab == fl]
     sf <- st[fluid_lab == fl]
-    keys <- setNames(sprintf('italic("%s")*":"~italic(r) == "%.2f"*","~"%.0f%%"',
-                             sf$cis_lab, sf$rho, sf$pct), as.character(sf$cis_lab))
+    # A share that rounds to 100% but is not 100% reads ">99%", so the key never claims all replicated.
+    pct_lab <- fifelse(sf$pct < 100 & round(sf$pct) == 100, ">99%", sprintf("%.0f%%", sf$pct))
+    keys <- setNames(sprintf('italic("%s")*":"~italic(r) == "%.2f"*","~"%s"',
+                             sf$cis_lab, sf$rho, pct_lab), as.character(sf$cis_lab))
     col <- FLUID_COL[[fl]]
     # BF1 on x: read left to right as "how did it hold up in BF1"; r is symmetric.
     ggplot(rf, aes(bf1_beta, bf2_beta)) +
@@ -62,8 +64,9 @@ make_repl <- function(d) {
 # BF2 effects in amyloid-negative vs amyloid-positive participants (Supplementary Fig. 1c),
 # from 10b_pqtl_context.csv, in the style of make_repl: one square per fluid, signed
 # effects, identity line, shape cis/trans, key below with r per class. APOE +- 1 Mb is left
-# out, as in 10b. The signals with an FDR-significant interaction are marked (named in the
-# caption, not on the plot).
+# out, as in 10b. Each square is titled with its fluid, as in a. The signals with an
+# FDR-significant interaction are marked in red and labelled with their protein, the label
+# below-right of the point (the empty side under the identity line) and kept inside the square.
 make_amyloid <- function(out_dir, fdr_max = 0.05) {
   f <- file.path(out_dir, "10b_pqtl_context.csv")
   if (!file.exists(f)) stop("Missing ", f, ": run code/09_statistical_analysis/local/10b first.")
@@ -79,7 +82,7 @@ make_amyloid <- function(out_dir, fdr_max = 0.05) {
     keys <- setNames(sprintf('italic("%s")*":"~italic(r) == "%.2f"', sf$cis_lab, sf$rho),
                      as.character(sf$cis_lab))
     col <- FLUID_COL[[fl]]
-    hit <- rf[fdr_int < fdr_max]
+    hit <- rf[fdr_int < fdr_max][, `:=`(lx = pmin(beta_neg + 0.5, lim - 0.9), ly = beta_pos - 0.65)]
     ggplot(rf, aes(beta_neg, beta_pos)) +
       geom_hline(yintercept = 0, linewidth = 0.2, colour = "grey70") +
       geom_vline(xintercept = 0, linewidth = 0.2, colour = "grey70") +
@@ -88,12 +91,14 @@ make_amyloid <- function(out_dir, fdr_max = 0.05) {
                  alpha = 0.7) +
       geom_point(data = hit, aes(shape = cis_lab), colour = "black", fill = "red3", size = 2,
                  stroke = 0.4, show.legend = FALSE) +
+      geom_segment(data = hit, aes(xend = lx, yend = ly), linewidth = 0.25, colour = "grey30") +
+      geom_text(data = hit, aes(lx, ly, label = gene), hjust = 0, vjust = 0.5, nudge_x = 0.04,
+                size = pt_size(6), family = FIG_FAMILY, colour = "grey10") +
       scale_shape_manual(values = c(cis = 24, trans = 21), labels = function(x) parse(text = keys[x]),
                          name = NULL, drop = FALSE,
                          guide = guide_legend(override.aes = list(size = 2.2, alpha = 1))) +
       coord_fixed(xlim = c(-lim, lim), ylim = c(-lim, lim)) +
-      # no fluid title: c sits under a, whose columns are titled CSF and Plasma
-      labs(title = NULL, x = expression("A" * beta * "-negative effect"),
+      labs(title = fl, x = expression("A" * beta * "-negative effect"),
            y = expression("A" * beta * "-positive effect")) +
       theme_bw(base_size = 7) +
       theme(panel.grid = element_blank(), axis.title = element_text(size = 7),

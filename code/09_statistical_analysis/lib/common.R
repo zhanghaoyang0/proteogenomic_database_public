@@ -35,6 +35,9 @@ assay_fluid <- function(tag) data.table::fcase(
 # trans-pQTL hotspot: a locus acting on >= this many distinct trans-target proteins
 # within one fluid (01b_hotspot_data.R defines the loci, lib/hotspot_panels.R draws them).
 HOTSPOT_MIN <- 5
+# Disease classes that are not one ICD-10 chapter (code/06_external_data/finngen_reclass.R): left out of the
+# per-category comparisons (05c figures, main.qmd), which compare organ systems (user, r075).
+NON_CHAPTER_CLASSES <- c("Multiple chapters", "No ICD-10 code")
 
 # APOE (hg19 chr19:45,409,011-45,412,650) +- 1 Mb; rs429358 sits at 45,411,941. A signal
 # here can take an effect from e4, which drives both AD pathology and many proteins.
@@ -113,14 +116,27 @@ check_finemap_cs <- function(cs, kept, fm_dir,
   invisible(TRUE)
 }
 
+# Fingerprint of S1's credible sets: every cs_key with its variants. cs_id numbers are reused
+# when fine-mapping reruns, so a cs_key alone can name another set and take over its novelty
+# or Western call (code review 2026-12-05 PGD-02). 07b and 07c store the fingerprint of the S1
+# they ran on; add_novelty and add_western use their calls only while S1 still has it.
+cs_fingerprint <- function(s1) {
+  x <- unique(data.table::as.data.table(s1)[, .(cs_key, snp)])
+  data.table::setorder(x, cs_key, snp)
+  digest::digest(paste(x$cs_key, x$snp, collapse = "\n"), algo = "md5", serialize = FALSE)
+}
+same_cs <- function(file_dt, s1) "s1_cs_fingerprint" %in% names(file_dt) &&
+  all(file_dt$s1_cs_fingerprint == cs_fingerprint(s1))
+
 # S1 with 07b's per-credible-set novelty call (07_novelty_credible_sets.csv.gz) as columns,
 # in S1's final row order. Both 06 (when it rebuilds S1) and 07b (after its scan) fold it
 # in, so running 06 alone keeps the columns (r019 lost them). NULL when the file is
-# missing or leaves a credible-set lead without a call: the credible sets changed since
-# 07b ran, so 07b has to run again.
+# missing or was made from other credible sets (cs_fingerprint): 07b has to run again.
 add_novelty <- function(s1, novelty_file) {
   if (!file.exists(novelty_file)) return(NULL)
-  add <- data.table::fread(novelty_file, na.strings = c("", "NA"))[, .(
+  nov <- data.table::fread(novelty_file, na.strings = c("", "NA"))
+  if (!same_cs(nov, s1)) return(NULL)
+  add <- nov[, .(
     cs_key, novelty, novelty_resolution, novelty_ref_study = ref_study,
     novelty_ref_rsid = ref_best_rsid, novelty_ref_r2 = ref_best_r2,
     novelty_primary_cis)]   # primary cis association call; NA for secondary cis and trans
@@ -141,11 +157,13 @@ add_novelty <- function(s1, novelty_file) {
 # 07c). Only the distinct CSF signals were tested, so plasma sets, duplicates of a distinct
 # set and trans sets above the study-wide threshold stay NA. western_snp is the variant
 # tested (the lead, or the next credible-set variant Western has); western_beta is aligned
-# to S1's effect allele. NULL when the file is missing or names a credible set S1 lacks:
-# the credible sets changed since 07c ran, so 07c has to run again.
+# to S1's effect allele. NULL when the file is missing or was made from other credible sets
+# (cs_fingerprint; this also catches newly eligible sets): 07c has to run again.
 add_western <- function(s1, western_file) {
   if (!file.exists(western_file)) return(NULL)
-  add <- data.table::fread(western_file, na.strings = c("", "NA"))[, .(
+  wst <- data.table::fread(western_file, na.strings = c("", "NA"))
+  if (!same_cs(wst, s1)) return(NULL)
+  add <- wst[, .(
     cs_key, western_status, western_snp = tested_snp, western_beta = beta_western,
     western_p = p_western, western_cs_min_p)]   # smallest Western P over the credible set
   if (anyDuplicated(add$cs_key)) stop("07c lists a credible set twice")
@@ -162,7 +180,7 @@ add_western <- function(s1, western_file) {
 }
 
 # VEP consequence (code/03_pqtl_mapping) -> one class per variant. Used by 03b and
-# 09e, so a protein-altering share means the same thing in both.
+# 09e through member_csq() below, so a protein-altering share means the same thing in both.
 # Most severe first; a variant takes the first class any of its terms falls in.
 CSQ_CLASS <- list(
   "Protein-altering" = c("stop_gained", "stop_lost", "start_lost", "frameshift_variant",
@@ -185,6 +203,35 @@ csq_class <- function(csq) {
     for (k in names(CSQ_CLASS)) if (any(t %in% CSQ_CLASS[[k]])) return(k)
     "Other"
   }, "")
+}
+
+# Consequence class of each credible-set member (03b, 09e; user, 2026-12-11, handoff r072).
+# - trans member: VEP's one picked consequence (06_annotation, --pick), on whichever gene.
+# - cis member: the consequence on the gene that encodes the measured protein (the assay's
+#   ensembl_gene_id), from the per-gene VEP table (06b_annotation_per_gene, --per_gene,
+#   same --pick_order). The single pick can fall on a neighbouring gene, and a missense
+#   there does not change the measured protein. No consequence on that gene (no target
+#   transcript within VEP's 5 kb) -> "Intergenic".
+# A member with no VEP record at all gets NA; callers check the PIP share without one.
+# d: one row per member, with snp, is_cis and ensembl_gene_id. Returns d with csq added.
+VEP_PICK     <- file.path(GWAS_BASE, "bf2/annotation/protein/variant_annotation.tsv.gz")
+VEP_PER_GENE <- file.path(GWAS_BASE, "bf2/annotation/protein/variant_annotation_per_gene.tsv.gz")
+member_csq <- function(d) {
+  for (f in c(VEP_PICK, VEP_PER_GENE)) if (!file.exists(f)) stop("missing VEP table: ", f)
+  pick <- unique(data.table::fread(VEP_PICK, select = c("SNP", "Consequence")), by = "SNP")
+  pg <- data.table::fread(VEP_PER_GENE, select = c("SNP", "Gene", "Consequence"))
+  if (anyDuplicated(pg, by = c("SNP", "Gene"))) stop("per-gene VEP table repeats a SNP x gene")
+  n0 <- nrow(d)
+  d <- merge(d, pick[, .(snp = SNP, csq_pick = csq_class(Consequence))], by = "snp", all.x = TRUE)
+  d <- merge(d, pg[, .(snp = SNP, ensembl_gene_id = Gene, csq_target = csq_class(Consequence))],
+             by = c("snp", "ensembl_gene_id"), all.x = TRUE)
+  if (nrow(d) != n0) stop("member_csq changed the member count: ", n0, " -> ", nrow(d))
+  d[, in_pg := snp %chin% pg$SNP]
+  d[, csq := data.table::fifelse(is_cis, data.table::fifelse(in_pg, data.table::fcoalesce(csq_target, "Intergenic"),
+                                                             NA_character_),
+                                 csq_pick)]
+  d[, c("csq_pick", "csq_target", "in_pg") := NULL]
+  d[]
 }
 
 # One spelling for a UniProt ID list: "P29459;P29460", "P29459_P29460" and

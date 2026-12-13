@@ -3,12 +3,16 @@
 # tier A for every BioFINDER-2 credible set, against the reference sentinel lists
 # built by 07a_novelty_refs.R.
 #
-#   CSF    vs Cruchaga et al. CSF SomaScan 7k (N=3,506) and Western et al. 2026 CSF
-#             Olink Explore HT (N=2,524), pooled: assayed or reported by either counts
+#   CSF    vs Cruchaga et al. CSF SomaScan 7k (N=3,506), Western et al. 2026 CSF
+#             Olink Explore HT (N=2,524), Hansson et al. 2023 CSF Olink Proseek (N=1,591,
+#             BioFINDER-1) and Yi et al. 2024 CSF SomaScan 1.3k (N=816), pooled: assayed
+#             or reported by any counts (the last two since 2026-12-08, handoff r068)
 #   Plasma vs UKB-PPP plasma Olink 3k        (N=54,219)
 #
-# Western 2026 lists index pQTLs only, so at its loci a secondary signal of ours can look
-# unreported (trans, read per locus); cis is read per protein, where this does not matter.
+# Western 2026 and Hansson list index pQTLs only, and Yi's leads are one per 1 Mb (07a), so
+# at their loci a secondary signal of ours can look unreported (trans, read per locus); cis
+# is read per protein, where this does not matter.
+# ref_name is the platform (Olink, SomaScan), not the study: 09e compares the platforms.
 #
 # The two arms are not symmetric and must not be read as if they were. UKB-PPP is 34x
 # our plasma N on the same platform family and used a stricter threshold, so plasma is
@@ -49,7 +53,9 @@ R2_MATCH <- 0.8   # UKB-PPP's LD threshold for "same signal"
 
 for (f in c(S1, KEPT, ANNOT, file.path(REF_DIR, c("ukbppp_panel.csv", "ukbppp_sentinels.csv",
                                             "cruchaga_panel.csv", "cruchaga_sentinels.csv",
-                                            "western_olink_panel.csv", "western_olink_sentinels.csv"))))
+                                            "western_olink_panel.csv", "western_olink_sentinels.csv",
+                                            "hansson_panel.csv", "hansson_sentinels.csv",
+                                            "yi_panel.csv", "yi_sentinels.csv"))))
   if (!file.exists(f)) stop("missing input: ", f)
 if (!file.exists(paste0(BFILE, ".bim"))) stop("missing LD panel: ", BFILE)
 dir.create(TMP_DIR, showWarnings = FALSE, recursive = TRUE)
@@ -80,6 +86,10 @@ cr_panel <- split_uniprot(fread(file.path(REF_DIR, "cruchaga_panel.csv")))
 cr_sent  <- split_uniprot(fread(file.path(REF_DIR, "cruchaga_sentinels.csv")))
 wo_panel <- split_uniprot(fread(file.path(REF_DIR, "western_olink_panel.csv")))
 wo_sent  <- split_uniprot(fread(file.path(REF_DIR, "western_olink_sentinels.csv")))
+ha_panel <- split_uniprot(fread(file.path(REF_DIR, "hansson_panel.csv")))
+ha_sent  <- split_uniprot(fread(file.path(REF_DIR, "hansson_sentinels.csv")))
+yi_panel <- split_uniprot(fread(file.path(REF_DIR, "yi_panel.csv")))
+yi_sent  <- split_uniprot(fread(file.path(REF_DIR, "yi_sentinels.csv")))
 
 # A complex is matched as one assay against UKB-PPP (same Olink platform), but the
 # two UKB tables write it differently: the panel (ST3) as "P29459;P29460", sometimes
@@ -97,16 +107,22 @@ ref <- rbind(
               ref_pos = pos_hg19, ref_cis_trans = cis_trans)],
   wo_sent[, .(fluid = "CSF", ref_name = "Olink", uniprot_id, ref_rsid = rsid, ref_chr = chr,
               ref_pos = pos_hg19, ref_cis_trans = cis_trans)],
+  ha_sent[, .(fluid = "CSF", ref_name = "Olink", uniprot_id, ref_rsid = rsid, ref_chr = chr,
+              ref_pos = pos_hg19, ref_cis_trans = cis_trans)],
+  yi_sent[, .(fluid = "CSF", ref_name = "SomaScan", uniprot_id, ref_rsid = rsid, ref_chr = chr,
+              ref_pos = pos_hg19, ref_cis_trans = cis_trans)],
   uk_sent[, .(fluid = "Plasma", ref_name = "UKB-PPP", uniprot_id, ref_rsid = rsid, ref_chr = chr,
               ref_pos = pos_hg19, ref_cis_trans = cis_trans)])
 ref[ref_rsid == "", ref_rsid := NA_character_]
 
 panel <- rbind(cr_panel[, .(fluid = "CSF", ref_name = "SomaScan", uniprot_id)],
                wo_panel[, .(fluid = "CSF", ref_name = "Olink", uniprot_id)],
+               ha_panel[, .(fluid = "CSF", ref_name = "Olink", uniprot_id)],
+               yi_panel[, .(fluid = "CSF", ref_name = "SomaScan", uniprot_id)],
                uk_panel[, .(fluid = "Plasma", ref_name = "UKB-PPP", uniprot_id)])
 panel <- unique(panel[!is.na(uniprot_id) & uniprot_id != ""])
 
-ref_study <- c(CSF = "Cruchaga CSF SomaScan 7k + Western CSF Olink HT",
+ref_study <- c(CSF = "Cruchaga CSF SomaScan 7k + Western CSF Olink HT + Hansson CSF Olink Proseek + Yi CSF SomaScan 1.3k",
                Plasma = "UKB-PPP plasma Olink 3k")
 sent[, ref_study := ref_study[fluid]]
 # The accession(s) each credible set is looked up under. Plasma: the whole complex,
@@ -290,11 +306,20 @@ refs <- unique(pcand[ref_rsid %in% panel_ids, ref_rsid])
 sig_f <- file.path(TMP_DIR, "07b_sig_snps.txt"); sig_i <- file.path(TMP_DIR, "07b_sig_index.txt")
 sig_prefix <- file.path(TMP_DIR, "07b_sig_ld")
 writeLines(unique(c(sig_snps$snp, refs)), sig_f); writeLines(refs, sig_i)
+# A reference sentinel and a significant variant each lie within WINDOW of the lead, so
+# they can be up to 2 x WINDOW apart (credible-set members possibly more); a 1 Mb PLINK
+# window dropped such pairs even at r2 = 1 (code review 2026-12-05 PGD-01). Size it from
+# the farthest pair tested.
+span <- function(id) { p <- bim$pos[match(id, bim$rsid)]; list(lo = min(p, na.rm = TRUE), hi = max(p, na.rm = TRUE)) }
+rr <- merge(pcand[ref_rsid %in% refs, span(ref_rsid), by = cs_key],
+            sig_snps[snp %in% bim$rsid, span(snp), by = cs_key], by = "cs_key")
+ld_kb <- max(1000, ceiling(rr[, max(hi.x - lo.y, hi.y - lo.x)] / 1000) + 1)
+message("LD window for the significant-variant pairs: ", ld_kb, " kb")
 unlink(paste0(sig_prefix, c(".ld", ".log")))
 status <- system2("bash", c("-lc", shQuote(paste(
   "module load PLINK/1.9b_6.21-x86_64 >/dev/null 2>&1;",
   "plink --bfile", BFILE, "--extract", sig_f, "--ld-snp-list", sig_i,
-  "--r2 --ld-window-kb 1000 --ld-window 999999 --ld-window-r2", R2_MATCH, "--out", sig_prefix))),
+  "--r2 --ld-window-kb", ld_kb, "--ld-window 999999 --ld-window-r2", R2_MATCH, "--out", sig_prefix))),
   stdout = NULL, stderr = NULL)
 if (status != 0 || !file.exists(paste0(sig_prefix, ".ld")))
   stop("plink --r2 (significant variants) failed (exit ", status, "); see ", sig_prefix, ".log")
@@ -326,6 +351,7 @@ cols <- c("cs_key", "fluid", "signal", "protein_assay", "gene", "ensembl_gene_id
           "ref_assayed_by", "ref_protein_cis_by", "ref_best_study",
           "is_primary_cis", "novelty_primary_cis", "primary_ref_rsid")
 res <- out[, ..cols]
+res[, s1_cs_fingerprint := cs_fingerprint(s1)]   # the S1 these calls belong to (add_novelty)
 fwrite(res, file.path(OUT_DIR, "07_novelty_credible_sets.csv.gz"))
 
 # The manuscript-facing table: counts by fluid x cis/trans x tier, in the single
@@ -355,7 +381,7 @@ setorder(summ, fluid, signal, resolution, tier)
 # field as "" would make fwrite quote it, so S1 changed on every first 07b run (r023).
 s1_new <- add_novelty(fread(S1, na.strings = c("", "NA")),
                       file.path(OUT_DIR, "07_novelty_credible_sets.csv.gz"))
-if (is.null(s1_new)) stop("some S1 credible-set leads did not receive a novelty call")
+if (is.null(s1_new)) stop("novelty calls do not cover S1 or were made from other credible sets (S1 changed during the run?)")
 fwrite(s1_new, S1)
 
 for (f in "07_novelty_credible_sets.csv.gz") {

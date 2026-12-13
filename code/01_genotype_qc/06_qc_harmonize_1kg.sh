@@ -14,6 +14,7 @@ DATASET="${DATASET:-$(basename "${GENO_DIR}" | sed 's/_geno$//')}"
 OUT_PREFIX="${OUT_PREFIX:-${OUT_DIR}/${DATASET}_hg19}"
 
 REF_BIM_1KG="${REF_BIM_1KG:-$HOME/db/shared_data/ref_geno/1kg_v3/EUR.bim}"
+REF_AFREQ_1KG="${REF_AFREQ_1KG:-$HOME/db/shared_data/ref_geno/1kg_v3/EUR.afreq}"
 HIGH_LD_RANGE="${HIGH_LD_RANGE:-$HOME/db/shared_data/ref_geno/1kg_v3/highld_hg19.range}"
 CHAIN_HG38_TO_HG19="${CHAIN_HG38_TO_HG19:-$HOME/db/shared_data/ref_geno/liftover/hg38ToHg19.over.chain.gz}"
 LIFTOVER="${LIFTOVER:-$HOME/soft/liftOver}"
@@ -21,6 +22,7 @@ KEY_CSV="${KEY_CSV:-$HOME/db/secure_data/bf/pheno/clean/${DATASET}_sid_iid.csv}"
 MAKE_KEY_SCRIPT="${MAKE_KEY_SCRIPT:-${SCRIPT_DIR}/03_make_genetic_key.R}"
 SEX_EXCLUDE="${SEX_EXCLUDE:-$HOME/db/secure_data/bf/array/sex_check/${DATASET}_sex_exclude.txt}"
 NO_PHENO_EXCLUDE="${NO_PHENO_EXCLUDE:-$HOME/db/secure_data/bf/pheno/clean/${DATASET}_iid_no_pheno.txt}"
+FLAGGED_EXCLUDE="${FLAGGED_EXCLUDE:-$HOME/db/secure_data/bf/pheno/clean/${DATASET}_iid_flagged.txt}"
 
 THREADS="${THREADS:-4}"
 MEM_MB="${MEM_MB:-12000}"
@@ -101,6 +103,16 @@ check_inputs() {
     exit 1
   }
 
+  [[ -s "${REF_AFREQ_1KG}" ]] || {
+    echo "ERROR: missing 1KG EUR allele frequencies: ${REF_AFREQ_1KG}" >&2
+    echo "       make it with: plink2 --bfile ${REF_BIM_1KG%.bim} --freq cols=+pos --out ${REF_BIM_1KG%.bim}" >&2
+    exit 1
+  }
+  head -n 1 "${REF_AFREQ_1KG}" | tr '\t' '\n' | grep -qx POS || {
+    echo "ERROR: ${REF_AFREQ_1KG} has no POS column; remake it with --freq cols=+pos" >&2
+    exit 1
+  }
+
   [[ -s "${HIGH_LD_RANGE}" ]] || {
     echo "ERROR: missing high-LD range file: ${HIGH_LD_RANGE}" >&2
     exit 1
@@ -124,14 +136,19 @@ liftover_to_hg19() {
       --memory "${MEM_MB}" \
       --out "${TMP_DIR}/topmed_lifted_hg19" \
       > "${LOG_DIR}/02_standardize_hg19_input.log" 2>&1
+    : > "${TMP_DIR}/topmed_hg19.reverse_strand.ids"
     return 0
   fi
 
   echo "==> Step 1: lift hg38 positions to hg19..."
 
+  # BED6 with strand: liftOver reports "-" for a variant in a region whose orientation
+  # differs between the builds. Its alleles are then on the other strand in hg19, which
+  # build_manifest must know: an A/T or C/G SNP looks the same on both strands, so its
+  # letters cannot show it (code review 2026-12-05 GWAS-01; issues/gwas_full_rerun R1).
   awk 'BEGIN{OFS="\t"} !/^#/ {
     c=$1; sub(/^chr/,"",c);
-    print "chr" c, $2 - 1, $2, $3
+    print "chr" c, $2 - 1, $2, $3, 0, "+"
   }' "${INPUT_PREFIX}.pvar" > "${TMP_DIR}/topmed_hg38.bed"
 
   "${LIFTOVER}" \
@@ -145,6 +162,18 @@ liftover_to_hg19() {
     c=$1; sub(/^chr/,"",c);
     print $4, c, $3
   }' "${TMP_DIR}/topmed_hg19.bed" > "${TMP_DIR}/topmed_hg19.update_chr_pos"
+
+  awk '$6 == "-" {print $4}' "${TMP_DIR}/topmed_hg19.bed" > "${TMP_DIR}/topmed_hg19.reverse_strand.ids"
+  awk 'NF < 6 {bad++} END {exit bad > 0}' "${TMP_DIR}/topmed_hg19.bed" || {
+    echo "ERROR: liftOver output has no strand column: ${TMP_DIR}/topmed_hg19.bed" >&2
+    exit 1
+  }
+  # Thousands of variants map to the reverse strand; none means the strand was lost, and
+  # the A/T and C/G SNPs among them would be mis-oriented again.
+  local n_rev
+  n_rev=$(wc -l < "${TMP_DIR}/topmed_hg19.reverse_strand.ids")
+  echo "    lifted to the reverse strand: ${n_rev} variants"
+  [[ "${n_rev}" -gt 0 ]] || { echo "ERROR: no variant lifted to the reverse strand; liftOver strand lost?" >&2; exit 1; }
 
   awk 'BEGIN{OFS="\t"} $2 ~ /^([1-9]|1[0-9]|2[0-2])$/ {print}' \
     "${TMP_DIR}/topmed_hg19.update_chr_pos" \
@@ -176,7 +205,9 @@ build_manifest() {
     "${REPORT_DIR}" \
     "${RAW_REPORT_DIR}" \
     "${PAL_MAF_MAX}" \
-    "${KEEP_STRAND_FLIP}" <<'RSCRIPT'
+    "${KEEP_STRAND_FLIP}" \
+    "${TMP_DIR}/topmed_hg19.reverse_strand.ids" \
+    "${REF_AFREQ_1KG}" <<'RSCRIPT'
 suppressPackageStartupMessages(library(data.table))
 
 args <- commandArgs(trailingOnly = TRUE)
@@ -186,6 +217,9 @@ report_dir <- args[[3]]
 raw_report_dir <- args[[4]]
 pal_maf_max <- as.numeric(args[[5]])
 keep_strand <- as.logical(as.integer(args[[6]]))
+rev_file <- args[[7]]
+ref_afreq <- args[[8]]
+if (!file.exists(rev_file)) stop("missing reverse-strand list: ", rev_file)
 
 comp <- function(x) chartr("ACGT", "TGCA", toupper(x))
 canon_chr <- function(x) sub("^chr", "", as.character(x), ignore.case = TRUE)
@@ -194,16 +228,26 @@ allele_pair <- function(a, b) paste(pmin(a, b), pmax(a, b), sep = "/")
 tgt <- fread(cmd = paste("grep -v '^##'", shQuote(pvar_file)))
 setnames(tgt, c("#CHROM", "POS", "ID", "REF", "ALT"), c("CHR", "POS", "TOPMED_ID", "TOPMED_REF", "TOPMED_ALT"))
 tgt[, TOPMED_MAF := suppressWarnings(as.numeric(sub(".*MAF=([^;]+).*", "\\1", INFO)))]
+tgt[, TOPMED_AF := suppressWarnings(as.numeric(sub("^(.*;)?AF=([^;]+).*$", "\\2", INFO)))]   # ALT frequency
 tgt <- tgt[, .(
   CHR = canon_chr(CHR),
   POS = as.integer(POS),
   TOPMED_ID = as.character(TOPMED_ID),
   TOPMED_REF = toupper(TOPMED_REF),
   TOPMED_ALT = toupper(TOPMED_ALT),
-  TOPMED_MAF = TOPMED_MAF
+  TOPMED_MAF = TOPMED_MAF,
+  TOPMED_AF = TOPMED_AF
 )]
 tgt[, target_key_hg19 := paste(CHR, POS, TOPMED_REF, TOPMED_ALT, sep = ":")]
 tgt[, topmed_allele_pair := allele_pair(TOPMED_REF, TOPMED_ALT)]
+# A SNP lifted to the reverse strand has its hg19 letters complemented; matched on the
+# hg38 letters an A/T or C/G one was taken as same or swapped and kept the hg38 letter
+# (GWAS-01). Indels keep their letters: complementing does not give their hg19 form.
+rev_ids <- readLines(rev_file)
+tgt[, reverse_strand := TOPMED_ID %in% rev_ids & nchar(TOPMED_REF) == 1L & nchar(TOPMED_ALT) == 1L]
+tgt[, `:=`(REF19 = fifelse(reverse_strand, comp(TOPMED_REF), TOPMED_REF),
+           ALT19 = fifelse(reverse_strand, comp(TOPMED_ALT), TOPMED_ALT))]
+message("SNPs lifted to the reverse strand: ", sum(tgt$reverse_strand), " (", sum(tgt$reverse_strand & tgt$topmed_allele_pair %in% c("A/T", "C/G")), " A/T or C/G)")
 tgt[, palindromic := topmed_allele_pair %in% c("A/T", "C/G")]
 # Drop only when MAF is known and high; unknown MAF → keep (conservative for ADNI / odd INFO)
 tgt[, palindromic_high_maf := palindromic & !is.na(TOPMED_MAF) & TOPMED_MAF > pal_maf_max]
@@ -222,12 +266,13 @@ ref[, ref_pos_n := .N, by = .(CHR, POS)]
 
 m <- merge(tgt, ref, by = c("CHR", "POS"), all.x = TRUE, allow.cartesian = TRUE)
 
+# Matched on the hg19-strand letters (REF19/ALT19); status names are relative to them.
 m[, allele_status := fcase(
   is.na(RSID), "not_in_1kg",
-  TOPMED_REF == KG_A1 & TOPMED_ALT == KG_A2, "same",
-  TOPMED_REF == KG_A2 & TOPMED_ALT == KG_A1, "swapped",
-  comp(TOPMED_REF) == KG_A1 & comp(TOPMED_ALT) == KG_A2, "strand_flip_same",
-  comp(TOPMED_REF) == KG_A2 & comp(TOPMED_ALT) == KG_A1, "strand_flip_swapped",
+  REF19 == KG_A1 & ALT19 == KG_A2, "same",
+  REF19 == KG_A2 & ALT19 == KG_A1, "swapped",
+  comp(REF19) == KG_A1 & comp(ALT19) == KG_A2, "strand_flip_same",
+  comp(REF19) == KG_A2 & comp(ALT19) == KG_A1, "strand_flip_swapped",
   default = "mismatch"
 )]
 
@@ -263,7 +308,7 @@ setcolorder(m, c(
   "TOPMED_REF", "TOPMED_ALT", "KG_A1", "KG_A2", "TOPMED_MAF",
   "new_REF", "new_ALT",
   "target_key_hg19", "topmed_allele_pair", "kg_allele_pair",
-  "allele_status", "palindromic", "palindromic_high_maf",
+  "allele_status", "palindromic", "palindromic_high_maf", "reverse_strand",
   "duplicate_topmed_id", "duplicate_rsid",
   "ref_pos_n", "keep_for_prs_mr", "drop_reason"
 ))
@@ -273,9 +318,12 @@ fwrite(m[keep_for_prs_mr == TRUE, .(TOPMED_ID)], file.path(raw_report_dir, "02_k
 fwrite(m[keep_for_prs_mr == TRUE & !is.na(RSID) & duplicate_rsid == FALSE, .(target_key_hg19, RSID)], file.path(raw_report_dir, "02_update_name_to_1kg_rsid.txt"), sep = "\t", col.names = FALSE)
 fwrite(m[keep_for_prs_mr == FALSE], file.path(raw_report_dir, "02_no_safe_1kg_rsid_mapping.tsv"), sep = "\t")
 
-# plink2 --update-alleles file: strand-flip BF2 letters to 1KG strand (both flip_same and flip_swapped)
+# plink2 --update-alleles file: complement the pgen's letters (still the hg38 ones) where
+# they are not on the 1KG strand: a reverse-strand SNP matched as same/swapped, or a
+# forward one matched as a strand flip (both: already on the 1KG strand).
+m[, needs_comp := xor(reverse_strand, allele_status %in% c("strand_flip_same", "strand_flip_swapped"))]
 flip_rows <- unique(
-  m[keep_for_prs_mr == TRUE & allele_status %in% c("strand_flip_same", "strand_flip_swapped")],
+  m[keep_for_prs_mr == TRUE & allele_status %in% aligned & needs_comp == TRUE],
   by = "target_key_hg19"
 )
 fwrite(
@@ -294,6 +342,34 @@ fwrite(
   ref_rows[, .(target_key_hg19, new_ref = KG_A1)],
   file.path(raw_report_dir, "02_ref_allele.txt"), sep = "\t", col.names = FALSE
 )
+
+# Frequency check where the letters cannot show a strand error: kept A/T and C/G SNPs with
+# 1KG EUR MAF 0.1-0.4. After alignment BF's frequency of KG_A2 must be near 1KG's, not near
+# 1 - it (GWAS-01: rs28451380, 1KG C 0.38, BF2 "C" 0.627). Stops if more than 1% of the
+# reverse-strand ones still look flipped.
+kgf <- fread(ref_afreq)
+setnames(kgf, sub("^#", "", names(kgf)))
+kgf <- kgf[, .(CHR = canon_chr(CHROM), POS = as.integer(POS), KG_REF = toupper(REF), KG_ALT = toupper(ALT),
+               KG_ALT_FREQ = as.numeric(ALT_FREQS))]
+pc <- m[keep_for_prs_mr == TRUE & palindromic == TRUE & allele_status %in% aligned & !is.na(TOPMED_AF),
+        .(TOPMED_ID, RSID, CHR, POS, KG_A1, KG_A2, reverse_strand, allele_status, TOPMED_AF)]
+pc <- merge(pc, kgf, by = c("CHR", "POS"))
+pc <- pc[KG_A2 %in% c(KG_REF, KG_ALT) & KG_A1 %in% c(KG_REF, KG_ALT)]
+pc[, bf_f2 := fifelse(allele_status %in% c("same", "strand_flip_same"), TOPMED_AF, 1 - TOPMED_AF)]
+pc[, kg_f2 := fifelse(KG_A2 == KG_ALT, KG_ALT_FREQ, 1 - KG_ALT_FREQ)]
+pc <- pc[pmin(kg_f2, 1 - kg_f2) >= 0.1 & pmin(kg_f2, 1 - kg_f2) <= 0.4]
+pc[, flipped := abs(bf_f2 - kg_f2) > 0.2 & abs(bf_f2 - (1 - kg_f2)) < 0.1]
+fc <- pc[, .(tested = .N, look_flipped = sum(flipped)), by = reverse_strand]
+fwrite(fc, file.path(report_dir, "02_palindrome_freq_check.tsv"), sep = "\t")
+fwrite(pc[flipped == TRUE, .(TOPMED_ID, RSID, CHR, POS, reverse_strand, bf_f2, kg_f2)],
+       file.path(raw_report_dir, "02_palindrome_freq_flipped.tsv"), sep = "\t")
+message("A/T or C/G frequency check (1KG MAF 0.1-0.4): ",
+        paste0(fifelse(fc$reverse_strand, "reverse strand ", "forward strand "), fc$look_flipped, "/", fc$tested,
+               " look flipped", collapse = "; "))
+rv <- fc[reverse_strand == TRUE]
+if (nrow(rv) && rv$look_flipped > 0.01 * rv$tested)
+  stop("reverse-strand A/T or C/G SNPs still look flipped: ", rv$look_flipped, "/", rv$tested,
+       " (see 02_palindrome_freq_flipped.tsv)")
 
 summary <- m[, .N, by = .(allele_status, drop_reason)]
 setorder(summary, allele_status, drop_reason)
@@ -417,22 +493,27 @@ run_key_filter() {
   # downstream file carries them. An empty list means none; a missing one is an error.
   # Samples whose sid is not in the phenotype table (03_make_genetic_key.R) leave
   # here too: they have no phenotype, and kept they only compete in het/KING.
+  # So do flagged samples (03_make_genetic_key.R).
   if [[ ! -f "${SEX_EXCLUDE}" ]]; then
     echo "ERROR: missing ${SEX_EXCLUDE} (run ${SCRIPT_DIR}/05_array_sex_check.sh)" >&2
     exit 1
   fi
-  if [[ ! -f "${NO_PHENO_EXCLUDE}" ]]; then
-    echo "ERROR: missing ${NO_PHENO_EXCLUDE} (run ${MAKE_KEY_SCRIPT})" >&2
-    exit 1
-  fi
+  local f
+  for f in "${NO_PHENO_EXCLUDE}" "${FLAGGED_EXCLUDE}"; do
+    if [[ ! -f "${f}" ]]; then
+      echo "ERROR: missing ${f} (run ${MAKE_KEY_SCRIPT})" >&2
+      exit 1
+    fi
+  done
   # FILENAME, not NR == FNR: with both lists empty, NR == FNR would read the key as
   # the drop list.
   awk 'FILENAME == ARGV[1] { x = $1; sub(/^0+/, "", x); if (x != "") drop[x] = 1; next }
        { y = $1; sub(/^0+/, "", y); if (!(y in drop)) print }' \
-    <(cat "${SEX_EXCLUDE}" "${NO_PHENO_EXCLUDE}") "${SAMPLE_QC_DIR}/bf2_key_iid.txt" > "${SAMPLE_QC_DIR}/bf2_key_iid.nosex.txt"
+    <(cat "${SEX_EXCLUDE}" "${NO_PHENO_EXCLUDE}" "${FLAGGED_EXCLUDE}") "${SAMPLE_QC_DIR}/bf2_key_iid.txt" > "${SAMPLE_QC_DIR}/bf2_key_iid.nosex.txt"
   mv "${SAMPLE_QC_DIR}/bf2_key_iid.nosex.txt" "${SAMPLE_QC_DIR}/bf2_key_iid.txt"
   echo "    sex-check exclusions: ${SEX_EXCLUDE} ($(grep -c . "${SEX_EXCLUDE}" || true) IIDs)"
   echo "    no phenotype-table sid: ${NO_PHENO_EXCLUDE} ($(grep -c . "${NO_PHENO_EXCLUDE}" || true) IIDs)"
+  echo "    externally flagged: ${FLAGGED_EXCLUDE} ($(grep -c . "${FLAGGED_EXCLUDE}" || true) IIDs)"
 
   awk '
     FILENAME == ARGV[1] {keep[$1] = 1; next}
@@ -469,7 +550,7 @@ run_key_filter() {
   local n_psam n_kept n_excl
   n_psam=$(awk 'NR > 1 {n++} END {print n + 0}' "${RAW_HARMONIZED_PREFIX}.psam")
   n_kept=$(wc -l < "${SAMPLE_QC_DIR}/bf2_key_keep.txt" | tr -d ' ')
-  n_excl=$(cat "${SEX_EXCLUDE}" "${NO_PHENO_EXCLUDE}" | grep -c . || true)
+  n_excl=$(cat "${SEX_EXCLUDE}" "${NO_PHENO_EXCLUDE}" "${FLAGGED_EXCLUDE}" | grep -c . || true)
   echo "    imputed samples ${n_psam}, kept ${n_kept}, exclusion lists ${n_excl} IIDs"
   if (( n_psam - n_kept > n_excl )); then
     echo "ERROR: $((n_psam - n_kept - n_excl)) or more imputed samples match neither the key nor an exclusion list. Check IID format vs ${KEY_CSV}." >&2

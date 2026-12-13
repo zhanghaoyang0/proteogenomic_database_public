@@ -8,8 +8,11 @@
 # credible set. Fluid specificity is 03's credible-set call (03_fluid_specificity_
 # credible_sets.csv), defined only for proteins assayed in both fluids.
 #
-# Consequence: VEP (code/03_pqtl_mapping, one picked consequence per variant), joined
-# by rsid; each variant takes the most severe class in CSQ_CLASS order.
+# Consequence: VEP (code/03_pqtl_mapping), joined by rsid, through member_csq() in
+# lib/common.R: a cis member takes its consequence on the gene encoding the measured
+# protein ("Intergenic" when it has none on that gene), a trans member VEP's one picked
+# consequence on any gene (user, 2026-12-11, r072). Each consequence takes the most severe
+# class in CSQ_CLASS order. The MHC is in (left out of the chromatin part only).
 #
 # Chromatin: Roadmap Epigenomics core 15-state ChromHMM, 127 epigenomes (hg19, as the
 # fine-mapping); URLs in ROADMAP_DIR/url.txt. Active regulatory = TssA, TssAFlnk, EnhG,
@@ -30,7 +33,6 @@ source("code/09_statistical_analysis/lib/common.R")
 source("code/09_statistical_analysis/lib/cs_signals.R")
 
 FM_DIR <- file.path(GWAS_BASE, "bf2/finemapping/protein")
-VEP_TSV <- file.path(GWAS_BASE, "bf2/annotation/protein/variant_annotation.tsv.gz")
 ROADMAP_DIR <- path.expand("~/db/shared_data/ref_geno/roadmap_chromhmm15")
 ACTIVE <- c("1_TssA", "2_TssAFlnk", "6_EnhG", "7_Enh")
 HALF_WIN <- 5e5
@@ -67,8 +69,7 @@ n_sig <- uniqueN(cs$cs_key)
 message("signals: ", n_sig, "; members: ", nrow(cs))
 
 # ---- VEP consequence ----------------------------------------------------------
-vep <- unique(fread(VEP_TSV, select = c("SNP", "Consequence")), by = "SNP")
-cs <- merge(cs, vep[, .(snp = SNP, csq = csq_class(Consequence))], by = "snp", all.x = TRUE)
+cs <- member_csq(cs)   # lib/common.R: cis on the target gene, trans as picked
 miss <- cs[is.na(csq), sum(pip)] / cs[, sum(pip)]
 message(sprintf("PIP mass without a VEP record: %.2f%%", 100 * miss))
 if (miss > 0.01) stop("more than 1% of PIP mass has no VEP record; rerun code/03_pqtl_mapping")

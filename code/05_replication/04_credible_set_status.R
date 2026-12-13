@@ -159,7 +159,10 @@ funnel = c(
 # most BF1 assays gained several hundred samples; three new BF1 panels; request r029):
 # 3,570 -> 3,588 measured, 3,456 -> 3,536 testable, 2,920 -> 3,110 replicated
 # (84.5% -> 88.0%).
-expected = c(submitted = 4033L, measured_in_bf1 = 3588L, testable = 3536L, replicated = 3110L)
+# Updated 2026-12-08 after the GWAS full rerun (issues/gwas_full_rerun; strand-aware lifts,
+# one flagged BF2 sample dropped, PCA rerun): 4,033 -> 4,020 submitted, 3,588 -> 3,578
+# measured, 3,536 -> 3,523 testable, 3,110 -> 3,106 replicated (88.0% -> 88.2%).
+expected = c(submitted = 4020L, measured_in_bf1 = 3578L, testable = 3523L, replicated = 3106L)
 if (!identical(as.integer(funnel), as.integer(expected))) {
   stop("replication funnel moved -- these numbers are published in Table 1\n",
        "  got:      ", paste(names(funnel), funnel, sep = "=", collapse = " "), "\n",

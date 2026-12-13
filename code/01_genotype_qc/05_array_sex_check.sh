@@ -2,7 +2,8 @@
 # Genetic vs reported sex for the BF1/BF2 arrays; writes the IIDs that
 # 06_qc_harmonize_1kg.sh drops in its key filter.
 #
-# Genetic sex: raw array chrX (the imputed pfiles are autosomes only), non-PAR hg19,
+# Genetic sex: raw array chrX (the imputed pfiles are autosomes only), non-PAR (BF1 array
+# hg19, BF2 array GRCh38: each its own PAR coordinates),
 # biallelic ACGT SNPs, MAF >= 0.05, missing <= 0.05; X het rate < 0.10 = M,
 # > 0.20 = F, between = ambiguous. Same rule as process_wgs/03_bf2_qc/03_bf2_apoe.sh.
 # Reported sex: PET export, Visit 0, gender_baseline_variable (0 = M, 1 = F),
@@ -29,11 +30,14 @@ w=$(mktemp -d)
 trap 'rm -rf "$w"' EXIT
 mkdir -p "$OUT"
 printf 'X\t60000\t2699520\tPAR1\nX\t154931043\t155260560\tPAR2\n' > "$w/par_hg19.bed"
+# BF2's raw array is GRCh38: its PARs, as process_wgs/03_bf2_qc/03_bf2_apoe.sh (the hg19
+# ones here kept GRCh38 PAR SNPs in the chrX count; found 2026-11-04)
+printf 'X\t10000\t2781479\tPAR1\nX\t155701382\t156030895\tPAR2\n' > "$w/par_hg38.bed"
 
 # SEX=NA so plink2 counts chrX as diploid for everyone (otherwise men's hets are zeroed).
-count_x() {  # count_x <cohort> <plink2 input args...>
-  local c=$1; shift
-  "$PLINK2" "$@" --psam "$w/$c.psam" --allow-extra-chr --chr X --exclude bed0 "$w/par_hg19.bed" \
+count_x() {  # count_x <cohort> <PAR bed> <plink2 input args...>
+  local c=$1 par=$2; shift 2
+  "$PLINK2" "$@" --psam "$w/$c.psam" --allow-extra-chr --chr X --exclude bed0 "$par" \
     --snps-only just-acgt --max-alleles 2 --maf 0.05 --geno 0.05 \
     --sample-counts --out "$w/$c" > "$w/$c.out" 2>&1 \
     || { grep -A3 '^Error' "$w/$c.out" | cut -c1-200 >&2; exit 1; }
@@ -46,12 +50,12 @@ count_x() {  # count_x <cohort> <plink2 input args...>
 # lab's QC'd 1546-sample raw/GRch37 pfile), so the lab's QC FAIL samples are checked too
 R1=$BF/array/bf1/raw/BioFINDER1RAWDATA/GSP_2018-054-biofinder
 { printf '#FID\tIID\tSEX\n'; awk '{print $1 "\t" $2 "\tNA"}' "$R1.fam"; } > "$w/bf1.psam"
-count_x bf1 --bed "$R1.bed" --bim "$R1.bim"
+count_x bf1 "$w/par_hg19.bed" --bed "$R1.bed" --bim "$R1.bim"
 
 # BF2 raw: bfile, no sex in the fam
 R2=$BF/array/bf2/raw/UB-2844_240229_PLINK_PCF_PLUS/1_BF-2_Genetic_Data
 { printf '#FID\tIID\tSEX\n'; awk '{print $1 "\t" $2 "\tNA"}' "$R2.fam"; } > "$w/bf2.psam"
-count_x bf2 --bed "$R2.bed" --bim "$R2.bim"
+count_x bf2 "$w/par_hg38.bed" --bed "$R2.bed" --bim "$R2.bim"
 
 "$PY" - "$w" "$OUT" "$BF" "$PET" <<'PY'
 import sys, pandas as pd

@@ -62,7 +62,7 @@ One folder per analysis step. Each folder has a README that lists its scripts.
 
 ## Figures and tables
 
-Supplementary Tables 1, 2 and 15 are assembled in the manuscript source from the
+Supplementary Tables 1, 2, 11 and 18 are assembled in the manuscript source from the
 outputs of the scripts listed.
 
 | Item | Content | Script that writes it |
@@ -72,29 +72,33 @@ outputs of the scripts listed.
 | Fig. 3 | Previously unreported CSF *cis*-pQTLs, *LRRC25* | [`09h_plot_novelty.R`](code/09_statistical_analysis/09h_plot_novelty.R) |
 | Fig. 4 | Cross-fluid effects and regulatory context | [`03c_plot_annotation.R`](code/09_statistical_analysis/03c_plot_annotation.R) |
 | Fig. 5 | Protein–disease associations | [`05c_plot.R`](code/09_statistical_analysis/05c_plot.R) |
-| Fig. 6 | Clinical associations of CSF and plasma levels | [`12e_plot_clinical_overview.R`](code/09_statistical_analysis/12e_plot_clinical_overview.R) |
+| Fig. 6 | Genetic and clinical differences between CSF and plasma | [`12e_plot_clinical_overview.R`](code/09_statistical_analysis/12e_plot_clinical_overview.R) |
+| Fig. 7 | Representative proteins across fluids | [`12e_plot_clinical_overview.R`](code/09_statistical_analysis/12e_plot_clinical_overview.R) |
 | Supplementary Fig. 1 | Replication across cohorts, studies and amyloid status | [`09h_plot_novelty.R`](code/09_statistical_analysis/09h_plot_novelty.R) |
 | Supplementary Fig. 2 | Protein features | [`02_protein_features.R`](code/09_statistical_analysis/02_protein_features.R) |
-| Supplementary Fig. 3 | Shared and single-fluid signals | [`03c_plot_annotation.R`](code/09_statistical_analysis/03c_plot_annotation.R) (panels from [`lib/paired_panels.R`](code/09_statistical_analysis/lib/paired_panels.R)) |
-| Supplementary Fig. 4 | Colocalization across tissues and cell types | [`04c_plot_tissue_context.R`](code/09_statistical_analysis/04c_plot_tissue_context.R) |
-| Supplementary Fig. 5 | Protein–disease support by category | [`05c_plot.R`](code/09_statistical_analysis/05c_plot.R) |
-| Supplementary Fig. 6 | Clinical associations of proteins in both fluids | [`12c_plot.R`](code/09_statistical_analysis/12c_plot.R) |
+| Supplementary Fig. 3 | Cross-fluid effects of the *trans*-pQTL hotspots | [`14b_plot_trans_hotspot_effects.R`](code/09_statistical_analysis/14b_plot_trans_hotspot_effects.R) (data from [`14a_trans_hotspot_effects.R`](code/09_statistical_analysis/14a_trans_hotspot_effects.R)) |
+| Supplementary Fig. 4 | Shared and single-fluid signals | [`03c_plot_annotation.R`](code/09_statistical_analysis/03c_plot_annotation.R) (panels from [`lib/paired_panels.R`](code/09_statistical_analysis/lib/paired_panels.R)) |
+| Supplementary Fig. 5 | Colocalization across tissues and cell types | [`04c_plot_tissue_context.R`](code/09_statistical_analysis/04c_plot_tissue_context.R) |
+| Supplementary Fig. 6 | Protein–disease support by category | [`05c_plot.R`](code/09_statistical_analysis/05c_plot.R) |
 | Supplementary Table 1 | Discovery and replication counts | [`01a_pqtl_data.R`](code/09_statistical_analysis/01a_pqtl_data.R) |
 | Supplementary Table 2 | *trans*-pQTL hotspots | [`01b_hotspot_data.R`](code/09_statistical_analysis/01b_hotspot_data.R), [`01c_hotspot_enrichment.R`](code/09_statistical_analysis/01c_hotspot_enrichment.R) |
 | Supplementary Table 3 | Paired-fluid effects | [`local/10a_fluid_heterogeneity.R`](code/09_statistical_analysis/local/10a_fluid_heterogeneity.R) |
 | Supplementary Table 4 | Albumin quotient | [`10h_albumin_summary.R`](code/09_statistical_analysis/10h_albumin_summary.R) |
-| Supplementary Table 5 | Tissue and cell-type colocalization | [`06_supplementary_tables.R`](code/09_statistical_analysis/06_supplementary_tables.R) |
-| Supplementary Table 6 | Brain pQTL effects | [`04d_brain_pqtl.R`](code/09_statistical_analysis/04d_brain_pqtl.R) |
-| Supplementary Table 7 | Brain pQTL colocalization | [`04d_brain_pqtl.R`](code/09_statistical_analysis/04d_brain_pqtl.R) |
-| Supplementary Table 8 | Protein–disease MR and colocalization | [`06_supplementary_tables.R`](code/09_statistical_analysis/06_supplementary_tables.R) |
-| Supplementary Table 9 | Drug targets | [`05b_drug_support.py`](code/09_statistical_analysis/05b_drug_support.py) |
-| Supplementary Table 10 | Clinical association results | [`local/12_fluid_clinical.R`](code/09_statistical_analysis/local/12_fluid_clinical.R) |
-| Supplementary Table 11 | Clinical summary per protein | [`12b_fluid_clinical_summary.R`](code/09_statistical_analysis/12b_fluid_clinical_summary.R), [`12f_pathology_proteins.R`](code/09_statistical_analysis/12f_pathology_proteins.R) |
-| Supplementary Table 12 | GWAS sample size and genomic inflation | [`00b_gwas_qc.R`](code/09_statistical_analysis/00b_gwas_qc.R) |
-| Supplementary Table 13 | Panels and GWAS sample sizes per cohort | [`00b_gwas_qc.R`](code/09_statistical_analysis/00b_gwas_qc.R) |
-| Supplementary Table 14 | All credible sets, replication and novelty | [`06_supplementary_tables.R`](code/09_statistical_analysis/06_supplementary_tables.R) (novelty from [`07b_novelty_scan.R`](code/09_statistical_analysis/07b_novelty_scan.R), Western replication from [`07c_western_replication.R`](code/09_statistical_analysis/07c_western_replication.R)) |
-| Supplementary Table 15 | External resources | [`collect_trait_info.R`](code/06_external_data/collect_trait_info.R), [`metabrain_clean.R`](code/06_external_data/metabrain_clean.R) |
-| Supplementary Table 16 | Clinical sample | [`local/12d_clinical_sample.R`](code/09_statistical_analysis/local/12d_clinical_sample.R) |
+| Supplementary Table 5 | GWAS of the global protein levels and the albumin quotient | [`local/15_global_level_gwas.R`](code/09_statistical_analysis/local/15_global_level_gwas.R) |
+| Supplementary Table 6 | Tissue and cell-type colocalization | [`06_supplementary_tables.R`](code/09_statistical_analysis/06_supplementary_tables.R) |
+| Supplementary Table 7 | Brain pQTL effects | [`04d_brain_pqtl.R`](code/09_statistical_analysis/04d_brain_pqtl.R) |
+| Supplementary Table 8 | Brain pQTL colocalization | [`04d_brain_pqtl.R`](code/09_statistical_analysis/04d_brain_pqtl.R) |
+| Supplementary Table 9 | Protein–disease MR and colocalization | [`06_supplementary_tables.R`](code/09_statistical_analysis/06_supplementary_tables.R) |
+| Supplementary Table 10 | Drug targets | [`05b_drug_support.py`](code/09_statistical_analysis/05b_drug_support.py) |
+| Supplementary Table 11 | Numbers of clinical associations per fluid | [`local/12_fluid_clinical.R`](code/09_statistical_analysis/local/12_fluid_clinical.R), [`12g_amyloid_sensitivity.R`](code/09_statistical_analysis/12g_amyloid_sensitivity.R) |
+| Supplementary Table 12 | Clinical association results | [`local/12_fluid_clinical.R`](code/09_statistical_analysis/local/12_fluid_clinical.R) |
+| Supplementary Table 13 | Clinical summary per protein | [`12b_fluid_clinical_summary.R`](code/09_statistical_analysis/12b_fluid_clinical_summary.R), [`12f_pathology_proteins.R`](code/09_statistical_analysis/12f_pathology_proteins.R) |
+| Supplementary Table 14 | Subcortical volumes of the representative proteins | [`12e_plot_clinical_overview.R`](code/09_statistical_analysis/12e_plot_clinical_overview.R) |
+| Supplementary Table 15 | GWAS sample size and genomic inflation | [`00b_gwas_qc.R`](code/09_statistical_analysis/00b_gwas_qc.R) |
+| Supplementary Table 16 | Panels and GWAS sample sizes per cohort | [`00b_gwas_qc.R`](code/09_statistical_analysis/00b_gwas_qc.R) |
+| Supplementary Table 17 | All credible sets, replication and novelty | [`06_supplementary_tables.R`](code/09_statistical_analysis/06_supplementary_tables.R) (novelty from [`07b_novelty_scan.R`](code/09_statistical_analysis/07b_novelty_scan.R), Western replication from [`07c_western_replication.R`](code/09_statistical_analysis/07c_western_replication.R)) |
+| Supplementary Table 18 | External resources | [`collect_trait_info.R`](code/06_external_data/collect_trait_info.R), [`metabrain_clean.R`](code/06_external_data/metabrain_clean.R) |
+| Supplementary Table 19 | Clinical sample | [`local/12d_clinical_sample.R`](code/09_statistical_analysis/local/12d_clinical_sample.R) |
 
 ## Running the code
 

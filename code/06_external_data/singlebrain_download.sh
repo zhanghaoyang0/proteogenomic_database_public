@@ -19,22 +19,32 @@ cd "$RAW_DIR"
 # setsid + </dev/null detaches each from the caller's process group, so they survive
 # the parent shell going away.
 PAR="${PAR:-4}"
+pids=(); names=()
 for ct in "${CELL_TYPES[@]}"; do
   for assoc in full top; do
     f="${ct}_eqtl_${assoc}_assoc.tsv.gz"
     while [[ $(jobs -rp | wc -l) -ge "$PAR" ]]; do sleep 5; done
     echo "[singlebrain] start $f"
     setsid wget -q -c "https://zenodo.org/records/${RECORD}/files/${f}?download=1" -O "$f" </dev/null &
+    pids+=($!); names+=("$f")
   done
 done
-wait
+# A bare `wait` returned 0 whatever the downloads did, and a partial file passed the
+# non-empty test below (code review 2026-12-05 GWAS-05). Check each download's status;
+# a rerun resumes the partial files (wget -c).
+failed=0
+for i in "${!pids[@]}"; do
+  wait "${pids[$i]}" || { echo "FAILED (wget exit $?): ${names[$i]}" >&2; failed=1; }
+done
+[[ "$failed" -eq 0 ]] || { echo "[singlebrain] download incomplete; rerun to resume" >&2; exit 1; }
 
-# Fail loudly: every expected file must exist and be non-empty.
+# Fail loudly: every expected file must exist, be non-empty and be a complete gzip.
 missing=0
 for ct in "${CELL_TYPES[@]}"; do
   for assoc in full top; do
     f="${RAW_DIR}/${ct}_eqtl_${assoc}_assoc.tsv.gz"
-    [[ -s "$f" ]] || { echo "MISSING/EMPTY: $f" >&2; missing=1; }
+    [[ -s "$f" ]] || { echo "MISSING/EMPTY: $f" >&2; missing=1; continue; }
+    gzip -t "$f" 2>/dev/null || { echo "CORRUPT (gzip -t): $f" >&2; missing=1; }
   done
 done
 [[ "$missing" -eq 0 ]] || { echo "[singlebrain] download incomplete" >&2; exit 1; }

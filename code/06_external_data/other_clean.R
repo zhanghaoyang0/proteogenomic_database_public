@@ -37,6 +37,16 @@ gwas_list <- list(
        rename = c(POS = "BP", EA = "ALLELE1", NEA = "ALLELE0", EA_FREQ = "A1FREQ")),
   list(raw = "ieu-b-7.vcf.gz", trait = "pd_ipdgc_2019", n = 482730,
        rename = c(CHR = "#CHROM", SNP = "ID", EA = "ALT", NEA = "REF")),
+  # Leonard 2025 PD (GP2, medRxiv 10.1101/2025.03.14.24319455; KPN release 7j5797):
+  # ALL_EUR_ALL_DATASET = the 134-locus European meta-analysis (biobank + case-control,
+  # proxy cases included). Fixed-effect columns. No N column: N = the paper's total
+  # (63,555 cases + 17,700 proxy cases + 1,746,386 controls). hg38 with chr:pos:ref:alt
+  # ids, no rsid, so it is lifted by position (lift = TRUE), not mapped by rsid (hg38).
+  list(raw = "GP2_ALL_EUR_ALL_DATASET_HG38_12162024.txt.gz", trait = "pd_leonard_2025", n = 1827641,
+       lift = TRUE,
+       rename = c(CHR = "chromosome", POS = "base_pair_position", SNP = "SNP_ID",
+                  EA = "effect_allele", NEA = "other_allele", EA_FREQ = "effect_allele_frequency",
+                  BETA = "beta", SE = "standard_error", P = "p_value")),
   list(raw = "GCST90001390_buildGRCh38.tsv.gz", trait = "lbd_chia_2021", n = 6618, hg38 = TRUE,
        rename = c(
          SNP = "variant_id",
@@ -203,6 +213,13 @@ for (item in gwas_list) {
     if (length(drop_cols) > 0) gwas_clean[, (drop_cols) := NULL]
   }
 
+  # hg38 traits without rsid: lift CHR/POS to hg19 (chr1-22 only, as finngen_clean.R)
+  if (isTRUE(item$lift)) {
+    gwas_clean <- gwas_clean[CHR %in% 1:22]
+    gwas_clean <- lift_to_hg19(gwas_clean, load_chain_hg38_to_hg19())
+    if (!nrow(gwas_clean)) stop("No rows after liftover for ", item$trait)
+  }
+
   # hg38 traits: take hg19 CHR/POS from 1KG by SNP (no liftover). Rows whose rsid is not
   # in 1KG are dropped: kept, they would carry hg38 coords into an hg19 table and could
   # match an unrelated 1KG variant by position in harmonize_to_1kg.
@@ -214,6 +231,14 @@ for (item in gwas_list) {
     message("hg38: hg19 CHR/POS from 1KG by SNP; ", nrow(gwas_clean), " / ", n_in, " rows in 1KG")
     gwas_clean[, `:=`(CHR = as.integer(CHR_1kg), POS = as.integer(POS_1kg))]
     gwas_clean[, c("CHR_1kg", "POS_1kg") := NULL]
+    # GRCh38-strand letters: drop the A/T and C/G SNPs that sit on the reverse strand of
+    # GRCh37, as lift_to_hg19() does for the lifted sources (code review 2026-12-05 GWAS-01)
+    if (!all(c("EA", "NEA") %in% names(gwas_clean))) stop(item$trait, ": hg38 branch needs EA and NEA")
+    rev_pal <- fread("info/reversed_palindromes.csv.gz", select = "snp")$snp
+    drop <- gwas_clean$SNP %in% rev_pal &
+      paste0(toupper(gwas_clean$EA), toupper(gwas_clean$NEA)) %in% c("AT", "TA", "CG", "GC")
+    message("hg38: reverse-strand A/T or C/G SNPs dropped: ", sum(drop))
+    gwas_clean <- gwas_clean[!drop]
   }
 
   if (!"CHR" %in% names(gwas_clean) || !"POS" %in% names(gwas_clean)) {

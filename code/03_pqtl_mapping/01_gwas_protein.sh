@@ -1,6 +1,6 @@
 #!/bin/bash
 # Baseline protein GWAS: one plink2 --glm pass per panel (no age grouping).
-# Skips any protein whose .glm.linear.zst already exists in the output dir,
+# Skips any protein whose non-empty .glm.linear.zst (or .done sentinel) exists in the output dir,
 # so re-runs are idempotent and previously-finished panels add zero work.
 #
 # All panels are inverse-normal-transformed (--pheno-quantile-normalize) by
@@ -40,12 +40,12 @@ join_by_comma() {
 }
 
 has_glm_zst() {
-    # Treat protein as already-run if either the zst output OR a sibling .done
+    # Treat protein as already-run if either a non-empty zst output OR a sibling .done
     # sentinel exists. The sentinel lets us delete the (large) zst after it
     # has been archived elsewhere while preserving the skip logic.
     local out_dir=$1 out_tag=$2 protein_col=$3
-    compgen -G "$out_dir/${out_tag}.${protein_col}.glm.linear.zst" >/dev/null \
-        || compgen -G "$out_dir/${out_tag}.${protein_col}.glm.linear.zst.done" >/dev/null
+    [ -s "$out_dir/${out_tag}.${protein_col}.glm.linear.zst" ] \
+        || [ -e "$out_dir/${out_tag}.${protein_col}.glm.linear.zst.done" ]
 }
 
 run_panel() {
@@ -101,6 +101,14 @@ run_panel() {
     echo "covar_names=$covar_names"
     echo "=============================="
 
+    # plink2 writes into a fresh hidden staging dir of this run (push_raw_gwas.sh skips
+    # hidden entries); a protein is published only when plink2 exited 0 and its output is
+    # non-empty, so a failed or partial attempt never counts as done on a retry (code
+    # review 2026-12-05 PROT-01).
+    local stage
+    stage=$(mktemp -d "$out_dir/.stage_${tag}_XXXXXX") || {
+        echo "ERROR: $cohort $tag: cannot create a staging dir in $out_dir"; FAILED=1; return 1; }
+
     local chunk_n=0 start=0
     while [ "$start" -lt "$n" ]; do
         local chunk=()
@@ -118,7 +126,7 @@ run_panel() {
 
         local pheno_names
         pheno_names=$(join_by_comma "${chunk[@]}")
-        local out_prefix="$out_dir/${tag}"
+        local out_prefix="$stage/${tag}"
         local last_idx=$((${#chunk[@]} - 1))
         echo "  Chunk $chunk_n: ${#chunk[@]} proteins (${chunk[0]} ... ${chunk[$last_idx]})"
 
@@ -148,8 +156,22 @@ run_panel() {
         if [ "$status" -ne 0 ]; then
             echo "  plink2 failed (status=$status): $code_log"
             FAILED=1
+            rm -f "$stage"/*   # nothing of a failed chunk is published
+            continue
         fi
+        # plink2 can exit 0 and still skip a phenotype: every requested output must exist.
+        local p f
+        for p in "${chunk[@]}"; do
+            f="$stage/${tag}.${p}.glm.linear.zst"
+            if [ -s "$f" ]; then
+                mv "$f" "$out_dir/" || FAILED=1
+            else
+                echo "  ERROR: $cohort $tag: no output for $p"
+                FAILED=1
+            fi
+        done
     done
+    rm -rf -- "$stage"
 }
 
 run_panels_from_summary() {

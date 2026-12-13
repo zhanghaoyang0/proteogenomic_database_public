@@ -68,3 +68,42 @@ write_if_changed <- function(dt, out, sep = "\t") {
   }
   invisible(out)
 }
+
+# The proteins of the protein x molecular-QTL coloc chains: BF2 protein traits with
+# >= 1 credible-set row in their fine-mapping output (BF1 too with COLOC_INCLUDE_BF1=1;
+# why BF2 only: coloc/protein_x_eqtl_01_pair.R). The chains' pair step, the eQTL
+# fine-mapping prep (finemap/prep_eqtl_cis_loci.R) and mb_x_disease all call this, so the
+# cognate eQTL loci follow the current fine-mapping, not the list a previous coloc run
+# left in protein_x_<chain>/info/ (2026-12-07: 30 proteins were missed that way).
+coloc_protein_list <- function() {
+  has_cs <- function(dir) {
+    files <- list.files(dir, pattern = "\\.finemapped\\.tsv\\.gz$", full.names = TRUE)
+    if (!length(files)) stop("no fine-mapping output in ", dir)
+    keep <- vapply(files, function(f) length(readLines(gzfile(f), n = 2)) >= 2, logical(1L))
+    sub("\\.finemapped\\.tsv\\.gz$", "", basename(files[keep]))
+  }
+  ids <- has_cs(file.path(GWAS_BASE, "bf2/finemapping/protein"))
+  if (identical(Sys.getenv("COLOC_INCLUDE_BF1"), "1"))
+    ids <- c(ids, has_cs(file.path(GWAS_BASE, "bf1/finemapping/protein")))
+  ti <- data.table::fread(file.path(REPO_ROOT, "info", "trait_info.csv"),
+                          select = c("trait_id", "source", "category"))
+  prot <- ti[source %in% c("BioFINDER1", "BioFINDER2") &
+               category %in% c("Protein CSF", "Protein plasma") & trait_id %in% ids,
+             .(exposure_id = trait_id, exposure_source = source)]
+  # trait_info can carry more than one row per trait_id; without this the same protein
+  # lands in several chunks and gets colocalised twice.
+  prot <- unique(prot, by = "exposure_id")
+  data.table::setorder(prot, exposure_id)
+  prot
+}
+
+# Cognate genes (version-less ENSG) of the given exposure ids; an assay can list several
+# genes ("ENSG1,ENSG2"), each counted, or the whole string would match no eQTL gene.
+cognate_ensg <- function(exposure_ids) {
+  ae <- data.table::fread(file.path(REPO_ROOT, "info/bf_protein/ensg/assay_ensg.csv"),
+                          select = c("cohort", "protein_assay", "ensembl_gene_id"))
+  g <- ae[paste0(cohort, "__", protein_assay) %in% exposure_ids & !is.na(ensembl_gene_id),
+          ensembl_gene_id]
+  g <- unique(sub("\\..*$", "", trimws(unlist(strsplit(g, ",", fixed = TRUE)))))
+  g[nzchar(g)]
+}

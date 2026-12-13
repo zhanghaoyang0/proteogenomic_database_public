@@ -28,18 +28,9 @@ COLOC_DIR   <- file.path(COLOC_ROOT, sprintf("protein_x_%s", CHAIN))
 OUT_INFO    <- file.path(COLOC_DIR, "info")
 DB_FILE     <- file.path(COLOC_DIR, "coloc.db")
 DB_TABLE    <- sprintf("coloc_protein_x_%s", CHAIN)
-BF1_FINEMAP <- file.path(GWAS_BASE, "bf1/finemapping/protein")
-BF2_FINEMAP <- file.path(GWAS_BASE, "bf2/finemapping/protein")
 dir.create(OUT_INFO, showWarnings = FALSE, recursive = TRUE)
 
 t0 <- proc.time()[[3L]]
-
-finemap_has_cs <- function(dir) {
-  files <- list.files(dir, pattern = "\\.finemapped\\.tsv\\.gz$", full.names = TRUE)
-  ids   <- sub("\\.finemapped\\.tsv\\.gz$", "", basename(files))
-  keep  <- vapply(files, function(f) length(readLines(gzfile(f), n = 2)) >= 2, logical(1L))
-  ids[keep]
-}
 
 # BF2 is the discovery/exposure cohort for coloc, matching protein_x_disease and
 # the MR arms (docs/project_status.md). BF1 finemapping exists and this script used to
@@ -47,21 +38,11 @@ finemap_has_cs <- function(dir) {
 # exposures into this table. BF1 CSF pQTL have per-variant N of 525-792, an order
 # of magnitude below BF2, so mixing them into one result table forces every
 # downstream count to be reported per cohort. Set COLOC_INCLUDE_BF1=1 to restore.
-INCLUDE_BF1 <- identical(Sys.getenv("COLOC_INCLUDE_BF1"), "1")
-bf1 <- if (INCLUDE_BF1) finemap_has_cs(BF1_FINEMAP) else character(0)
-bf2 <- finemap_has_cs(BF2_FINEMAP)
-if (!INCLUDE_BF1) msg("BF2-exposure only (COLOC_INCLUDE_BF1=1 to include BF1)")
-msg("bf1 finemap with CS: ", length(bf1), " | bf2: ", length(bf2))
-
-ti <- fread(file.path(INFO_DIR, "trait_info.csv"))
-is_bf_prot <- ti$source %in% c("BioFINDER1", "BioFINDER2") &
-              ti$category %in% c("Protein CSF", "Protein plasma")
-prot <- ti[is_bf_prot & trait_id %in% c(bf1, bf2),
-           .(exposure_id = trait_id, exposure_source = source)]
-# trait_info can carry more than one row per trait_id; without this the same protein
-# lands in several chunks and gets colocalised twice.
-prot <- unique(prot, by = "exposure_id")
-setorder(prot, exposure_id)
+# The selection itself is coloc_protein_list() in ../lib/common.R, shared with the eQTL
+# fine-mapping prep so both see the same proteins.
+prot <- coloc_protein_list()
+if (!identical(Sys.getenv("COLOC_INCLUDE_BF1"), "1"))
+  msg("BF2-exposure only (COLOC_INCLUDE_BF1=1 to include BF1)")
 msg("chain: protein x ", CHAIN_LABEL, " -> ", COLOC_DIR)
 msg("protein list: ", nrow(prot), " unique proteins")
 

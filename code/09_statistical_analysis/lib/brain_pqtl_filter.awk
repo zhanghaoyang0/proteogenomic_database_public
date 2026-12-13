@@ -1,4 +1,4 @@
-# Used by 04d_brain_pqtl_extract.sbatch on one ADSP FunGen xQTL pQTL "all" file (bed3plus17).
+# Used by 04d_brain_pqtl_extract.sh on one ADSP FunGen xQTL pQTL "all" file (bed3plus17).
 # Prints the rows whose dbSNP rsID|target Ensembl gene is in the pairs file, and writes every
 # target gene of the file to protfile (the proteins that cohort measured).
 # Vars: pairs, cohort, protfile. Output columns: cohort rsid ensembl symbol chrom chromEnd

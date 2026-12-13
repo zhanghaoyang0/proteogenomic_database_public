@@ -1,21 +1,27 @@
 #!/usr/bin/env Rscript
 # Section 12 tests (docs/pipeline.md), from the per-protein table that
 # code/09_statistical_analysis/local/12_fluid_clinical.R writes. Summary-level only; runs anywhere.
-#   G  genetic specificity: |z_het| of the protein's lead 10a signal (smallest discovery P)
-#   P  clinical effect heterogeneity (text; "phenotypic specificity" before 2026-11-13): mean z_pheno^2 over the outcomes, z_pheno = (beta_CSF -
-#      beta_plasma) / se from the joint model; also for baseline and longitudinal outcomes
-# Primary: Spearman(G, P), with the usual asymptotic P (2026-11-13; a 10,000-fold
-# permutation of G over proteins gave the same P, 0.451 vs 0.457). Secondary: effect-specific
-# against shared (Wilcoxon on P); Spearman(G, P) partial on the CSF-plasma residual
-# correlation. Reliability control: CSF-minus-plasma asymmetry in mean |z| (separate
-# models), shared proteins as the reference. Examples chosen by the plan's rule.
-# Writes output/12b_protein_summary.csv (one row per protein), output/12b_tests.csv.
+#   G  genetic effect difference: |z| of the CSF-minus-plasma difference of the protein's lead
+#      10a signal (smallest discovery P)
+#   z  clinical association difference, per outcome: (beta_CSF - beta_plasma) / se from the
+#      joint model (for longitudinal outcomes the interactions with time; for progression
+#      log hazard ratios)
+# Primary (1208-N1, 2026-12-09): for each of the 8 outcomes separately, Spearman(G, |z|), with a
+# Bonferroni threshold over the outcomes. No average over outcomes: the outcomes differ in
+# power and are correlated, and an average was dominated by one of them.
+#   s  which fluid carries the association, per outcome (Fig. 6b, 2026-12-12): |z_CSF| - |z_plasma|
+#      of the joint model, > 0 when CSF is the more strongly associated fluid; unitless, so the
+#      outcomes share one axis
+# Writes output/12b_protein_summary.csv (one row per protein: G, class, discovery fluid of the
+# lead signal, z per outcome), output/12b_protein_direction.csv (s per outcome),
+# output/12b_tests.csv (one row per outcome) and output/12b_single_fluid_counts.csv. Example proteins are chosen in 12f (A/T-stage proteins).
 # Usage (repo root): Rscript code/09_statistical_analysis/12b_fluid_clinical_summary.R [in_csv]
 
 suppressPackageStartupMessages(library(data.table))
 OUT_DIR <- "output"
 args <- commandArgs(trailingOnly = TRUE)
 IN <- if (length(args)) args[1] else file.path(OUT_DIR, "12_fluid_clinical.csv")
+N_OUTCOMES <- 8L   # HV, LV and AD-signature thickness at baseline and over time, mPACC, AD-CI
 
 r <- fread(IN)
 fh <- fread(file.path(OUT_DIR, "10a_fluid_heterogeneity.csv"))[apoe_region == FALSE & !is.na(p_het)]
@@ -27,68 +33,52 @@ if (nrow(fh) != n0) stop("10a signals without a discovery P in S1")
 # ---- G: lead signal per protein ------------------------------------------------------------
 lead <- fh[order(ensembl_gene_id, p_disc)][, .SD[1], by = ensembl_gene_id]
 lead[, G := abs(delta / se_delta)]
-lead <- lead[, .(ensembl_gene_id, G, class, resid_r)]
+lead <- lead[, .(ensembl_gene_id, G, class, disc_fluid, resid_r)]
 
-# ---- P: clinical effect heterogeneity ----------------------------------------------------------------
+# ---- z: clinical association difference per outcome ------------------------------------------
 dif <- r[model == "joint" & term == "difference"][, z := est / se]
-P <- dif[, .(P = mean(z^2), P_baseline = mean(z[analysis == "baseline"]^2),
-             P_long = mean(z[analysis != "baseline"]^2), n_outcomes = .N), by = .(ensembl_gene_id, gene)]
-# Reliability: per protein, mean |z| of the separate CSF and plasma models over outcomes
-sep <- r[model %in% c("CSF only", "plasma only")][, z := est / se]
-asym <- dcast(sep[, .(mz = mean(abs(z))), by = .(ensembl_gene_id, model)], ensembl_gene_id ~ model, value.var = "mz")
-setnames(asym, c("CSF only", "plasma only"), c("mean_absz_csf", "mean_absz_plasma"))
-asym[, asym := mean_absz_csf - mean_absz_plasma]
-# Overall direction of a protein's difference: share of outcomes with |z_CSF| > |z_plasma|
-dirn <- dcast(sep, ensembl_gene_id + analysis + outcome ~ model, value.var = "z")
-setnames(dirn, c("CSF only", "plasma only"), c("zc", "zp"))
-dirn <- dirn[, .(csf_stronger = mean(abs(zc) > abs(zp), na.rm = TRUE)), by = ensembl_gene_id]
+dif[, key := paste(analysis, outcome, sep = ": ")]
+if (dif[, uniqueN(key)] != N_OUTCOMES) stop("expected ", N_OUTCOMES, " outcomes, got ", dif[, uniqueN(key)])
+if (anyDuplicated(dif[, .(ensembl_gene_id, key)])) stop("more than one joint difference per protein x outcome")
+zw <- dcast(dif, ensembl_gene_id + gene ~ key, value.var = "z")
+pr <- merge(zw, lead, by = "ensembl_gene_id")
+if (nrow(pr) != nrow(zw)) stop("proteins without a lead signal in 10a")
+message(sprintf("proteins: %d, outcomes: %d", nrow(pr), N_OUTCOMES))
 
-pr <- Reduce(function(a, b) merge(a, b, by = "ensembl_gene_id"), list(P, lead, asym, dirn))
-if (nrow(pr) != nrow(P)) stop("proteins lost joining G, asymmetry or direction")
-message(sprintf("proteins: %d (outcomes per protein: median %d)", nrow(pr), as.integer(median(pr$n_outcomes))))
+# ---- s: which fluid carries the association, per outcome --------------------------------------
+jt <- r[model == "joint" & term != "difference"]
+jt[, `:=`(fl = fifelse(grepl("csf", term), "csf", "plasma"), key = paste(analysis, outcome, sep = ": "))]
+if (anyDuplicated(jt[, .(ensembl_gene_id, key, fl)])) stop("more than one joint term per protein x outcome x fluid")
+sl <- dcast(jt[, .(ensembl_gene_id, key, fl, absz = abs(est / se))], ensembl_gene_id + key ~ fl, value.var = "absz")
+sl[, s := csf - plasma]
+sw <- merge(pr[, .(ensembl_gene_id, gene)], dcast(sl, ensembl_gene_id ~ key, value.var = "s"), by = "ensembl_gene_id")
+if (nrow(sw) != nrow(pr) || !setequal(setdiff(names(sw), c("ensembl_gene_id", "gene")), unique(dif$key)))
+  stop("direction table does not match the protein summary")
 
-# ---- tests ----------------------------------------------------------------------------------
-sp <- function(x, y) cor(x, y, method = "spearman", use = "complete.obs")
-sp_p <- function(x, y) cor.test(x, y, method = "spearman", exact = FALSE)$p.value
-partial_sp <- function(x, y, z) { rx <- resid(lm(rank(x) ~ rank(z))); ry <- resid(lm(rank(y) ~ rank(z))); cor(rx, ry) }
-tests <- rbindlist(lapply(c("P", "P_baseline", "P_long"), function(v) data.table(
-  test = "Spearman(G, P)", P_def = v, estimate = sp(pr$G, pr[[v]]), p = sp_p(pr$G, pr[[v]]), n = nrow(pr))))
-es <- pr[class == "effect-specific"]; sh <- pr[class == "shared"]
-tests <- rbind(tests,
-  data.table(test = "P: effect-specific vs shared (Wilcoxon; estimate = median ratio)", P_def = "P",
-             estimate = median(es$P) / median(sh$P), p = wilcox.test(es$P, sh$P)$p.value, n = nrow(es) + nrow(sh)),
-  data.table(test = "Spearman(G, P) partial on resid_r", P_def = "P",
-             estimate = partial_sp(pr$G, pr$P, pr$resid_r), p = NA_real_, n = nrow(pr)),
-  data.table(test = "CSF-minus-plasma |z| asymmetry: shared (reference)", P_def = "asym",
-             estimate = mean(sh$asym), p = t.test(sh$asym)$p.value, n = nrow(sh)),
-  data.table(test = "CSF-minus-plasma |z| asymmetry: effect-specific", P_def = "asym",
-             estimate = mean(es$asym), p = t.test(es$asym)$p.value, n = nrow(es)),
-  data.table(test = "asymmetry: effect-specific vs shared (Wilcoxon)", P_def = "asym",
-             estimate = mean(es$asym) - mean(sh$asym), p = wilcox.test(es$asym, sh$asym)$p.value, n = nrow(es) + nrow(sh)))
-print(tests[, .(test, P_def, estimate = signif(estimate, 3), p = signif(p, 3), n)])
-
-# ---- examples, by the plan's rule -------------------------------------------------------------
-# direction of the overall result: CSF stronger if the effect-specific asymmetry exceeds the
-# shared reference, plasma stronger otherwise
-csf_dir <- mean(es$asym) > mean(sh$asym)
-ex1 <- es[(if (csf_dir) csf_stronger > 0.5 else csf_stronger < 0.5)][order(-P)][1]
-ex2 <- sh[order(-(mean_absz_csf + mean_absz_plasma))][1]
-pr[, example := fifelse(ensembl_gene_id == ex1$ensembl_gene_id, "effect-specific example",
-                 fifelse(ensembl_gene_id == ex2$ensembl_gene_id, "shared contrast", ""))]
-message(sprintf("examples: %s (effect-specific, P = %.1f, %s stronger), %s (shared contrast)",
-                ex1$gene, ex1$P, if (csf_dir) "CSF" else "plasma", ex2$gene))
+# ---- tests: one Spearman per outcome ---------------------------------------------------------
+# 95% CI by Fisher's z with the Bonett-Wright standard error for Spearman's rho.
+d <- merge(dif[, .(ensembl_gene_id, analysis, outcome, z)], lead[, .(ensembl_gene_id, G)], by = "ensembl_gene_id")
+tests <- d[!is.na(z), {
+  ct <- cor.test(G, abs(z), method = "spearman", exact = FALSE)
+  rho <- unname(ct$estimate); n <- .N
+  se <- sqrt((1 + rho^2 / 2) / (n - 3))
+  .(rho = rho, lo = tanh(atanh(rho) - 1.96 * se), hi = tanh(atanh(rho) + 1.96 * se), p = ct$p.value, n = n)
+}, by = .(analysis, outcome)]
+tests[, `:=`(p_bonferroni = pmin(1, p * N_OUTCOMES), alpha_bonferroni = 0.05 / N_OUTCOMES)]
+print(tests[, .(analysis, outcome, rho = round(rho, 3), lo = round(lo, 3), hi = round(hi, 3), p = signif(p, 2), n)])
 
 # ---- single-fluid associations at BH FDR < 0.05 per model x analysis x outcome ----------
-# The counts Results 12 and 12c's panel give; one BH here, read by both (code review
-# 2026-10-30, R18: the qmd and 12c each repeated it).
+# The counts Results 12 and its Supplementary Table give; one BH here (code review
+# 2026-10-30, R18).
 sf <- r[model %in% c("CSF only", "plasma only")]
 sf[, fdr := p.adjust(p, "BH"), by = .(model, analysis, outcome)]
 sf_n <- sf[, .(n_tested = .N, n_fdr = sum(fdr < 0.05)), by = .(model, analysis, outcome)]
 
 f1 <- file.path(OUT_DIR, "12b_protein_summary.csv"); f2 <- file.path(OUT_DIR, "12b_tests.csv")
-f3 <- file.path(OUT_DIR, "12b_single_fluid_counts.csv")
+f3 <- file.path(OUT_DIR, "12b_single_fluid_counts.csv"); f4 <- file.path(OUT_DIR, "12b_protein_direction.csv")
 if (length(args)) { f1 <- file.path("tmp/proteogenomic_database", basename(f1)); f2 <- file.path("tmp/proteogenomic_database", basename(f2))
-                    f3 <- file.path("tmp/proteogenomic_database", basename(f3)) }   # a pilot input writes to tmp/
-fwrite(pr[order(-P)], f1); fwrite(tests, f2); fwrite(sf_n, f3)
-for (f in c(f1, f2, f3)) if (!file.exists(f)) stop("not written: ", f)
+                    f3 <- file.path("tmp/proteogenomic_database", basename(f3))
+                    f4 <- file.path("tmp/proteogenomic_database", basename(f4)) }   # a pilot input writes to tmp/
+fwrite(pr[order(gene)], f1); fwrite(tests, f2); fwrite(sf_n, f3); fwrite(sw[order(gene)], f4)
+for (f in c(f1, f2, f3, f4)) if (!file.exists(f)) stop("not written: ", f)
 message("12b done -> ", f1)

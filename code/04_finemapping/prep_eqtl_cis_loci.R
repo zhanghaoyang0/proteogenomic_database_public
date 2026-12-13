@@ -26,24 +26,20 @@ source(path.expand("code/lib/common.R"))   # GWAS_BASE, write_if_changed, EQTL_R
 if (is.na(MANIFEST)) stop("usage: prep_eqtl_cis_loci.R <gtex|sb|metabrain|bpq> <manifest_out>")
 COLOC    <- eqtl_chain(if (CHAIN == "metabrain") "mb" else CHAIN)   # coloc/protein_x_<COLOC>
 RESOURCE <- EQTL_RESOURCE[[COLOC]]                                  # dir under gwas/ and info/
-PROT_LIST <- file.path(COLOC_ROOT, sprintf("protein_x_%s/info/protein_list.csv", COLOC))
-ASSAY_ENSG <- path.expand("./info/bf_protein/ensg/assay_ensg.csv")
 QTL_MANIFEST <- path.expand(sprintf("./info/%s/trait_lowest_p.csv", RESOURCE))
 QTL_CLEAN <- file.path(GWAS_BASE, RESOURCE, "clean")
 STAGE_DIR <- file.path(GWAS_BASE, RESOURCE, "finemapping/cis_clumped")
 CORES     <- as.integer(Sys.getenv("PREP_CORES", "8"))
-for (f in c(PROT_LIST, ASSAY_ENSG, QTL_MANIFEST)) if (!file.exists(f)) stop("missing input: ", f)
+if (!file.exists(QTL_MANIFEST)) stop("missing input: ", QTL_MANIFEST)
 source(path.expand("code/lib/gwas_functions.R"))   # P_EGENE_DEFAULT
 dir.create(STAGE_DIR, recursive = TRUE, showWarnings = FALSE)
 
-# 1. Cognate ENSGs of tested proteins. exposure_id = <cohort>__<protein_assay>.
-prot <- fread(PROT_LIST)
-ae   <- fread(ASSAY_ENSG)
-ae[, exposure_id := paste0(cohort, "__", protein_assay)]
-# ensembl_gene_id can list several genes ("ENSG1,ENSG2", 128 bf2 assays): split them,
-# or the whole string matches no eQTL gene and the protein silently has no cognate.
-cog  <- unique(sub("\\..*$", "", trimws(unlist(strsplit(ae[exposure_id %in% prot$exposure_id, ensembl_gene_id], ",")))))
-cog  <- cog[!is.na(cog) & nzchar(cog)]
+# 1. Cognate ENSGs of the coloc chain's proteins, from the current BF2 fine-mapping
+# (coloc_protein_list / cognate_ensg in ../lib/common.R; the chain's pair step uses the
+# same list). This used to read protein_x_<chain>/info/protein_list.csv, i.e. the list of
+# the previous coloc run, and missed the proteins a rerun added.
+prot <- coloc_protein_list()
+cog  <- cognate_ensg(prot$exposure_id)
 cat("tested proteins:", uniqueN(prot$exposure_id), "| cognate ENSGs:", length(cog), "\n")
 
 # 2. GTEx (tissue, ENSG) loci for cognate genes only.
