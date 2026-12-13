@@ -84,7 +84,7 @@ outputs of the scripts listed.
 | Supplementary Table 2 | *trans*-pQTL hotspots | [`01b_hotspot_data.R`](code/09_statistical_analysis/01b_hotspot_data.R), [`01c_hotspot_enrichment.R`](code/09_statistical_analysis/01c_hotspot_enrichment.R) |
 | Supplementary Table 3 | Paired-fluid effects | [`local/10a_fluid_heterogeneity.R`](code/09_statistical_analysis/local/10a_fluid_heterogeneity.R) |
 | Supplementary Table 4 | Albumin quotient | [`10h_albumin_summary.R`](code/09_statistical_analysis/10h_albumin_summary.R) |
-| Supplementary Table 5 | GWAS of the global protein levels and the albumin quotient | [`local/15_global_level_gwas.R`](code/09_statistical_analysis/local/15_global_level_gwas.R) |
+| Supplementary Table 5 | GWAS of global protein levels and the albumin quotient | [`local/15_global_level_gwas.R`](code/09_statistical_analysis/local/15_global_level_gwas.R) |
 | Supplementary Table 6 | Tissue and cell-type colocalization | [`06_supplementary_tables.R`](code/09_statistical_analysis/06_supplementary_tables.R) |
 | Supplementary Table 7 | Brain pQTL effects | [`04d_brain_pqtl.R`](code/09_statistical_analysis/04d_brain_pqtl.R) |
 | Supplementary Table 8 | Brain pQTL colocalization | [`04d_brain_pqtl.R`](code/09_statistical_analysis/04d_brain_pqtl.R) |
