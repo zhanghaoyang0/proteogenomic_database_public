@@ -2,20 +2,12 @@
 #
 # Three families use it -- the fine-mapping regional plot, the fine-mapping PIP
 # plot (code/04_finemapping/plot_protein_loci.R) and the coloc two-panel plot
-# (code/07_colocalization/plot_coloc_loci.R) -- and they now share the drawing code
-# itself, not just a table of numbers.
+# (code/07_colocalization/plot_coloc_loci.R) -- and they share the drawing code itself,
+# not just a table of numbers, so a palette, an LD reader, a gene track, a legend and a
+# layout exist once.
 #
-# It used to be two implementations in two languages: the fine-mapping plots were
-# Python/matplotlib and the coloc plots R/ggplot2, so a palette, an LD reader, a
-# gene track, a legend and a layout existed twice. Keeping them consistent meant
-# keeping code/lib/locus_plot_spec.json in sync by hand, and they still drifted
-# (the "no LD" grey was #c7cbd0 on one side and #bdbdbd on the other). Python was
-# the side that could move: it only needed .tsv.gz inputs and shelled out to plink,
-# while the coloc plotter reads SuSiE fits from .rds, which R alone can open.
-#
-# Numbers still come from locus_plot_spec.json. It is now one language's constants
-# file rather than a bridge between two, but it stays a data file: it is the one
-# place to change a colour or a gap without reading code.
+# Numbers come from locus_plot_spec.json, a data file: the one place to change a colour
+# or a gap without reading code.
 #
 # Usage:
 #   source(file.path(REPO, "code/lib/locus_plot.R"))
@@ -37,8 +29,6 @@ suppressPackageStartupMessages({
   library(cowplot)
 })
 
-## ---------------------------------------------------------------- the spec
-
 locus_spec <- function(path = Sys.getenv("BF_LOCUS_PLOT_SPEC", "")) {
   if (!nzchar(path)) {
     here <- tryCatch(dirname(normalizePath(sub("^--file=", "",
@@ -53,14 +43,11 @@ locus_spec <- function(path = Sys.getenv("BF_LOCUS_PLOT_SPEC", "")) {
   fromJSON(path, simplifyVector = TRUE)
 }
 
-# ggplot's size= is roughly a diameter in mm; the spec stores points.
 pt_to_mm <- function(pt) as.numeric(pt) * 25.4 / 72
 
 ld_palette <- function(sp) setNames(c(sp$ld$colours, sp$ld$na_colour),
                                     c(sp$ld$bins, sp$ld$na_label))
 
-# An ordered factor with fixed levels, so a window that uses three bins still
-# shows all six keys.
 ld_bin <- function(r2, sp) {
   lv <- c(sp$ld$bins, sp$ld$na_label)
   cut_lab <- cut(r2, breaks = c(-Inf, 0.2, 0.4, 0.6, 0.8, Inf),
@@ -77,12 +64,6 @@ base_theme <- function(sp) {
           axis.text = element_text(size = sp$type$tick_pt),
           legend.position = "none")
 }
-
-## ---------------------------------------------------------------- LD reference
-# The plink1 .bed is variant-major and the .bim is position-sorted, so a window is
-# one contiguous block: a single seek + read. The .bim is 10M rows, so it is read
-# once per job, not once per figure. The fine-mapping plots used to shell out to
-# plink --r2 once per locus, i.e. 25,837 process launches per full render.
 
 .LD <- new.env(parent = emptyenv())
 
@@ -106,7 +87,6 @@ ld_r2 <- function(chr, from, to, ref_snp, ref_pos = NA_real_) {
   if (is.na(ref_i)) {
     if (is.na(ref_pos)) return(NULL)
     ref_i <- which.min(abs(sub$POS - ref_pos))
-    # Said out loud: every r2 in the figure is now to a stand-in variant.
     message("  ld_r2: ", ref_snp, " not in the LD panel; r2 is to the nearest panel variant ",
             sub$SNP[ref_i], " (", abs(sub$POS[ref_i] - ref_pos), " bp away)")
   }
@@ -118,12 +98,10 @@ ld_r2 <- function(chr, from, to, ref_snp, ref_pos = NA_real_) {
     stop("not a variant-major plink1 .bed")
   seek(con, 3 + (min(idx) - 1) * nb)
   raw  <- readBin(con, "raw", n = length(idx) * nb)
-  bits <- as.integer(rawToBits(raw))                      # LSB first, 8 bits per byte
+  bits <- as.integer(rawToBits(raw))
   code <- matrix(bits[c(TRUE, FALSE)] + 2L * bits[c(FALSE, TRUE)], nrow = 4 * nb)
-  g <- code[seq_len(.LD$nind), , drop = FALSE]            # variants in columns
-  g[] <- c(2L, NA, 1L, 0L)[g + 1L]                        # 00=2 01=NA 10=1 11=0
-  # Correlation with the reference column as one mat-vec: 1kg has few missing
-  # calls, so mean-impute rather than looping cor(use = "pairwise") per variant.
+  g <- code[seq_len(.LD$nind), , drop = FALSE]
+  g[] <- c(2L, NA, 1L, 0L)[g + 1L]
   x  <- g[, ref_i]
   ok <- !is.na(x)
   gg <- g[ok, , drop = FALSE]; xx <- as.numeric(x[ok])
@@ -136,13 +114,6 @@ ld_r2 <- function(chr, from, to, ref_snp, ref_pos = NA_real_) {
   data.table(POS = sub$POS, SNP = sub$SNP, r2 = r2)
 }
 
-## ---------------------------------------------------------------- locus window
-# One discovery locus's variants with r2 to the clump lead: what the regional PNG
-# draws and what the web database's interactive plot reads, built in one place so the two
-# cannot disagree. `ss` is the trait's clean sumstats, `sig` one row of
-# signals.tsv.gz. The window is signals.tsv.gz's own -- exactly the window SuSiE
-# ran in, never recomputed from a credible set's position, which used to push CS
-# variants at the far edge outside the drawn range.
 locus_window <- function(ss, sig, sp, p_min_vis = 1e-100) {
   if (is.null(.LD$bim)) stop("call ld_panel_init() first")
   from <- as.integer(sig$window_start); to <- as.integer(sig$window_end)
@@ -152,8 +123,6 @@ locus_window <- function(ss, sig, sp, p_min_vis = 1e-100) {
   n_in <- nrow(d)
   d <- if (is.null(ld)) copy(d)[, r2 := NA_real_] else
     merge(d, ld[, .(POS, r2)], by = "POS", all.x = TRUE)
-  # merge() on POS multiplies rows if the LD panel has two variants at one position
-  # (none on the 1kg_v3 EUR panel today); a longer table would draw such SNPs twice.
   if (nrow(d) != n_in)
     stop(sig$signal_id, ": window has ", nrow(d), " rows from ", n_in, " variants")
   d[SNP == sig$clump_lead_snp, r2 := 1]
@@ -166,26 +135,12 @@ locus_window <- function(ss, sig, sp, p_min_vis = 1e-100) {
        cognate = sub("\\..*$", "", as.character(sig$ensembl_gene_id)))
 }
 
-# r2 to 3 decimals for the exported tables, rounded DOWN: the LD bins break at
-# 0.2/0.4/0.6/0.8 with the lower edge closed, so round() moved 0.7996 up into
-# >= 0.8 and the web database drew a point in a different colour from the PNG. floor()
-# never crosses a bin edge. The 1e-9 absorbs 0.6 * 1000 = 599.99999...
 r2_floor3 <- function(r2) floor(r2 * 1000 + 1e-9) / 1000
 
-# An exported file counts as done only if no input is newer than it. Existence
-# alone kept old windows and PIPs after fine-mapping or signals.tsv.gz was rerun.
-# The submit scripts' bash pre-filters apply the same rule (`[[ in -nt out ]]`).
-# A change to the LD panel, the chain or the code is not an input: use FORCE=1.
 up_to_date <- function(out, inputs) {
   file.exists(out) && isTRUE(file.size(out) > 0) &&
     all(file.exists(inputs)) && all(file.mtime(inputs) <= file.mtime(out))
 }
-
-## ---------------------------------------------------------------- liftover
-# GRCh37 -> GRCh38 for positions on chromosomes `chr` (no "chr" prefix). NA
-# unless the point lifts to exactly one place on the same chromosome -- the rule
-# of code/06_external_data/build_pos_b38.R. The chain is read once per process; rtracklayer
-# is loaded only here, so plotters that never lift do not need it.
 
 .LIFT <- new.env(parent = emptyenv())
 
@@ -195,7 +150,7 @@ lift_b38 <- function(chr, pos, chain_gz = Sys.getenv("CHAIN_HG19_TO_HG38",
     suppressPackageStartupMessages(library(rtracklayer))
     chain_gz <- path.expand(chain_gz)
     if (!file.exists(chain_gz)) stop("Missing chain: ", chain_gz)
-    txt <- tempfile(fileext = ".chain")          # import.chain reads plain text only
+    txt <- tempfile(fileext = ".chain")
     R.utils::gunzip(chain_gz, txt, remove = FALSE)
     .LIFT$chain <- import.chain(txt)
   }
@@ -210,19 +165,13 @@ lift_b38 <- function(chr, pos, chain_gz = Sys.getenv("CHAIN_HG19_TO_HG38",
   out
 }
 
-## ---------------------------------------------------------------- gene track
-
 .GENES <- new.env(parent = emptyenv())
 
 gene_bed_init <- function(bed) {
   bed <- path.expand(bed)
-  # The build is part of the cache filename so a GRCh38 BED cannot be picked up
-  # silently: it was, once, and every gene label sat ~1.9 Mb off its true
-  # position while the track named the wrong genes.
   if (!grepl("grch37", basename(bed), ignore.case = TRUE))
     stop("gene BED must be a GRCh37 cache, got: ", basename(bed))
   if (!file.exists(bed)) stop("Missing gene BED: ", bed)
-  # gzip -dc, not zcat: macOS zcat wants .Z and returns nothing for a .gz.
   g <- fread(cmd = paste("gzip -dc", shQuote(bed)), header = FALSE,
              col.names = c("CHR", "START", "END", "STRAND", "ENSG", "SYMBOL", "TYPE"))
   g <- g[TYPE == "protein_coding" & !grepl("^ENSG", SYMBOL)]
@@ -231,19 +180,18 @@ gene_bed_init <- function(bed) {
   invisible(TRUE)
 }
 
-# Genes overlapping the window, packed greedily into rows so labels do not collide.
 gene_track_rows <- function(chr, from, to, sp = locus_spec()) {
   if (is.null(.GENES$g)) stop("call gene_bed_init() first")
   g <- .GENES$g[CHR == as.character(chr) & END >= from & START <= to]
   if (!nrow(g)) return(g)
   g <- copy(g); setorder(g, START)
-  g[, `:=`(x0 = pmax(START, from), x1 = pmin(END, to))]   # clamp: a gene running
-  mid  <- (g$x0 + g$x1) / 2                               # past the edge still draws
-  edge <- 0.08 * (to - from)                              # names this close to the
-  g[, lab_x := pmin(pmax(mid, from), to)]                 # edge are anchored to it
+  g[, `:=`(x0 = pmax(START, from), x1 = pmin(END, to))]
+  mid  <- (g$x0 + g$x1) / 2
+  edge <- 0.08 * (to - from)
+  g[, lab_x := pmin(pmax(mid, from), to)]
   g[, lab_h := fifelse(mid > to - edge, 1, fifelse(mid < from + edge, 0, 0.5))]
   row_end <- numeric(0); g[, row := 0L]
-  pad <- sp$spacing_in$gene_label_pad_frac * (to - from)  # room for the italic label
+  pad <- sp$spacing_in$gene_label_pad_frac * (to - from)
   for (i in seq_len(nrow(g))) {
     k <- which(row_end < g$START[i] - pad)
     k <- if (length(k)) k[1] else length(row_end) + 1L
@@ -252,11 +200,6 @@ gene_track_rows <- function(chr, from, to, sp = locus_spec()) {
   g
 }
 
-# `cognate` is the ENSG (or ENSGs) the figure is about. Matched by ENSG, never by
-# symbol -- 144 Olink assays carry a legacy symbol that no longer matches GENCODE.
-# One chip style even when there are two: the protein's gene and the eQTL's gene
-# are the same in 10,312 of 10,331 colocalizations, and in the 19 exceptions they
-# are neighbours, so two chips read as "two genes in play".
 gene_panel <- function(g, chr, from, to, sp, cognate = character()) {
   if (!nrow(g)) return(NULL)
   g <- copy(g)
@@ -285,13 +228,9 @@ gene_panel <- function(g, chr, from, to, sp, cognate = character()) {
           plot.background = element_rect(fill = "white", colour = NA))
 }
 
-## ---------------------------------------------------------------- data panels
-
-# -log10(P) over a window, coloured by LD to whatever variant the caller anchored
-# on. `d` needs POS, mlog10p and bin; `lead` is a POS.
 assoc_panel <- function(d, lead, title, from, to, sp, cs_pos = integer(),
                         label_lead = TRUE, x_axis = FALSE) {
-  d <- d[order(!is.na(r2), r2)]                           # strong LD drawn last
+  d <- d[order(!is.na(r2), r2)]
   lab <- d[POS == lead][1]
   p <- ggplot(d, aes(POS / 1e6, mlog10p)) +
     geom_hline(yintercept = -log10(sp$marks$sig_line), linetype = 3,
@@ -325,8 +264,6 @@ geom_repel_label <- function(lab, sp, ymax) {
                   box.padding = .45, seed = 1)
 }
 
-# PIP over the same window. Credible-set variants only: the association-only rows
-# merge in at PIP 0 and would draw an uninformative carpet.
 pip_panel <- function(d, top, title, from, to, sp) {
   d <- d[order(!is.na(r2), r2)]
   lab <- d[POS == top][1]
@@ -343,23 +280,11 @@ pip_panel <- function(d, top, title, from, to, sp) {
     base_theme(sp)
 }
 
-## ---------------------------------------------------------------- furniture
-
-# The LD key as its own strip, so its height is exactly spacing_in$legend_row and
-# it sits the same distance above the data in every family. A guide collected by
-# ggplot has no height we can pin, and pinning it is the entire point.
-# `stat` rides at the far right of the same row. It has no strip of its own: the
-# bold header row that used to carry it was removed because the page states the
-# same facts above the image, but a statistic is not a restatement -- it is the
-# result, and it should travel with an exported PNG.
 ld_legend_plot <- function(sp, label, extra_key = NULL, stat = NULL) {
   keys <- c(rev(sp$ld$bins), sp$ld$na_label)
   cols <- c(rev(sp$ld$colours), sp$ld$na_colour)
   ok <- function(x) length(x) == 1L && !is.na(x) && nzchar(x)
   has_key <- ok(extra_key); has_stat <- ok(stat)
-  # The bins stop short of whatever follows them on the right, and the label on
-  # their left shrinks the run further, so the row is laid out from both ends:
-  # six keys crammed into half the width overlap their own dots.
   left  <- 0.235
   right <- if (has_key && has_stat) 0.66 else if (has_key) 0.78 else if (has_stat) 0.84 else 0.96
   x <- seq(left + 0.05, right, length.out = length(keys))
@@ -383,25 +308,12 @@ ld_legend_plot <- function(sp, label, extra_key = NULL, stat = NULL) {
   p
 }
 
-## ---------------------------------------------------------------- layout
-
-# cowplot, not patchwork: patchwork's absolute unit heights are PANEL heights, so
-# a theme_void() strip (title, LD key, gene track) collapses to nothing and the
-# bottom axis is pushed off the canvas. plot_grid's rel_heights apply to the whole
-# sub-plot, and align="v"/axis="lr" still lines the panels up.
-# Note also that Reduce(`/`, parts) builds a left-nested binary tree, so
-# plot_layout(heights=) would reach only the outermost two children.
 stack_plots <- function(parts, heights) {
   plot_grid(plotlist = parts, ncol = 1, rel_heights = heights,
             align = "v", axis = "lr") +
     theme(plot.background = element_rect(fill = "white", colour = NA))
 }
 
-# Inches per stacked element, in the spec's order. Every gap is an absolute
-# distance: sizing by fraction of figure height is what once put the legend
-# 0.63 in below the axis on a short figure and 0.37 in below on a tall one.
-# `drawn` and `gap_after` are what stack_plots() wants; gaps ride as bottom
-# margins on the element above.
 layout_heights <- function(order, gene_rows = 0, sp = locus_spec()) {
   s <- sp$spacing_in
   gene_h <- max(s$gene_min, gene_rows * s$gene_row)

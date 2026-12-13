@@ -11,7 +11,7 @@
 # Consequence: VEP (code/03_pqtl_mapping), joined by rsid, through member_csq() in
 # lib/common.R: a cis member takes its consequence on the gene encoding the measured
 # protein ("Intergenic" when it has none on that gene), a trans member VEP's one picked
-# consequence on any gene (user, 2026-12-11, r072). Each consequence takes the most severe
+# consequence on any gene. Each consequence takes the most severe
 # class in CSQ_CLASS order. The MHC is in (left out of the chromatin part only).
 #
 # Chromatin: Roadmap Epigenomics core 15-state ChromHMM, 127 epigenomes (hg19, as the
@@ -36,14 +36,11 @@ FM_DIR <- file.path(GWAS_BASE, "bf2/finemapping/protein")
 ROADMAP_DIR <- path.expand("~/db/shared_data/ref_geno/roadmap_chromhmm15")
 ACTIVE <- c("1_TssA", "2_TssAFlnk", "6_EnhG", "7_Enh")
 HALF_WIN <- 5e5
-MHC <- fread("code/lib/mhc_hg19.range", header = FALSE,   # hg19, the repo-wide range
+MHC <- fread("code/lib/mhc_hg19.range", header = FALSE,
              col.names = c("chr", "start", "end", "label"))
 N_BOOT <- 1000L
 set.seed(1)
 
-# VEP consequence classes: CSQ_CLASS and csq_class() in lib/common.R.
-
-# ---- signals and their members ------------------------------------------------
 kept <- fread(file.path(OUT_DIR, "00_kept_assays.csv"))
 cs <- rbindlist(Map(read_finemap_cs, kept$cohort, kept$protein_assay,
                     MoreArgs = list(fm_dir = FM_DIR,
@@ -54,7 +51,6 @@ cs <- merge(cs, sig[, .(cohort, protein_assay, cs_id)], by = c("cohort", "protei
 cs <- merge(cs, kept[, .(cohort, protein_assay, fluid, ensembl_gene_id)],
             by = c("cohort", "protein_assay"))
 cs[, `:=`(chr = as.character(chr), is_cis = as.logical(is_cis))]
-# one row per member: overlapping windows can list a variant twice within a set
 cs <- cs[, .(pip = max(pip), chr = chr[1L], pos = pos[1L], is_cis = is_cis[1L]),
          by = .(fluid, ensembl_gene_id, protein_assay, cs_id, snp)]
 cs[, cs_key := paste(fluid, ensembl_gene_id, cs_id, sep = "|")]
@@ -68,14 +64,12 @@ cs[, type := fifelse(is_cis, "cis", "trans")]
 n_sig <- uniqueN(cs$cs_key)
 message("signals: ", n_sig, "; members: ", nrow(cs))
 
-# ---- VEP consequence ----------------------------------------------------------
-cs <- member_csq(cs)   # lib/common.R: cis on the target gene, trans as picked
+cs <- member_csq(cs)
 miss <- cs[is.na(csq), sum(pip)] / cs[, sum(pip)]
 message(sprintf("PIP mass without a VEP record: %.2f%%", 100 * miss))
 if (miss > 0.01) stop("more than 1% of PIP mass has no VEP record; rerun code/03_pqtl_mapping")
 cs[is.na(csq), csq := "Unannotated"]
 
-# Each signal's PIP is normalised to 1, so sets with total PIP < 1 do not weigh less.
 cs[, w := pip / sum(pip), by = cs_key]
 csq_tab <- function(d, by) {
   o <- d[, .(pip = sum(w)), by = c(by, "csq")]
@@ -88,9 +82,6 @@ csq_out <- rbind(
   fill = TRUE)
 fwrite(csq_out, file.path(OUT_DIR, "03b_consequence.csv"))
 
-# Per signal: PIP mass on protein-altering variants. A coding change alters the protein
-# wherever it is measured, so it is the class expected to be shared by both fluids;
-# shared versus each single-fluid class by Wilcoxon rank-sum.
 per_sig <- cs[, .(pav_pip = sum(w[csq == "Protein-altering"])),
               by = .(cs_key, fluid, type, class)]
 pav_test <- rbindlist(lapply(c("cis", "trans"), function(t) rbindlist(lapply(
@@ -104,7 +95,6 @@ pav_test <- rbindlist(lapply(c("cis", "trans"), function(t) rbindlist(lapply(
 fwrite(pav_test, file.path(OUT_DIR, "03b_pav_test.csv"))
 print(pav_test, digits = 3)
 
-# ---- Roadmap chromatin --------------------------------------------------------
 meta <- fread(file.path(ROADMAP_DIR, "EID_metadata.tab"))
 cs <- cs[!(chr == MHC$chr & pos >= MHC$start & pos <= MHC$end)]
 top <- cs[order(-pip), .SD[1L], by = cs_key][, .(cs_key, chr, pos)]
@@ -116,7 +106,7 @@ obs <- exp <- matrix(0, nrow(top), nrow(meta), dimnames = list(top$cs_key, meta$
 for (j in seq_len(nrow(meta))) {
   f <- file.path(ROADMAP_DIR, paste0(meta$EID[j], "_15_coreMarks_mnemonics.bed.gz"))
   b <- fread(f, header = FALSE, col.names = c("chr", "start", "end", "state"))[state %in% ACTIVE]
-  act <- reduce(GRanges(b$chr, IRanges(b$start + 1L, b$end)))   # BED is 0-based
+  act <- reduce(GRanges(b$chr, IRanges(b$start + 1L, b$end)))
   obs[, j] <- rowsum(cs$w * overlapsAny(mem, act), sig_idx, reorder = TRUE)[, 1L]
   h <- findOverlaps(win, act)
   cov <- width(pintersect(win[queryHits(h)], act[subjectHits(h)]))
@@ -142,8 +132,6 @@ enr <- rbindlist(lapply(split(groups$cs_key, groups$set), function(k) {
 enr <- merge(enr, meta[, .(EID, GROUP, STD_NAME, ANATOMY)], by = "EID")
 fwrite(enr[order(set, EID)], file.path(OUT_DIR, "03b_chromatin_enrichment.csv"))
 
-# CSF-specific versus plasma-specific, cis: log enrichment ratio per epigenome, with a
-# two-sided bootstrap P (share of resamples on the other side of 0, doubled).
 contrast <- function(type_) {
   a <- match(lab[class == "CSF-specific" & type == type_, cs_key], top$cs_key)
   b <- match(lab[class == "Plasma-specific" & type == type_, cs_key], top$cs_key)

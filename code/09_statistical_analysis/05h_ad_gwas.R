@@ -13,15 +13,15 @@
 # Usage (repo root): Rscript code/09_statistical_analysis/05h_ad_gwas.R
 
 suppressPackageStartupMessages(library(data.table))
-source("code/09_statistical_analysis/lib/common.R")             # coloc_reported, COLOC_PP4
-source("code/09_statistical_analysis/lib/eqtl_coloc_scope.R")   # load_assay_annot
+source("code/09_statistical_analysis/lib/common.R")
+source("code/09_statistical_analysis/lib/eqtl_coloc_scope.R")
 
 OUT     <- "output/05h_ad_coloc.csv"
 AD      <- c("ad_bellenguez_2022", "ad_uffelmann_2026")
 COLOC   <- file.path(COLOC_ROOT, "protein_x_disease/result/coloc_protein_x_disease.tsv")
 AD_FM   <- file.path(GWAS_BASE, "other/finemapping/ad_uffelmann_2026.finemapped.tsv.gz")
 PAPER   <- "ref/nature_ad_gwas_2026.md"
-LOCUS_PAD <- 1e5   # a disease lead within 100 kb of a novel locus's bounds falls in it
+LOCUS_PAD <- 1e5
 
 annot <- load_assay_annot()
 both <- annot[, uniqueN(fluid), by = gene][V1 == 2, gene]
@@ -29,25 +29,20 @@ both <- annot[, uniqueN(fluid), by = gene][V1 == 2, gene]
 co <- fread(COLOC)[outcome_id %in% AD]
 if (!setequal(unique(co$outcome_id), AD)) stop("coloc table lacks ", setdiff(AD, co$outcome_id))
 n0 <- nrow(co)
-co <- merge(co, annot[, .(exposure_id, fluid, gene)], by = "exposure_id")   # inner: drops SomaLogic
+co <- merge(co, annot[, .(exposure_id, fluid, gene)], by = "exposure_id")
 message(sprintf("AD coloc rows: %d, %d on analysed assays", n0, nrow(co)))
 s <- co[(coloc_reported(status, primary, PP4) & PP4 > COLOC_PP4) %in% TRUE]
 
-# Disease-lead positions (hg19) from the PGC-ALZ3 fine-map; APOE-region leads are absent
-# from it (no position, so never matched to a novel locus, none of which is on chr19 q13.32).
 fm <- unique(fread(AD_FM, select = c("snp", "chr", "pos")))[, .(o_lead = snp, o_chr = chr, o_pos = pos)]
 if (anyDuplicated(fm$o_lead)) stop("a fine-mapped variant has two positions")
 n1 <- nrow(s)
 s <- merge(s, fm, by = "o_lead", all.x = TRUE)
 if (nrow(s) != n1) stop("lead-position merge changed the row count")
-# A PGC-ALZ3 lead without a position can never match a novel locus; allowed only in the
-# APOE region, judged by the coloc window (code review 2026-10-30, R14).
 no_pos <- s[outcome_id == "ad_uffelmann_2026" & is.na(o_pos)]
 if (nrow(no_pos) && !all(in_apoe_region(no_pos$chr, no_pos$pos)))
   stop("PGC-ALZ3 leads without a fine-map position outside APOE: ",
        paste(unique(no_pos[!in_apoe_region(chr, pos), paste(gene, o_lead)]), collapse = ", "))
 
-# Novel loci: Table 1 of the paper (locus, predicted effector, chromosome, start, end).
 md <- readLines(PAPER)
 rows <- grep("^\\|[0-9]+[a-z]?\\|", md, value = TRUE)
 tb <- rbindlist(lapply(strsplit(rows, "|", fixed = TRUE), function(x)

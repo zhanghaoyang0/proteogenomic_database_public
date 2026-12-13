@@ -1,11 +1,11 @@
 #!/usr/bin/env Rscript
 # LOCAL (individual-level data). Participants per cohort and fluid in the pQTL analysis, for the Abstract and
-# Methods "Study design and participants" (they used to be typed into the qmd).
+# Methods "Study design and participants".
 # A participant counts for a fluid when they entered at least one GWAS of that fluid: in
 # {cohort}_covar.phe with every covariate that GWAS used (age, sex, pc1-pc10 and the panel's
 # mean_protein_<tag> when the file has it; PLINK drops a sample missing any) and a
 # non-missing value for an analysed assay of the panel. Without the covariate condition
-# (first run, 0b0493d) BF2 plasma was 1,617 against a largest plasma GWAS N of 1,526.
+# BF2 plasma would count 1,617 against a largest plasma GWAS N of 1,526.
 # Analysed assays: BF2, output/00_kept_assays.csv; BF1, every column of its Olink and
 # NuLISA panels (the replication look-up set). SomaLogic panels are left out, as in the
 # paper.
@@ -24,7 +24,7 @@
 #   Rscript code/09_statistical_analysis/local/00c_sample_counts.R
 
 suppressPackageStartupMessages(library(data.table))
-source("code/09_statistical_analysis/lib/local_data.R")   # PROT_DIR, norm_iid
+source("code/09_statistical_analysis/lib/local_data.R")
 
 OUT  <- "output/00c_sample_counts.csv"
 OUT_DEMO <- "output/00c_sample_demographics.csv"
@@ -49,9 +49,8 @@ count_cohort <- function(cohort) {
     fl <- tag_fluid(tag)
     if (is.na(fl)) stop("cannot tell the fluid of panel ", tag)
     hdr <- setdiff(names(fread(file.path(PROT_DIR, f), nrows = 0)), c("FID", "#FID", "IID"))
-    # base indexing: inside kept[...], `tag` would be kept's own column, not this panel
     want <- if (cohort == "bf2") intersect(hdr, kept$protein_assay[kept$tag == tag]) else hdr
-    if (cohort == "bf2" && !length(want)) next   # panel with no analysed assay
+    if (cohort == "bf2" && !length(want)) next
     ph <- fread(file.path(PROT_DIR, f), select = c("IID", want), colClasses = list(character = "IID"))
     ph[, IID := norm_iid(IID)]
     has <- ph[rowSums(!is.na(ph[, ..want])) > 0, IID]
@@ -62,7 +61,7 @@ count_cohort <- function(cohort) {
                     cohort, tag, fl, length(want), length(has), length(intersect(has, gwas_ids)),
                     if (length(cc) > 12) cc[13] else "no mean_protein"))
   }
-  if (cohort == "bf2") {   # every analysed BF2 assay must have been found in a .phe file
+  if (cohort == "bf2") {
     miss <- setdiff(kept$protein_assay, unlist(lapply(files, function(f)
       names(fread(file.path(PROT_DIR, f), nrows = 0)))))
     if (length(miss)) stop(length(miss), " kept assays in no bf2 .phe file, e.g. ", miss[1])
@@ -71,7 +70,6 @@ count_cohort <- function(cohort) {
   d <- cov[IID %in% any_ids]
   if (nrow(d) != length(any_ids)) stop(cohort, ": analysis sample not all in the covariate file")
   if (!all(d$sex %in% c(0, 1))) stop(cohort, ": sex values other than 0/1: ", paste(unique(d$sex), collapse = ", "))
-  # built outside d[...]: inside it a bare `cohort` would be a column if the file had one
   demo <- data.table(cohort = cohort, n = nrow(d), age_min = floor(min(d$age)), age_max = floor(max(d$age)),
                      age_mean = round(mean(d$age), 1), age_sd = round(sd(d$age), 1),
                      n_men = sum(d$sex == 0), pct_men = round(100 * mean(d$sex == 0), 1))
@@ -87,17 +85,10 @@ demo <- rbindlist(lapply(out, `[[`, "demo"))
 print(res)
 print(demo)
 
-# --- Persons in both cohorts (issues/resolved/bf1_bf2_overlap_20261204) --------------------------
-# A person is in both when the person link aid (code/process_pheno/docs/ids.md: the person's
-# sids from each sub-study joined with "__") joins a BioFINDER-1 sid (MetaStudy) to a BF2 sid.
-# Counted among all linked persons, those genotyped in both, and those in both analysis
-# samples (any fluid, and per fluid: BF1 replicates BF2 within a fluid). People never linked
-# through aid are not found, so these are lower bounds.
 OUT_OV  <- "output/00c_cohort_overlap.csv"
 IDS_CSV <- file.path(SECURE, "bf/pheno/clean/haoyang__20260227_112046_PET_ids.csv")
 ids <- fread(IDS_CSV, select = c("uid", "Study", "MetaStudy", "sid", "aid"),
              colClasses = "character", na.strings = c("", "NA"))
-# rows with only uid set: Study and sid come from uid = Study__sid__Visit (ids.md)
 ids[is.na(sid) & !is.na(uid), c("Study", "sid") := tstrsplit(uid, "__", fixed = TRUE)[1:2]]
 ids[, sid := norm_id(sid)]
 ms <- unique(ids[!is.na(MetaStudy), .(Study, MetaStudy)])

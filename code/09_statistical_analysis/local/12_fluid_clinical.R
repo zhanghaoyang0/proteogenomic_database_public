@@ -22,19 +22,14 @@ suppressPackageStartupMessages({
   library(survival)
 })
 source("code/09_statistical_analysis/lib/local_data.R")
-source("code/09_statistical_analysis/lib/local_outcomes.R")   # load_mri_cu, load_clinical
+source("code/09_statistical_analysis/lib/local_outcomes.R")
 
 PILOT   <- Sys.getenv("PILOT") == "1"
 OUT_DIR <- if (PILOT) "tmp/proteogenomic_database" else "output"
 N_CORES <- as.integer(Sys.getenv("N_CORES", "8"))
-N_MIN   <- 100   # participants with both levels and the outcome; fewer: not fitted
-# Sensitivity (review 1120-C1): ADJ_CENTILOID=1 adds baseline Abeta-PET centiloid (INT, as every
-# phenotype) to every model, so a CSF advantage cannot come from amyloid pathology, which CSF
-# levels track more than plasma levels. PET is outside both fluids, unlike CSF Abeta42/40.
-# Only participants with a centiloid enter; output gets the suffix _adj_centiloid.
+N_MIN   <- 100
 ADJ_CL  <- Sys.getenv("ADJ_CENTILOID") == "1"
 
-# ---- proteins -------------------------------------------------------------------------
 fh <- fread("output/10a_fluid_heterogeneity.csv")[apoe_region == FALSE & !is.na(p_het)]
 kept <- fread("output/00_kept_assays.csv")[, .(protein_assay, tag)]
 prot <- unique(fh[, .(ensembl_gene_id, gene, csf_assay, plasma_assay)])
@@ -47,7 +42,6 @@ setorder(prot, gene)
 if (PILOT) prot <- head(prot, 10)
 message(sprintf("proteins: %d%s", nrow(prot), if (PILOT) " [PILOT]" else ""))
 
-# ---- individual data ----------------------------------------------------------------------
 cov <- load_covar()
 pv <- load_proteins(unique(rbind(prot[, .(protein_assay = csf_assay, panel_tag = csf_tag)],
                                  prot[, .(protein_assay = plasma_assay, panel_tag = plasma_tag)])), cov)
@@ -65,15 +59,13 @@ ind <- merge(ind, e4, by = "sid", all.x = TRUE)
 brain <- merge(M$mri, ind, by = "sid")
 cog   <- merge(K$long[, .(sid, years, mpacc)], ind, by = "sid")
 cog   <- cog[sid %in% K$base[cu == TRUE, sid]]
-surv  <- merge(K$cu[!is.na(ad_ci), .(sid, t_years, ad_ci)], ind, by = "sid")   # NA: no baseline Abeta
-OUTCOMES <- M$measures[measure == "primary", col]   # HV, LV, AD-signature thickness (1208-N1)
+surv  <- merge(K$cu[!is.na(ad_ci), .(sid, t_years, ad_ci)], ind, by = "sid")
+OUTCOMES <- M$measures[measure == "primary", col]
 if (length(OUTCOMES) != 3) stop("expected 3 primary MRI outcomes, got: ", paste(OUTCOMES, collapse = ", "))
 message(sprintf("CU: %d with MRI and proteins (%d scans); %d with mPACC; %d in the AD-CI analysis (%d events)",
                 uniqueN(brain$sid), nrow(brain), uniqueN(cog$sid), nrow(surv), sum(surv$ad_ci)))
 
-# ---- models ----------------------------------------------------------------------------
 ctrl <- lmerControl(optimizer = "bobyqa")
-# Coefficients for x (the exposure terms named in `terms`) and, with two, their contrast.
 grab <- function(b, V, terms) {
   out <- data.table(term = terms, est = b[terms], se = sqrt(diag(V)[terms]))
   if (length(terms) == 2) {
@@ -90,8 +82,6 @@ fit <- function(kind, dat, y, x, adj) {
     cross = lm(as.formula(paste(y, "~", rhs)), dat),
     long  = suppressMessages(lmer(as.formula(paste(y, "~ years * (", rhs, ") + (years | sid)")), dat, control = ctrl)),
     cox   = coxph(as.formula(paste("Surv(t_years, ad_ci) ~", rhs)), dat)),
-    # A failed fit drops one row; say which, so the coverage check below is not the
-    # only trace of it.
     error = function(e) { message("fit failed (", kind, " ", y, " ~ ", rhs, "): ", conditionMessage(e)); NULL })
   if (is.null(m)) return(NULL)
   b <- if (kind == "long") fixef(m) else coef(m)
@@ -135,20 +125,13 @@ fit_protein <- function(k) {
 t0 <- Sys.time()
 out <- parallel::mclapply(seq_len(nrow(prot)), function(k) tryCatch(fit_protein(k), error = function(e) e),
                           mc.cores = N_CORES)
-# A worker killed by the OS (e.g. out of memory) returns NULL, not an error.
 bad <- vapply(out, function(o) is.null(o) || inherits(o, "error") || inherits(o, "try-error"), logical(1))
 if (any(bad)) stop(sum(bad), " proteins failed in a worker, e.g. ",
                    if (is.null(out[[which(bad)[1]]])) "worker died (NULL)" else conditionMessage(out[[which(bad)[1]]]))
 res <- rbindlist(out)
 message(sprintf("fitted %d proteins in %.1f min", nrow(prot), as.numeric(difftime(Sys.time(), t0, units = "mins"))))
 
-# ---- checks -----------------------------------------------------------------------------------
-# Every model of every outcome, not just the joint difference: the single-fluid models
-# feed 12b.
 cover <- res[model != "joint" | term == "difference", .(N = uniqueN(gene)), by = .(analysis, outcome, model)]
-# Against the full grid of fits fit_protein() asks for: an outcome that failed for every
-# protein has no rows at all and would pass a check over `res` alone (code review
-# 2026-10-30, R14).
 want <- rbind(CJ(analysis = c("baseline", "longitudinal"), outcome = OUTCOMES),
               data.table(analysis = c("longitudinal", "progression"), outcome = c("mPACC", "AD-CI")))
 want <- want[, .(model = c("joint", "CSF only", "plasma only")), by = .(analysis, outcome)]

@@ -10,12 +10,12 @@
 # Tests (Wilcoxon, two-sided), each category, all categories together and Late (up or down)
 # against the other measured proteins: on the genetic effect difference G (12f_tests.csv) and,
 # for each of the 8 outcomes separately, on |z| of the clinical association difference
-# (12f_outcome_tests.csv, with Late against Early). No average over outcomes (1208-N1).
-# Direction (Fig. 6b, 2026-12-12): s = |z_CSF| - |z_plasma| of the joint model (12b), > 0 when CSF
+# (12f_outcome_tests.csv, with Late against Early). No average over outcomes.
+# Direction (Fig. 6b): s = |z_CSF| - |z_plasma| of the joint model (12b), > 0 when CSF
 # is the more strongly associated fluid; per outcome, Early, Core, Late (up or down) and Other:
 # median s, 95% percentile bootstrap CI (2,000 resamples of proteins), share with s > 0, and
 # each group against Other (Wilcoxon, two-sided, uncorrected) -> 12f_outcome_direction.csv.
-# Example proteins (Fig. 6c, 1208-N3): among the A/T-stage proteins, one per lead-signal group
+# Example proteins (Fig. 7): among the A/T-stage proteins, one per lead-signal group
 # (divergent with the signal detected in CSF, divergent detected in plasma, shared), the one
 # with the largest |z| for cognitive decline (mPACC) or progression (AD-CI).
 # Writes output/12f_pathology_proteins.csv, 12f_tests.csv, 12f_outcome_tests.csv,
@@ -24,17 +24,13 @@
 
 suppressPackageStartupMessages(library(data.table))
 OUT_DIR <- "output"
-XLSX <- "ref/pichetbinette_nn_2024_supp/MOESM3.xlsx"   # 41593_2024_1737_MOESM3_ESM.xlsx
+XLSX <- "ref/pichetbinette_nn_2024_supp/MOESM3.xlsx"
 if (!file.exists(XLSX)) stop("missing ", XLSX)
 rx <- function(sheet, skip) as.data.table(suppressMessages(
   readxl::read_excel(XLSX, sheet, skip = skip, col_names = FALSE)))
 
-st1 <- rx("ST1_Fig2-5", 3)[!is.na(...1)]      # all analysed proteins (first column: gene)
-st5 <- rx("ST5_Fig3-4", 4)[!is.na(...1)]      # the 128 differentially abundant proteins
-# Matched on the Olink assay, not the gene symbol (2026-11-13): the study used the same
-# BioFINDER-2 CSF Olink data, and its "Olink with Panel" ID is our CSF assay without the
-# "_o<k>csf" suffix. Symbols missed renamed genes (our CD97, PVRL4, ATPIF1, SPG20 are its
-# ADGRE5, NECTIN4, ATP5IF1, SPART).
+st1 <- rx("ST1_Fig2-5", 3)[!is.na(...1)]
+st5 <- rx("ST5_Fig3-4", 4)[!is.na(...1)]
 dap <- unique(st5[, .(olink_id = ...2, category = ...3)])
 stopifnot(uniqueN(dap$olink_id) == 128, !anyDuplicated(dap$olink_id),
           setequal(dap$category, c("Early", "Core", "Late - Upregulated", "Late - Downregulated")),
@@ -58,14 +54,12 @@ message(sprintf("%d of %d clinical proteins measured by Pichet Binette et al.; %
 GROUPS <- list(`Any category` = c("Early", "Core", "Late, up", "Late, down"), Early = "Early", Core = "Core",
                `Late, up` = "Late, up", `Late, down` = "Late, down", `Late (up or down)` = c("Late, up", "Late, down"))
 
-# ---- genetic effect difference G by group ------------------------------------------------------
 oth <- pr[category == "Other"]
 tests <- rbindlist(lapply(names(GROUPS), function(g) { x <- pr[category %in% GROUPS[[g]]]
   data.table(group = g, n = nrow(x), n_other = nrow(oth), median_G = median(x$G),
              median_G_other = median(oth$G), p_G = wilcox.test(x$G, oth$G)$p.value) }))
 print(tests, digits = 3)
 
-# ---- clinical association difference |z|, per outcome --------------------------------------------
 zcols <- grep(": ", names(pr), value = TRUE)
 stopifnot(length(zcols) == 8)
 zl <- melt(pr[, c("ensembl_gene_id", "category", zcols), with = FALSE], id.vars = c("ensembl_gene_id", "category"),
@@ -81,13 +75,12 @@ le <- zl[, .(p_late_vs_early = wilcox.test(absz[category %like% "^Late"], absz[c
 ot <- merge(ot, le, by = c("analysis", "outcome"))
 print(ot[, .(analysis, outcome, group, n, median_absz = round(median_absz, 2), p_vs_other = signif(p_vs_other, 2))])
 
-# ---- direction: which fluid carries the association, per outcome -------------------------------
 sw <- fread(file.path(OUT_DIR, "12b_protein_direction.csv"))
 scols <- grep(": ", names(sw), value = TRUE)
 stopifnot(setequal(scols, zcols), !anyDuplicated(sw$ensembl_gene_id))
 sl <- melt(sw[, c("ensembl_gene_id", scols), with = FALSE], id.vars = "ensembl_gene_id",
            variable.name = "key", value.name = "s", variable.factor = FALSE)[!is.na(s)]
-sl <- merge(sl, pr[, .(ensembl_gene_id, category)], by = "ensembl_gene_id")   # proteins the study measured
+sl <- merge(sl, pr[, .(ensembl_gene_id, category)], by = "ensembl_gene_id")
 stopifnot(sl[, uniqueN(ensembl_gene_id)] == nrow(pr))
 sl[, `:=`(analysis = sub(": .*", "", key), outcome = sub("^[^:]*: ", "", key))]
 DIR_GROUPS <- c(GROUPS[c("Early", "Core", "Late (up or down)")], list(Other = "Other"))
@@ -102,7 +95,6 @@ stopifnot(nrow(dr) == length(DIR_GROUPS) * length(scols))
 print(dr[, .(analysis, outcome, group, n, median_s = round(median_s, 2), lo = round(lo, 2), hi = round(hi, 2),
              p_vs_other = signif(p_vs_other, 2))])
 
-# ---- example proteins ---------------------------------------------------------------------------
 ex <- pr[category != "Other"]
 ex[, example_group := fcase(class == "effect-specific" & disc_fluid == "CSF", "Divergent, CSF signal",
                             class == "effect-specific" & disc_fluid == "Plasma", "Divergent, plasma signal",

@@ -11,10 +11,9 @@ PTHR="${PTHR:-5e-8}"
 IDX_START="${IDX_START:-1}"
 IDX_END="${IDX_END:-400}"
 
-source ../lib/common.sh   # GWAS_BASE (run from clump/ by its sbatch)
+source ../lib/common.sh
 GWAS_DIR="${GWAS_BASE}/${COHORT}"
 
-# BF1/BF2: clean/<TYPE>/. FinnGen/other: flat clean/.
 if [[ "$COHORT" == "finngen" || "$COHORT" == "other" ]]; then
   TYPE=""
   CLEAN_DIR="${GWAS_DIR}/clean"
@@ -44,11 +43,8 @@ for (( i=IDX_START-1; i<IDX_END; i++ )); do
   rm -f "$tmp"
   zcat "$f" | awk -F'\t' -v OFS="\t" -v pfile="$tmp" -v pthr="$PTHR" \
     'NR==1{for(i=1;i<=NF;i++){if($i=="P")pcol=i} if(!pcol){print "no P column" > "/dev/stderr"; exit 1} header=$0; next}
-     # A non-numeric P (NA, empty) would become 0 under +0 and pass as significant;
-     # a cleaned GWAS should have none, so stop instead of guessing.
      $pcol !~ /^[-+]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][-+]?[0-9]+)?$/ {print "non-numeric P \"" $pcol "\" at line " NR > "/dev/stderr"; exit 1}
      {p=$pcol+0; if(pthr+0>=1||p<=pthr+0) {if(!hprinted){print header>pfile; hprinted=1} print>pfile}}'
-  # 0-byte file = no significant SNPs (05_clump.sh logs that, not a failure)
   [[ -e "$tmp" ]] || : > "$tmp"
   mv "$tmp" "$out"
 done

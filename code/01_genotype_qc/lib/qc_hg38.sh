@@ -64,9 +64,6 @@ run_preimpute_qc_hg38() {
   fi
   cp "${TMP_DEDUP}.log" "${LOG_DIR}/step1_dedup.log"
 
-  # plink2 applies --mind before --geno within one run, so failed probes would
-  # push samples over --mind. Drop high-missingness variants in their own pass
-  # first, as the hg19 lib does. bf2_hg38 for_impute predates this (2026-11-03).
   echo "==> [${DATASET}] Step 2a: variant missingness (--geno) before sample missingness..."
   plink2 --pfile "${TMP_DEDUP}" \
          --geno "${PREIMPUTE_GENO}" \
@@ -157,8 +154,6 @@ run_preimpute_qc_hg38() {
            --out "${VCF_DIR}/${DATASET}_chr${chr}.raw"
     mv "${VCF_DIR}/${DATASET}_chr${chr}.raw.log" "${LOG_DIR}/step6_vcf_chr${chr}.log"
 
-    # Rename numeric chromosomes to chr-prefixed format if needed (e.g., BF2 input has numeric chroms).
-    # Use the header instead of the first data row; early-exiting a data stream can trip pipefail via SIGPIPE.
     if bcftools view -h "${raw_vcf}" | grep -Eq '^##contig=<ID=([1-9]|1[0-9]|2[0-2])([,>])'; then
       bcftools annotate --rename-chrs <(echo "${chr} chr${chr}") "${raw_vcf}" -Oz -o "${renamed_vcf}"
       renamed_input="${renamed_vcf}"
@@ -171,7 +166,6 @@ run_preimpute_qc_hg38() {
       -- -f "${REF_FASTA_HG38}" -m flip -d \
       > "${fixref_log}" 2>&1
 
-    # ensure chr prefix consistency for hg38
     bcftools view "${fixed_vcf}" -Oz -o "${final_vcf}"
     _append_fixref_summary_hg38 "${chr}" "${fixref_log}" "${fixref_summary}"
 
@@ -240,7 +234,6 @@ _allele_build_check_hg38() {
     return ((a == c && b == d) || (a == d && b == c))
   }
   NR == FNR {
-    # BIM: col1=chr(numeric), col4=pos, col5=a1, col6=a2
     if ($1 ~ /^([1-9]|1[0-9]|2[0-2])$/) {
       key = $1 ":" $4
       a1[key] = toupper($5)
@@ -310,8 +303,6 @@ _write_het_outliers_hg38() {
     OFS = "\t"
     summary_tsv = out ".summary.tsv"
   }
-  # Columns by header: plink2 leaves out FID when every FID is 0, which moves F
-  # from column 6 to 5 (a fixed $6 then removed nobody, until 2026-11-04).
   NR == 1 {
     for (i = 1; i <= NF; i++) {
       if ($i == "#FID" || $i == "FID") fid_col = i

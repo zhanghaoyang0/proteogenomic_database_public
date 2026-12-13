@@ -19,15 +19,14 @@ SCRIPT_DIR <- (function() {
 source(file.path(SCRIPT_DIR, "functions_db.R"))
 
 
-# MR_ARM names the arm (MR_ARMS in ../lib/common.R); submit_mr_chunks.sh exports it.
 ARM <- Sys.getenv("MR_ARM", "")
 if (!ARM %in% MR_ARMS)
   stop("set MR_ARM to one of ", paste(MR_ARMS, collapse = ", "), ", not '", ARM, "'", call. = FALSE)
 MR_DIR     <- file.path(MR_ROOT, ARM)
 TMP_DIR    <- file.path(MR_DIR, "tmp_chunks")
 PAIR_FILE  <- file.path(MR_DIR, "info", "mr_pair.csv.gz")
-RESULT     <- file.path(MR_DIR, "result", paste0("mr_", ARM, ".tsv.gz"))  # gzipped source of truth
-RESULT_OTH <- file.path(MR_DIR, "result", paste0("mr_", ARM, "_other.tsv"))  # plain (small; read as-is downstream)
+RESULT     <- file.path(MR_DIR, "result", paste0("mr_", ARM, ".tsv.gz"))
+RESULT_OTH <- file.path(MR_DIR, "result", paste0("mr_", ARM, "_other.tsv"))
 DB_FILE    <- file.path(MR_DIR, "mr.db")
 dir.create(dirname(RESULT), showWarnings = FALSE, recursive = TRUE)
 
@@ -50,7 +49,6 @@ msg("after dedup: ", nrow(all), " rows")
 
 cat("\nstatus breakdown:\n"); print(all[, .N, by = status][order(-N)])
 
-# Split by outcome source (chunk rows carry no source -> look it up from mr_pair.csv.gz).
 pairs     <- fread(PAIR_FILE, select = c("exposure_id", "outcome_id", "outcome_source"))
 if (anyDuplicated(pairs[, .(exposure_id, outcome_id)]))
   stop("mr_pair.csv.gz has duplicate (exposure_id, outcome_id) keys")
@@ -59,9 +57,6 @@ all[, pair_key := paste(exposure_id, outcome_id, sep = "__")]
 all <- all[pair_key %in% pairs$pair_key]
 msg("after filtering to current pair universe: ", nrow(all), " rows")
 
-# A collected row (including an explicit failure status) is required for every
-# current pair.  Do this before replacing results, updating the ledger or deleting
-# chunks, so a partial array can always be resumed safely.
 missing_keys <- setdiff(pairs$pair_key, all$pair_key)
 extra_keys <- setdiff(all$pair_key, pairs$pair_key)
 if (length(missing_keys) || length(extra_keys) || nrow(all) != nrow(pairs))
@@ -76,13 +71,10 @@ all_main  <- all[!is_other]
 all_oth   <- all[is_other]
 msg("split: FinnGen=", nrow(all_main), " rows, Other=", nrow(all_oth), " rows")
 
-# No multiple-testing correction here — write raw ivw_p; correct downstream.
-# Atomic: these are the only copies of the results, and the ledger below says done.
-source(file.path(REPO_ROOT, "code/lib/gwas_functions.R"))   # write_atomic
+source(file.path(REPO_ROOT, "code/lib/gwas_functions.R"))
 write_atomic(all_main, RESULT);     msg("wrote -> ", RESULT)
 write_atomic(all_oth,  RESULT_OTH); msg("wrote -> ", RESULT_OTH)
 
-# ---- ledger: record what has run, then it is safe to drop the chunks ----
 con <- db_open(DB_FILE)
 n_expo <- done_record(con, all[, .(exposure_id, outcome_id)], replace = TRUE)
 msg("ledger updated: ", n_expo, " exposures (", db_done_n(con), " total on file)")

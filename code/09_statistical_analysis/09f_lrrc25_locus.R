@@ -15,12 +15,10 @@ gw <- path.expand("~/db/shared_data/gwas")
 files <- c("AD GWAS" = file.path(gw, "other/clean/ad_uffelmann_2026.tsv.gz"),
            "CSF pQTL" = file.path(gw, "bf2/clean/protein/bf2__LRRC25__Oncology_o2csf.tsv.gz"),
            "Plasma pQTL" = file.path(gw, "bf2/clean/protein/bf2__LRRC25__ExploreHT_o7plasma.tsv.gz"),
-           # SingleBrain microglia cis-eQTL of LRRC25 (GRCh37, as the others): Fig. 3b's fourth track
            "Microglia eQTL" = file.path(gw, "singlebrain/clean/MG/ENSG00000175489.tsv.gz"))
 tracks <- rbindlist(lapply(names(files), function(track_name) {
   f <- files[[track_name]]
   stopifnot(file.exists(f))
-  # Stream the complete file; retain every variant in this declared regional window.
   filt <- sprintf('NR==1 || ($1==%d && $2>=%d && $2<=%d)', chr, from, to)
   cmd <- paste("gzip -dc", shQuote(f), "| awk", shQuote(filt))
   x <- fread(cmd = cmd, select = c("CHR", "POS", "SNP", "EA", "NEA", "BETA", "SE", "P"))

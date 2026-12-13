@@ -91,17 +91,11 @@ def extract_record(rec) -> dict:
     locations = [clean_location(c) for c in subloc_comments]
     subloc = " | ".join(x for x in locations if x)
 
-    # The stored field drops the free-text Note= tail, but the flags are read
-    # off the full comment: UniProt sometimes states a compartment only inside
-    # the Note (FGF1 P05230, PLG P00747). Judging the flags from the trimmed
-    # field alone loses 11 of these.
     kw_blob = "; ".join(rec.keywords)
     full_text = " ".join(subloc_comments).lower()
     is_secreted = int("secreted" in full_text or "Secreted" in rec.keywords)
     is_membrane = int("membrane" in full_text or "Membrane" in rec.keywords)
 
-    # Cross-references. Tuple shape is (db, id, *rest); rest is db-specific, so
-    # index defensively.
     xrefs, go_aspect, per_db = [], Counter(), Counter()
     for x in rec.cross_references:
         db = x[0]
@@ -112,20 +106,15 @@ def extract_record(rec) -> dict:
         fourth = x[3] if len(x) > 3 else ""
         per_db[db] += 1
         if db == "GO":
-            # third is "C:cell surface" / "P:..." / "F:..."; fourth is evidence.
             aspect, _, term = str(third).partition(":")
             go_aspect[aspect] += 1
             xrefs.append((db, xref_id, term, f"{aspect}|{fourth}"))
         else:
-            # Pfam carries a copy count in the fourth field; the others do not.
             xrefs.append((db, xref_id, str(third), str(fourth)))
 
     pfam = [x[1] for x in xrefs if x[0] == "Pfam"]
     interpro = [x[1] for x in xrefs if x[0] == "InterPro"]
 
-    # Mass from the record itself (the SQ line) rather than recomputed from the
-    # sequence: it is what UniProt states, and it cannot fail on a sequence
-    # containing an ambiguous residue.
     try:
         mass_da = float(rec.seqinfo[1])
     except (TypeError, IndexError, ValueError):
@@ -166,9 +155,6 @@ def main() -> int:
     annot = pd.read_csv(ASSAY_ANNOT, low_memory=False)
     wanted = set(annot["uniprot_id"].dropna().astype(str).str.strip())
     wanted.discard("")
-    # The reference proteome holds canonical sequences only, so an isoform id
-    # ("P12345-2") can only be served by its canonical record. Do that, but say
-    # so in the output instead of letting the substitution pass unnoticed.
     base_to_orig: dict[str, set[str]] = {}
     for acc in wanted:
         base_to_orig.setdefault(acc.split("-", 1)[0], set()).add(acc)

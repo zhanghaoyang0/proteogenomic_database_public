@@ -17,7 +17,7 @@ suppressPackageStartupMessages(library(data.table))
 
 OUT_DIR <- "output"
 KEPT <- file.path(OUT_DIR, "00_kept_assays.csv")
-source("code/09_statistical_analysis/lib/common.R")   # GWAS_BASE
+source("code/09_statistical_analysis/lib/common.R")
 QC_DIR <- file.path(GWAS_BASE, "bf2/clean/protein_qc")
 if (!file.exists(KEPT)) stop("missing input: ", KEPT)
 if (!dir.exists(QC_DIR)) stop("missing QC directory: ", QC_DIR)
@@ -31,7 +31,6 @@ qc <- rbindlist(lapply(kept$qc_file, function(f)
 if (nrow(qc) != nrow(kept)) stop("expected one QC row per assay, got ", nrow(qc), " for ", nrow(kept))
 out <- merge(kept[, .(qc_file, protein_assay, fluid, platform, measured_n = N)], qc, by = "qc_file")
 if (anyNA(out$n_max) || anyNA(out$lambda_gc)) stop(out[is.na(n_max) | is.na(lambda_gc), .N], " assays with NA N or lambda_gc")
-# A GWAS cannot use more samples than were measured.
 if (out[n_max > measured_n, .N] > 0) stop("GWAS N above measured N for ", out[n_max > measured_n, .N], " assays")
 out <- out[, .(protein_assay, fluid, platform, measured_n, gwas_n = n_max, gwas_n_median = n_median,
                n_variants, lambda_gc)]
@@ -41,12 +40,10 @@ print(out[, .(n_assays = .N, gwas_n_min = min(gwas_n), gwas_n_max = max(gwas_n),
               lambda_median = round(median(lambda_gc), 3), lambda_sd = round(sd(lambda_gc), 3),
               lambda_max = round(max(lambda_gc), 3)), by = .(fluid, platform)])
 
-# ---- per-panel summary, both cohorts ---------------------------------------------------
-# panel = the part after the last "__" (gene names can hold "_" but not "__")
 bf2p <- out[, .(cohort = "BioFINDER-2", fluid, platform, panel = sub("^.*__", "", protein_assay), gwas_n)]
 BF1_QC <- file.path(GWAS_BASE, "bf1/clean/protein_qc")
 f1 <- list.files(BF1_QC, "^bf1__.*\\.qc\\.tsv$", full.names = TRUE)
-pq1 <- fread(file.path(BF1_QC, "bf1_pqtl_panel_qc.tsv"))   # the clean step's own panel counts
+pq1 <- fread(file.path(BF1_QC, "bf1_pqtl_panel_qc.tsv"))
 if (length(f1) != sum(pq1$clean_assays)) stop(length(f1), " BF1 QC files, panel summary says ", sum(pq1$clean_assays))
 q1 <- rbindlist(lapply(f1, fread, select = c("panel", "n_max")))
 if (anyNA(q1$n_max)) stop("BF1 QC files with NA n_max")

@@ -30,7 +30,7 @@
 # Usage (repo root): Rscript code/09_statistical_analysis/04d_brain_pqtl.R
 
 suppressPackageStartupMessages(library(data.table))
-source("code/09_statistical_analysis/lib/common.R")   # COLOC_PP4
+source("code/09_statistical_analysis/lib/common.R")
 
 OUT_DIR <- "output"
 TMP_DIR <- "tmp/proteogenomic_database"
@@ -39,15 +39,15 @@ FH      <- file.path(OUT_DIR, "10a_fluid_heterogeneity.csv")
 PAIRS   <- file.path(TMP_DIR, "04d_brain_pairs.txt")
 HITS    <- file.path(OUT_DIR, "04d_brain_pqtl_hits.tsv.gz")
 TESTED  <- file.path(OUT_DIR, "04d_brain_pqtl_tested.tsv.gz")
-AUDIT   <- "info/fungen_xqtl/egene_audit.csv.gz"   # brain entry chosen per gene and tissue
-DATASETS <- "info/fungen_xqtl/datasets.csv"        # tissue <-> cohort
+AUDIT   <- "info/fungen_xqtl/egene_audit.csv.gz"
+DATASETS <- "info/fungen_xqtl/datasets.csv"
 OUT     <- file.path(OUT_DIR, "04d_brain_pqtl.csv.gz")
 SUMM    <- file.path(OUT_DIR, "04d_brain_pqtl_summary.csv")
 COLOC   <- path.expand("~/db/shared_data/coloc/protein_x_bpq/result/coloc_protein_x_bpq.tsv")
 KEPT    <- file.path(OUT_DIR, "00_kept_assays.csv")
 CLS     <- file.path(OUT_DIR, "03_fluid_specificity_protein.csv")
 COLOC_OUT <- file.path(OUT_DIR, "04d_brain_pqtl_coloc.csv")
-COLOC_ROWS <- file.path(OUT_DIR, "04d_brain_pqtl_coloc_pairs.csv.gz")   # the tested rows, for the supplementary table
+COLOC_ROWS <- file.path(OUT_DIR, "04d_brain_pqtl_coloc_pairs.csv.gz")
 PP4_MIN <- COLOC_PP4
 P_SUP   <- 0.05
 
@@ -61,7 +61,6 @@ s1 <- s1[is_cis == TRUE]
 message(sprintf("cis credible-set members: %d, %d without an rsID (not matchable)",
                 nrow(s1), s1[!grepl("^rs[0-9]+$", snp), .N]))
 
-# ---- pass 1: the pairs the extract looks for (rewritten only when they change) ----
 pairs <- sort(unique(s1[grepl("^rs[0-9]+$", snp), paste(snp, ensembl_gene_id, sep = "|")]))
 old <- if (file.exists(PAIRS)) readLines(PAIRS) else character()
 if (!identical(old, pairs)) writeLines(pairs, PAIRS)
@@ -69,13 +68,11 @@ if (!file.exists(HITS) || !file.exists(TESTED) || file.mtime(HITS) < file.mtime(
   stop(length(pairs), " pairs in ", PAIRS,
        "; run 04d_brain_pqtl_extract.sh (repo root; cluster: its .sbatch), then this script again")
 
-# ---- pass 2 ----
 hits <- fread(HITS, header = FALSE, sep = "\t", colClasses = "character",
               col.names = c("cohort_b", "snp", "ensembl_gene_id", "gene_b", "chr38", "pos38",
                             "ref", "alt", "p_b", "beta_b", "se_b", "af_b", "target"))
 hits[, c("p_b", "beta_b", "se_b") := lapply(.SD, as.numeric), .SDcols = c("p_b", "beta_b", "se_b")]
 stopifnot(nrow(hits) > 0, !anyNA(hits$p_b), !anyNA(hits$beta_b))
-# One entry per gene and cohort, the one chosen when cleaning (not the smallest P here)
 ch <- fread(AUDIT)[chosen == TRUE, .(REGION, ensembl_gene_id = GENE, target)]
 ch <- merge(ch, fread(DATASETS)[, .(REGION = tissue, cohort_b = cohort)], by = "REGION")
 stopifnot(!anyDuplicated(ch[, .(cohort_b, ensembl_gene_id)]))
@@ -87,12 +84,10 @@ tested <- unique(fread(TESTED, header = FALSE, sep = "\t", col.names = c("cohort
 message("brain proteins measured: ",
         paste(tested[, .N, by = cohort_b][, paste(cohort_b, N)], collapse = ", "))
 
-# every cis set x brain cohort that measured its protein
 cs <- unique(s1[, .(cs_key, fluid, gene, ensembl_gene_id)])
 stopifnot(!anyDuplicated(cs$cs_key))
 cc <- merge(cs, tested, by = "ensembl_gene_id", allow.cartesian = TRUE)
 
-# set members present in brain, aligned to our effect allele; sentinel = highest PIP
 m <- merge(s1[, .(cs_key, ensembl_gene_id, snp, ea, nea, beta, pip, is_cs_lead)],
            hits[, .(cohort_b, snp, ensembl_gene_id, ref, alt, p_b, beta_b, se_b)],
            by = c("snp", "ensembl_gene_id"), allow.cartesian = TRUE)
@@ -110,13 +105,11 @@ fwrite(res, OUT)
 message(sprintf("%s: %d set x cohort rows, sentinel found in %d (%d of them the set's lead)",
                 OUT, nrow(res), res[!is.na(sentinel), .N], res[sentinel_is_lead == TRUE, .N]))
 
-# ---- summary by paired class (10a; APOE region excluded as in the paper) ----
 fh <- fread(FH)[is_cis == TRUE & apoe_region == FALSE]
 stopifnot(all(fh$cs_key %in% cs$cs_key))
-fh[, pclass := paired_word(class)]   # lib/common.R
+fh[, pclass := paired_word(class)]
 fh[, group := fifelse(pclass == "shared", "shared", paste(disc_fluid, pclass))]
 
-# one value per signal: the cohort with the smallest brain P
 sg <- res[!is.na(p_brain)][order(p_brain)][, .SD[1], by = cs_key]
 sg <- merge(fh[, .(cs_key, group, disc_fluid, pclass)], sg[, .(cs_key, p_brain, beta_brain, beta_disc)],
             by = "cs_key")
@@ -132,10 +125,6 @@ setorder(summ, group)
 fwrite(summ, SUMM)
 print(summ)
 
-# ---- colocalization with the brain pQTLs ----
-# Tested = status ok or no_sig_coloc (both sides had a credible set; coloc/README.md);
-# colocalized = a primary comparison with PP4 > 0.8 in any brain cohort. Restricted to
-# the deduplicated assays of the paper; a protein counts once per fluid.
 for (f in c(COLOC, KEPT, CLS)) if (!file.exists(f)) stop("missing input: ", f)
 co <- fread(COLOC)
 k  <- fread(KEPT)[cohort == "bf2", .(exposure_id = paste0(cohort, "__", protein_assay), fluid, ensembl_gene_id)]

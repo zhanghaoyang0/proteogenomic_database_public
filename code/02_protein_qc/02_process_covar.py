@@ -2,7 +2,7 @@
 """
 Process covariates for PLINK: age, sex, PCs, mean_protein.
 All proteins are baseline (Visit==0) only, so age/sex come from the PET export
-(a superset of the main export, checked 2026-10-09) at Visit==0
+(a superset of the main export) at Visit==0
 and no per-protein measurement-visit column is emitted.
 """
 import sys
@@ -23,8 +23,6 @@ from utils.process_data import (
 )
 print("Imports successful!")
 
-# Same override as 01_process_protein.py, so both can be pointed at a sandbox
-# copy for a dry run while a GWAS is reading the live covar file.
 protein_out_dir = expanduser(os.environ.get(
     "PROTEIN_PLINK_DIR", "~/db/secure_data/bf/array/gwas_input/protein",
 )) + "/"
@@ -41,7 +39,6 @@ def valid_id_map(df):
         & df["IID"].ne("Removed in QC")
     )
     out = df.loc[valid].drop_duplicates(subset=["sid", "FID", "IID"]).copy()
-    # plink2 psam files have no FID column → implicit FID=0. Match it.
     out["FID"] = "0"
     return out
 
@@ -58,9 +55,6 @@ def load_pca(path):
     pca['IID'] = norm_id(pca['IID'])
     return pca.rename(columns={f'PC{i}': f'pc{i}' for i in range(1, 11)})
 
-# ==============================================================
-# Load covariates from df_main (all visits)
-# ==============================================================
 print("\n" + "="*60)
 print("Loading covariates...")
 print("="*60)
@@ -69,19 +63,14 @@ df_main = pd.read_csv(expanduser("~/db/secure_data/bf/pheno/raw/haoyang__2026022
                       low_memory=False, usecols=['sid', 'Visit', 'age', 'gender_baseline_variable'])
 print(f"Loaded df_main: {df_main.shape[0]} rows")
 
-# Extract relevant columns without filtering Visit
 df_covar_main = df_main[['sid', 'Visit', 'age', 'gender_baseline_variable']].copy()
 df_covar_main['sid'] = norm_id(df_covar_main['sid'])
 df_covar_main = df_covar_main.rename(columns={'gender_baseline_variable': 'sex'})
 
-# Remove duplicates by (sid, Visit)
 print(f"Before dedup: {df_covar_main.shape[0]} rows")
 df_covar_main = df_covar_main.drop_duplicates(subset=['sid', 'Visit'], keep='first')
 print(f"After dedup: {df_covar_main.shape[0]} rows")
 
-# ==============================================================
-# Load PCA results
-# ==============================================================
 print("\nLoading PCA results...")
 bf1_pca = load_pca(expanduser("~/db/secure_data/bf/array/bf1/imputed_qc/bf1_hg19_pca.eigenvec"))
 bf2_pca = load_pca(expanduser("~/db/secure_data/bf/array/bf2/imputed_qc/bf2_hg19_pca.eigenvec"))
@@ -89,9 +78,6 @@ bf2_pca = load_pca(expanduser("~/db/secure_data/bf/array/bf2/imputed_qc/bf2_hg19
 print(f"bf1_pca: {bf1_pca.shape[0]} samples")
 print(f"bf2_pca: {bf2_pca.shape[0]} samples")
 
-# ==============================================================
-# Load mean_protein from protein script
-# ==============================================================
 print("\nLoading mean_protein files from protein script...")
 bf1_mean_protein = pd.read_csv(protein_out_dir + 'bf1_mean_protein.csv')
 bf2_mean_protein = pd.read_csv(protein_out_dir + 'bf2_mean_protein.csv')
@@ -102,9 +88,6 @@ bf2_mean_protein['sid'] = norm_id(bf2_mean_protein['sid'])
 print(f"bf1_mean_protein: {bf1_mean_protein.shape[0]} samples, {bf1_mean_protein.shape[1]-1} columns")
 print(f"bf2_mean_protein: {bf2_mean_protein.shape[0]} samples, {bf2_mean_protein.shape[1]-1} columns")
 
-# ==============================================================
-# Load sid_iid mappings and find an approximate subject-level protein visit
-# ==============================================================
 print("\nLoading sid_iid mappings...")
 
 for cohort_label, pca_df, mean_protein_df in [
@@ -113,7 +96,6 @@ for cohort_label, pca_df, mean_protein_df in [
 ]:
     print(f"\n{cohort_label}:")
 
-    # Load sid_iid mapping
     sid_iid = pd.read_csv(expanduser(f"~/db/secure_data/bf/pheno/clean/{cohort_label}_sid_iid.csv"), dtype=str)
     sid_iid['sid'] = norm_id(sid_iid['sid'])
     sid_iid = valid_id_map(sid_iid)
@@ -123,13 +105,11 @@ for cohort_label, pca_df, mean_protein_df in [
 
     print(f"  Baseline rows (Visit==0): {baseline.shape[0]} sids")
 
-    # Merge: mean_protein + baseline age/sex + FID/IID + PCA
     covar_df = mean_protein_df.merge(baseline, on='sid', how='left')
     covar_df = covar_df.merge(sid_iid[['sid', 'FID', 'IID']], on='sid', how='inner')
 
     print(f"  After merging with sid_iid: {covar_df.shape[0]} samples")
 
-    # Create covariate dataframe: FID IID age sex pc1-pc10 mean_protein_*
     mp_cols = [c for c in covar_df.columns if c.startswith('mean_protein')]
     covar_formatted = format_covariates_for_plink(
         covar_df[['FID', 'IID'] + mp_cols],

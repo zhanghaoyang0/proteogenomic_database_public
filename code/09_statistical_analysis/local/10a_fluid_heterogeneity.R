@@ -10,7 +10,7 @@
 # standardized effect can also come from a difference in non-genetic variance, and
 # CSF Explore 3072 vs plasma Explore HT can differ by assay; see docs/pipeline.md.
 #
-# Sensitivity runs (review 1121-N8; the default run is unchanged):
+# Sensitivity runs (the default run is unchanged):
 #   SCALE=npx   NPX (log2) values instead of INT. Extra noise in one fluid then widens
 #               that fluid's SE but does not shrink its beta, so a difference is not
 #               produced by the two fluids' different non-genetic variance.
@@ -39,21 +39,18 @@ if (!SCALE %in% c("int", "npx")) stop("SCALE must be int or npx")
 if (!COHORT %in% c("bf2", "bf1")) stop("COHORT must be bf2 or bf1")
 DEFAULT <- SCALE == "int" && COHORT == "bf2"
 SUFFIX  <- if (DEFAULT) "" else paste0("_", COHORT, "_", SCALE)
-SIGN_MIN <- c(bf2 = 0.95, bf1 = 0.85)[[COHORT]]   # non-default runs: discovery-fluid sign vs the BF2 GWAS
+SIGN_MIN <- c(bf2 = 0.95, bf1 = 0.85)[[COHORT]]
 message(sprintf("10a: COHORT = %s, SCALE = %s%s", COHORT, SCALE, if (DEFAULT) " (default run)" else ""))
 OUT_DIR <- if (PILOT) "tmp/proteogenomic_database" else "output"
 PCS     <- paste0("pc", 1:10)
 FDR_MAX <- 0.05
-N_MIN   <- 100     # paired participants below this: not tested
-R_MIN   <- 0.95    # GWAS-beta reproduction the run must reach
-dir.create(OUT_DIR, showWarnings = FALSE, recursive = TRUE)   # a clean worktree has no tmp/ (r041)
+N_MIN   <- 100
+R_MIN   <- 0.95
+dir.create(OUT_DIR, showWarnings = FALSE, recursive = TRUE)
 
-# ---- signals ----------------------------------------------------------------
 if (COHORT == "bf2") {
   kept <- fread("output/00_kept_assays.csv")
 } else {
-  # BF1: Explore HT in both fluids, one assay per gene and fluid (the largest N);
-  # multi-gene assays are left out, as their pairing is ambiguous.
   ae <- fread("info/bf_protein/ensg/assay_ensg.csv")[cohort == COHORT & tag %in% c("ExploreHT_o6csf", "ExploreHT_o7plasma") &
                                                     !grepl(",", ensembl_gene_id)]
   ae[, `:=`(fluid = fifelse(tag == "ExploreHT_o6csf", "CSF", "Plasma"), platform = "Olink")]
@@ -70,9 +67,6 @@ message(sprintf("proteins assayed in both fluids (%s): %d", COHORT, nrow(pairs_a
 
 sig <- atlas_signals()[ensembl_gene_id %in% pairs_assay$ensembl_gene_id]
 if (COHORT != "bf2") {
-  # The signal classes rest on BF2's sharing call, which exists only for proteins assayed
-  # in both fluids in BF2; a BF1 pair whose protein BF2 measured in one fluid has none
-  # (r037: the run stopped at the guard below).
   k2 <- fread("output/00_kept_assays.csv")
   both_bf2 <- intersect(k2[fluid == "CSF", ensembl_gene_id], k2[fluid == "Plasma", ensembl_gene_id])
   n_before <- nrow(sig)
@@ -80,8 +74,6 @@ if (COHORT != "bf2") {
   message(sprintf("%s: %d signals of proteins assayed in both fluids in both cohorts; %d left out (BF2 measured one fluid)",
                   COHORT, nrow(sig), n_before - nrow(sig)))
 }
-# A lead SNP called in both fluids for the same protein is one test; it keeps the CSF
-# row's effect allele and is labelled discovered in both.
 sig[, n_fl := uniqueN(fluid), by = .(ensembl_gene_id, snp)]
 setorder(sig, ensembl_gene_id, snp, fluid)
 sig <- unique(sig, by = c("ensembl_gene_id", "snp"))
@@ -95,9 +87,6 @@ message(sprintf("signals tested: %d (%d CSF, %d plasma, %d in both)%s", nrow(sig
                 sig[disc_fluid == "CSF", .N], sig[disc_fluid == "Plasma", .N],
                 sig[disc_fluid == "both", .N], if (PILOT) " [PILOT]" else ""))
 
-# ---- data -------------------------------------------------------------------
-# One counted allele per SNP; a SNP that leads two proteins with different effect
-# alleles is flipped per signal.
 sigdose <- signal_dosages(sig, paste0(if (PILOT) "10a_dosage_pilot" else "10a_dosage", if (COHORT == "bf2") "" else paste0("_", COHORT)),
                           max_missing = if (COHORT == "bf2") 0.005 else 0.02, pfile = PFILE_OF(COHORT),
                           work_dir = WORK_DIR)
@@ -116,8 +105,6 @@ if (nrow(dat) != n0) stop("dosage merge changed the row count")
 message(sprintf("analysis table: %d participants; %d without dosages", nrow(dat),
                 sum(is.na(dat[[names(dose)[2]]]))))
 
-# ---- models -----------------------------------------------------------------
-
 g_row <- function(y, g, X) {
   cf <- summary(lm(y ~ g + X))$coefficients
   if (rownames(cf)[2] != "g") stop("SNP term dropped from the model")
@@ -132,7 +119,6 @@ fit_one <- function(r) {
   covs <- unique(c("age", "sex", PCS, protein_covars(r$csf_tag, cov),
                    protein_covars(r$plasma_tag, cov)))
   X <- cov_matrix(dat, covs)
-  # Reproduction check: the discovery fluid on its full GWAS sample, GWAS covariates.
   y_disc <- if (r$fluid == "CSF") yc else yp
   covs_disc <- unique(c("age", "sex", PCS, protein_covars(if (r$fluid == "CSF") r$csf_tag else r$plasma_tag, cov)))
   Xd <- cov_matrix(dat, covs_disc)
@@ -166,13 +152,10 @@ res <- rbindlist(lapply(seq_len(nrow(sig)), function(i) {
 }), fill = TRUE)
 message(sprintf("fitted in %.1f min", as.numeric(difftime(Sys.time(), t0, units = "mins"))))
 
-# ---- checks -----------------------------------------------------------------
 r_rep <- cor(res$beta_full_disc, res$beta_gwas, use = "complete.obs")
 sign_rep <- mean(sign(res$beta_full_disc) == sign(res$beta_gwas), na.rm = TRUE)
 message(sprintf("GWAS-beta reproduction: r = %.3f, same sign %.1f%% (%d signals)",
                 r_rep, 100 * sign_rep, sum(!is.na(res$beta_full_disc))))
-# The default run must reproduce the GWAS betas. A sensitivity run is on another scale or
-# cohort, so only the sign can be held to: a low agreement means an allele or sample bug.
 if (DEFAULT && !(r_rep > R_MIN)) stop("GWAS betas not reproduced (r = ", round(r_rep, 3), " <= ", R_MIN,
                                       "): samples, alleles or transform differ from the GWAS")
 if (!DEFAULT && !(sign_rep > SIGN_MIN)) stop("discovery-fluid sign agrees with the BF2 GWAS for only ",
@@ -180,14 +163,8 @@ if (!DEFAULT && !(sign_rep > SIGN_MIN)) stop("discovery-fluid sign agrees with t
 message(sprintf("signals with < %d paired participants (not tested): %d",
                 N_MIN, res[n_paired < N_MIN, .N]))
 
-# ---- classes ----------------------------------------------------------------
-# BH over the signals outside APOE +- 1 Mb only, the set every consumer reads; inside it
-# fdr_het stays NA, as fdr_int in 10b (code review 2026-10-30, R11: with the 29 APOE
-# signals in the family, VWA1 plasma sat at 0.0501).
 res[, fdr_het := NA_real_]
 res[apoe_region == FALSE, fdr_het := p.adjust(p_het, "BH")]
-# The effect in the fluid where the signal was not discovered, on the discovery
-# fluid's direction.
 res[, `:=`(
   beta_disc  = fifelse(fluid == "CSF", beta_csf, beta_plasma),
   beta_other = fifelse(fluid == "CSF", beta_plasma, beta_csf),
@@ -195,7 +172,6 @@ res[, `:=`(
   p_other    = fifelse(fluid == "CSF", p_plasma, p_csf))]
 res[, same_dir := sign(beta_other) == sign(beta_disc)]
 res[, other_ci_has_0 := abs(beta_other) < qnorm(0.975) * se_other]
-# %in% TRUE throughout: an NA comparison must not fall through to a class.
 res[, class := fcase(
   apoe_region == TRUE, "APOE region",
   is.na(p_het), "not tested",
@@ -205,9 +181,8 @@ res[, class := fcase(
   same_dir %in% TRUE & (p_other < 0.05) %in% TRUE & (fdr_het >= FDR_MAX) %in% TRUE, "detection-limited",
   default = "unresolved")]
 
-# Shared signals can still differ in size between fluids; het_sig splits them.
 res[, het_sig := (fdr_het < FDR_MAX) %in% TRUE]
-res[apoe_region == TRUE, het_sig := NA]   # not tested, like fdr_het (not "not heterogeneous")
+res[apoe_region == TRUE, het_sig := NA]
 res[, signal := fifelse(is_cis, "cis", "trans")]
 print(dcast(res[apoe_region == FALSE], disc_fluid + signal ~ class,
             value.var = "cs_key", fun.aggregate = length))

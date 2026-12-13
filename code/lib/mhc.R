@@ -28,7 +28,5 @@ mhc_variant <- function(chr, pos)
 mhc_gene <- function(chr, start, end)
   (as.character(chr) == MHC$chr & end >= MHC$start & start <= MHC$end) %in% TRUE
 
-# Per window, not per assay: a complex with one subunit in the MHC keeps the windows of
-# its other subunits (CSNK2A1/CSNK2B). For a one-window assay this is mhc_gene().
 mhc_cis_window <- function(chr, cis_start, cis_end, half = CIS_WINDOW_BP)
   mhc_gene(chr, cis_start + half, cis_end - half)

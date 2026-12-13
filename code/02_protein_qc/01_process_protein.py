@@ -35,15 +35,9 @@ from utils.process_data import (
 from utils.qc_report import qc_summary_row
 print("Imports successful!")
 
-# ==============================================================
-# Load bf sample IDs
-# ==============================================================
 print("\n" + "="*60)
 print("Loading bf sample IDs...")
 print("="*60)
-# BF1 sids come from the genetic key, not the array sheet: the sheet's Clinical_ID
-# spells NOMAS2 in upper case and Parkinson without the dash, so those never matched
-# the protein sids (code/process_pheno/docs/ids.md, "sid -> genotype IID").
 file_bf1 = expanduser('~/db/secure_data/bf/pheno/clean/bf1_sid_iid.csv')
 file_bf2 = expanduser('~/db/secure_data/bf/array/bf2/raw/GWAS_Full_Data_BF-2.xlsx')
 
@@ -62,9 +56,6 @@ if bf1_id & bf2_id:
 print(f"Total unique bf1_id: {len(bf1_id)}")
 print(f"Total unique bf2_id: {len(bf2_id)}")
 
-# ==============================================================
-# Load sid→FID/IID mappings
-# ==============================================================
 print("\n" + "="*60)
 print("Loading sid→FID/IID mappings...")
 print("="*60)
@@ -88,8 +79,6 @@ def _valid_id_map(df):
         & df['IID'].ne('Removed in QC')
     )
     out = df.loc[valid].drop_duplicates(subset=['sid', 'FID', 'IID']).copy()
-    # plink2 psam files in this project have no FID column → implicit FID=0.
-    # Override to match so --pheno/--covar can find loaded sample IDs.
     out['FID'] = '0'
     return out
 
@@ -99,9 +88,6 @@ bf2_id_map = _valid_id_map(bf2_id_map)
 print(f"bf1_id_map: {bf1_id_map.shape[0]} samples")
 print(f"bf2_id_map: {bf2_id_map.shape[0]} samples")
 
-# ==============================================================
-# Load protein feather files, baseline (Visit==0) only
-# ==============================================================
 print("\nLoading protein feather files...")
 
 olink_dir = expanduser("~/db/secure_data/bf/pheno/raw/")
@@ -154,15 +140,12 @@ def _load_olink_ht(path, kind):
     if 'sid' not in df.columns:
         raise ValueError(f"delivery has no sid column: {path}")
 
-    # Delivery-level metadata shipped by the database export. Not markers, and
-    # they collide across the CSF/plasma merges downstream, so drop them here.
     df = df.drop(columns=['uid', 'Project', 'Study', 'MetaStudy', 'aid',
                           'visit_date', 'data_index'], errors='ignore')
 
     df['sid'] = norm_id(df['sid'])
     df = df[df['sid'].isin(bf1_id | bf2_id)].copy()
 
-    # plasma: swap in PC-normalized NPX/LOD, drop raw NPX/LOD + Adj_factor.
     if kind == 'plasma':
         df = df.drop(columns=[c for c in df.columns if c.endswith('__NPX') and 'PCNormalized' not in c], errors='ignore')
         df = df.drop(columns=[c for c in df.columns if c.endswith('__LOD') and 'PCNormalized' not in c], errors='ignore')
@@ -175,9 +158,6 @@ def _load_olink_ht(path, kind):
                 rename[c] = c.replace('__PCNormalizedLOD', '__LOD')
         df = df.rename(columns=rename)
 
-    # CSF delivery also contains Explore 3072 reference measurements used for
-    # bridging. They are processed separately from the original 3072 panels and
-    # must not be duplicated in the ExploreHT panel.
     if kind == 'csf':
         platform_col = "ExploreHT_o6csf__Bridged_o2csf"
         if platform_col not in df.columns:
@@ -185,7 +165,6 @@ def _load_olink_ht(path, kind):
         df = df.loc[df[platform_col].eq("Explore HT")].copy()
         df = df.drop(columns=[c for c in df.columns if 'Bridg' in c and not c.endswith('__BridgingRecommendation')], errors='ignore')
 
-    # rename HT QC columns so qc_olink finds them under the legacy names.
     qc_rename = {}
     for c in df.columns:
         if c.endswith('__AssayQC'):
@@ -193,7 +172,6 @@ def _load_olink_ht(path, kind):
         elif c.endswith('__SampleQC'):
             qc_rename[c] = c.replace('__SampleQC', '__QC_Warning')
     df = df.rename(columns=qc_rename)
-    # drop BridgingRecommendation (unused by qc_olink)
     df = df.drop(columns=[c for c in df.columns if c.endswith('__BridgingRecommendation')], errors='ignore')
 
     df = df.dropna(axis=1, how='all')
@@ -236,12 +214,6 @@ def sanitize_phe_columns(columns):
 olink_long = _load_feather_long(olink_dir + "haoyang__20260430_111026_olink/haoyang__20260430_111026.feather")
 protein_olink = _collapse_baseline(olink_long)
 
-# Olink Explore HT, official database exports (olink6 = CSF, olink7 = plasma).
-# In the CSF delivery native Explore 3072 rows are bridged onto the HT scale; the
-# pQTL panel keeps only rows labelled "Explore HT", while the network pipeline
-# also uses the bridged 3072 rows. The CSF export ships data only for the
-# bridging-assessed assays, so the assays it leaves empty are dropped by
-# dropna(how='all') below -- see README.md for what that costs the panel.
 ht_csf_long = _load_olink_ht(
     olink_dir + "haoyang__20260829_111908_olink6/haoyang__20260829_111908.feather",
     kind='csf',
@@ -256,8 +228,6 @@ print(
     f"  HT long rows — csf: {ht_csf_long.shape[0]} | plasma: {ht_plasma_long.shape[0]}"
     f" | baseline subjects — csf: {ht_csf_b.shape[0]} | plasma: {ht_plasma_b.shape[0]}"
 )
-# Merge HT panels onto the baseline Olink table (per-sid wide join). Drop HT
-# helper non-marker columns before merge to avoid Visit/sid collisions.
 for _ht in (ht_csf_b, ht_plasma_b):
     _ht.drop(columns=[c for c in _ht.columns if c == 'Visit'], errors='ignore', inplace=True)
 protein_olink = protein_olink.merge(ht_csf_b, on='sid', how='outer')
@@ -273,17 +243,6 @@ print(
 )
 print(f"  After baseline (Visit==0) collapse — olink subjects: {protein_olink.shape[0]}")
 
-# ==============================================================
-# Olink: assign LOD_Flag, then QC per panel
-# ==============================================================
-# NOTE on LOD_Flag values "WARN"/"PASS":
-#   These match the strings Olink ships in feather-provided LOD_Flag columns
-#   and are used ONLY to compute protein-level detection rate (Step 1, ≥70%)
-#   and to pick high-confidence proteins for mean_protein (Step 4, ≥90%).
-#   They are NOT passed through bad_flags below — below-LOD individual
-#   datapoints are KEPT per Olink/Alexa et al. recommendation. The
-#   bad_flags={"WARN", ...} filter applies only to __Assay_Warning /
-#   __QC_Warning columns inside qc_olink.
 new_cols = {}
 for col in protein_olink.columns:
     if col.endswith("__NPX"):
@@ -369,34 +328,24 @@ for tag in combos:
         if n_qc == 0 or npx_count == 0:
             continue
 
-        # Store mean_protein for covariate file
         mp_df = qc_df[['sid', 'mean_protein']].copy()
         mp_df = mp_df.rename(columns={'mean_protein': mp_key})
         mean_proteins[cohort_label][mp_key] = mp_df
 
-        # File 1: protein matrix (all samples, sid-keyed)
-        # Drop proteins with no non-missing values (e.g. assay-level QC FAIL/WARN
-        # like APOE on ExploreHT plasma) so KNN and plink2 don't see empty cols.
         prot_cols_orig = [c for c in qc_df.columns if c.endswith('__NPX') and qc_df[c].notna().any()]
         prot_df_analysis = qc_df[['sid'] + prot_cols_orig].copy()
-        # Drop the metric suffix from output column names: {assay}__{tag}__NPX -> {assay}__{tag}.
         prot_df_analysis = prot_df_analysis.rename(columns={c: c.removesuffix('__NPX') for c in prot_cols_orig})
         prot_cols_safe = sanitize_phe_columns(prot_df_analysis.columns)
         prot_df_analysis.columns = prot_cols_safe
         out_path_analysis = qc_dir + f'{cohort_label}_{tag}_protein.csv'
         prot_df_analysis.to_csv(out_path_analysis, index=False, na_rep='NA')
 
-        # File 2: GWAS (genotyped samples only, FID/IID-keyed)
-        # Subset to "kept" samples (≥1 non-missing in panel) so gwas ⊆ kept,
-        # then dedupe in case id_map has multiple FID/IID per sid.
         panel_npx = [c for c in qc_df.columns if c.endswith("__NPX") and qc_df[c].notna().any()]
         qc_kept = qc_df.loc[qc_df[panel_npx].notna().any(axis=1)] if panel_npx else qc_df
         df_merged = qc_kept.merge(id_map, on='sid', how='inner').drop_duplicates(subset=['FID', 'IID'])
         gwas_npx = _gwas_cols_above_min(df_merged, panel_npx)
         if len(gwas_npx) < len(panel_npx):
             print(f"  {cohort_label}_{tag}: excluding {len(panel_npx) - len(gwas_npx)} proteins with GWAS non-missing N <= {GWAS_MIN_PROTEIN_N}")
-        # Skip the GWAS .phe entirely when no protein passes the N filter (avoids
-        # a confusing FID/IID-only file, e.g. small bf1 panels).
         if not gwas_npx:
             print(f"  {cohort_label}_{tag}: no protein passes GWAS N > {GWAS_MIN_PROTEIN_N}; skipping .phe")
         else:
@@ -419,9 +368,6 @@ for tag in combos:
             )
         )
 
-# ==============================================================
-# NuLISA processing
-# ==============================================================
 lod_combined = pd.concat([
     pd.read_excel(nulisa_dir + 'BF1_LOD_nulisa2_CNS.xlsx'),
     pd.read_excel(nulisa_dir + 'BF2_LOD_nulisa2_CNS.xlsx'),
@@ -460,12 +406,10 @@ for tag, panels in sorted(tag_to_panels.items()):
 
         qc_df, steps = qc_nulisa(protein_nulisa_st, cohort_id)
         n_qc = qc_df.shape[0]
-        # Drop proteins with no non-missing values.
         npq_cols = [c for c in qc_df.columns if c.endswith('_NPQ') and '__' in c and qc_df[c].notna().any()]
         if n_qc == 0 or len(npq_cols) == 0:
             continue
 
-        # gwas ⊆ kept: filter to ≥1 non-missing in panel, then dedupe FID/IID.
         qc_kept = qc_df.loc[qc_df[npq_cols].notna().any(axis=1)] if npq_cols else qc_df
         df_merged = qc_kept.merge(id_map, on='sid', how='inner').drop_duplicates(subset=['FID', 'IID'])
         gwas_npq = _gwas_cols_above_min(df_merged, npq_cols)
@@ -476,10 +420,8 @@ for tag, panels in sorted(tag_to_panels.items()):
         mp_df = mp_df.rename(columns={'mean_protein': mp_key})
         mean_proteins[cohort_label][mp_key] = mp_df
 
-        # File 1: protein matrix
         prot_cols_orig = [c for c in qc_df.columns if c.endswith('_NPQ') and '__' in c and qc_df[c].notna().any()]
         prot_df_analysis = qc_df[['sid'] + prot_cols_orig].copy()
-        # Drop the metric suffix from output column names: {assay}__{tag}_NPQ -> {assay}__{tag}.
         rename_bare = {c: c.removesuffix('_NPQ') for c in prot_cols_orig}
         prot_df_analysis = prot_df_analysis.rename(columns=rename_bare)
         prot_cols_safe = sanitize_phe_columns(prot_df_analysis.columns)
@@ -487,7 +429,6 @@ for tag, panels in sorted(tag_to_panels.items()):
         out_path_analysis = qc_dir + f'{cohort_label}_{tag}_protein.csv'
         prot_df_analysis.to_csv(out_path_analysis, index=False, na_rep='NA')
 
-        # File 2: GWAS — skip entirely when no protein passes the N filter.
         if not gwas_npq:
             print(f"  {cohort_label}_{tag}: no protein passes GWAS N > {GWAS_MIN_PROTEIN_N}; skipping .phe")
         else:
@@ -508,9 +449,6 @@ for tag, panels in sorted(tag_to_panels.items()):
             )
         )
 
-# ==============================================================
-# SomaLogic processing
-# ==============================================================
 soma_meta_path = olink_dir + 'haoyang__20260429_234900_somalogic/plasma_somalogic4.1_metadata_Jan2024.csv'
 soma_meta = pd.read_csv(soma_meta_path)
 
@@ -535,12 +473,10 @@ for cohort_label, cohort_id, id_map in [
 ]:
     qc_df, steps = qc_somalogic(protein_soma, cohort_id, soma_meta)
     n_qc = qc_df.shape[0]
-    # Drop proteins with no non-missing values.
     anml_cols = [c for c in qc_df.columns if c.endswith('__ANML') and qc_df[c].notna().any()]
     if n_qc == 0 or len(anml_cols) == 0:
         continue
 
-    # gwas ⊆ kept: filter to ≥1 non-missing in panel, then dedupe FID/IID.
     qc_kept = qc_df.loc[qc_df[anml_cols].notna().any(axis=1)] if anml_cols else qc_df
     df_merged = qc_kept.merge(id_map, on='sid', how='inner').drop_duplicates(subset=['FID', 'IID'])
     gwas_anml = _gwas_cols_above_min(df_merged, anml_cols)
@@ -552,16 +488,13 @@ for cohort_label, cohort_id, id_map in [
     mp_df = mp_df.rename(columns={'mean_protein': mp_key})
     mean_proteins[cohort_label][mp_key] = mp_df
 
-    # File 1: protein matrix
     prot_df_analysis = qc_df[['sid'] + anml_cols].copy()
-    # Drop the metric suffix from output column names: {anml-col} -> bare seq id (e.g. seq_9984_12).
     prot_df_analysis = prot_df_analysis.rename(columns={c: c.split('__')[1] for c in anml_cols})
     prot_cols_safe = sanitize_phe_columns(prot_df_analysis.columns)
     prot_df_analysis.columns = prot_cols_safe
     out_path_analysis = qc_dir + f'{cohort_label}_somalogic_plasma_protein.csv'
     prot_df_analysis.to_csv(out_path_analysis, index=False, na_rep='NA')
 
-    # File 2: GWAS — skip entirely when no protein passes the N filter.
     if not gwas_anml:
         print(f"  {cohort_label}_somalogic_plasma: no protein passes GWAS N > {GWAS_MIN_PROTEIN_N}; skipping .phe")
     else:
@@ -582,9 +515,6 @@ for cohort_label, cohort_id, id_map in [
         )
     )
 
-# ==============================================================
-# QC summary table (all cohorts / panels)
-# ==============================================================
 if qc_report_rows:
     _cols = [
         "cohort", "platform", "panel",
@@ -600,15 +530,11 @@ if qc_report_rows:
     rep_df.to_csv(rep_path, index=False)
     print(f"\nSaved QC panel summary: {rep_path} ({rep_df.shape[0]} rows)")
 
-# ==============================================================
-# Save mean_protein and protein_age files
-# ==============================================================
 print("\n" + "="*60)
 print("Saving intermediate files...")
 print("="*60)
 
 for cohort_label in ['bf1', 'bf2']:
-    # Save mean_protein
     mp_dict = mean_proteins[cohort_label]
     if mp_dict:
         mp_list = list(mp_dict.values())

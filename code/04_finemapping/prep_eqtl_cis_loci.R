@@ -5,13 +5,11 @@
 # (lead = top cis-eQTL SNP = min-P row of the clean file) so 01_finemapping.R can
 # fine-map it over lead +-500kb -> susie_rds for coloc.susie (aligned by rsid).
 #
-# Serves all three eQTL resources, which share the cognate scope (since 2026-10-01
-# MetaBrain too; before, it was staged by OVERLAP with any protein CS, cis or trans,
-# in prep_metabrain_cis_loci.R, so its coloc asked a different question):
+# Serves the resources below, which share the cognate scope:
 #   gtex       GTEx multi-tissue eQTL
 #   sb         SingleBrain single-nucleus eQTL ("tissue" is a cell type)
 #   metabrain  MetaBrain bulk brain eQTL
-#   bpq        FunGen xQTL brain pQTL ("tissue" is cohort_region; added 2026-11-21)
+#   bpq        FunGen xQTL brain pQTL ("tissue" is cohort_region)
 #
 # Usage: prep_eqtl_cis_loci.R <gtex|sb|metabrain|bpq> <manifest_out>
 
@@ -21,59 +19,34 @@ args     <- commandArgs(trailingOnly = TRUE)
 CHAIN    <- args[1]
 MANIFEST <- args[2]
 
-source(path.expand("code/lib/common.R"))   # GWAS_BASE, write_if_changed, EQTL_RESOURCE
-# the argument is a coloc chain (gtex, sb, bpq) or, for MetaBrain, its resource name
+source(path.expand("code/lib/common.R"))
 if (is.na(MANIFEST)) stop("usage: prep_eqtl_cis_loci.R <gtex|sb|metabrain|bpq> <manifest_out>")
-COLOC    <- eqtl_chain(if (CHAIN == "metabrain") "mb" else CHAIN)   # coloc/protein_x_<COLOC>
-RESOURCE <- EQTL_RESOURCE[[COLOC]]                                  # dir under gwas/ and info/
+COLOC    <- eqtl_chain(if (CHAIN == "metabrain") "mb" else CHAIN)
+RESOURCE <- EQTL_RESOURCE[[COLOC]]
 QTL_MANIFEST <- path.expand(sprintf("./info/%s/trait_lowest_p.csv", RESOURCE))
 QTL_CLEAN <- file.path(GWAS_BASE, RESOURCE, "clean")
 STAGE_DIR <- file.path(GWAS_BASE, RESOURCE, "finemapping/cis_clumped")
 CORES     <- as.integer(Sys.getenv("PREP_CORES", "8"))
 if (!file.exists(QTL_MANIFEST)) stop("missing input: ", QTL_MANIFEST)
-source(path.expand("code/lib/gwas_functions.R"))   # P_EGENE_DEFAULT
+source(path.expand("code/lib/gwas_functions.R"))
 dir.create(STAGE_DIR, recursive = TRUE, showWarnings = FALSE)
 
-# 1. Cognate ENSGs of the coloc chain's proteins, from the current BF2 fine-mapping
-# (coloc_protein_list / cognate_ensg in ../lib/common.R; the chain's pair step uses the
-# same list). This used to read protein_x_<chain>/info/protein_list.csv, i.e. the list of
-# the previous coloc run, and missed the proteins a rerun added.
 prot <- coloc_protein_list()
 cog  <- cognate_ensg(prot$exposure_id)
 cat("tested proteins:", uniqueN(prot$exposure_id), "| cognate ENSGs:", length(cog), "\n")
 
-# 2. GTEx (tissue, ENSG) loci for cognate genes only.
 gx <- fread(QTL_MANIFEST)
 setnames(gx, c("REGION", "ENSG_id"), c("tissue", "ENSG"))
-# One row per (tissue, ENSG). trait_lowest_p carries a row per (REGION, GENE, CHR),
-# and hg38->hg19 liftover strands a few variants of a gene on another chromosome, so a
-# gene can appear 2-3 times -- the real cis window plus single-SNP artifacts (measured:
-# 48 genes in singlebrain, 200 in metabrain, 13,932 in gtex). Undeduplicated, the same
-# trait is staged and fine-mapped more than once: duplicate manifest lines, two array
-# tasks racing on one output, and the loser erroring. Since c199ec0 makes any per-trait
-# error fail the whole array task, that is what turned a harmless duplicate into
-# 20 coloc chunks stuck on DependencyNeverSatisfied. Keep the row with the smallest
-# lowest_p: the true cis window holds the gene's strongest eQTL. The widest span is
-# NOT safe -- an artifact row can span tens of Mb (LGALS9 adipose: chr1 148-222 Mb,
-# P 0.06, vs its chr17 cis window, P 2e-10), and keeping it dropped 1,258 GTEx
-# eGenes from the manifest (2026-10-05).
 cand <- gx[GENE %in% cog]
 setorder(cand, tissue, GENE, lowest_p)
 cand <- unique(cand, by = c("tissue", "GENE"))
-# The shared eGene threshold (5e-8 since 2026-10-04). Clean trees built under the old
-# 1e-5 still hold weaker genes; their credible sets would fail the 5e-8 gate in
-# 01_finemapping.R anyway, so drop them before fine-mapping.
 n_cand <- nrow(cand)
 cand <- cand[lowest_p < P_EGENE_DEFAULT]
 cat("eGene filter P <", P_EGENE_DEFAULT, ":", nrow(cand), "of", n_cand, "loci kept\n")
 cat("candidate", RESOURCE, "(tissue,ENSG) cognate loci:", nrow(cand), "/", nrow(gx),
     "(deduplicated to one row per tissue+gene)\n")
 
-# 3. Per candidate: lead = min-P SNP from its clean file; write 1-lead .clumped.
-qtl_path <- function(t, e) file.path(QTL_CLEAN, t, paste0(e, ".tsv.gz"))  # clean/<tissue>/<ENSG>.tsv.gz
-# Each candidate returns its staged path, or "" when it has no clean data. Anything else
-# -- a try-error from a failed fork, NULL from a killed one -- stops the run: unlisted,
-# an error became a manifest line and a killed fork silently dropped its genes.
+qtl_path <- function(t, e) file.path(QTL_CLEAN, t, paste0(e, ".tsv.gz"))
 res <- mclapply(seq_len(nrow(cand)), function(j) {
   t <- cand$tissue[j]; e <- cand$ENSG[j]
   cf <- qtl_path(t, e); if (!file.exists(cf)) return("")

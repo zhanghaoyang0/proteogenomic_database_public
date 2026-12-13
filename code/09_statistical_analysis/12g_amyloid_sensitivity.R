@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# Does amyloid pathology explain the clinical differences between the fluids? (review 1120-C1)
+# Does amyloid pathology explain the clinical differences between the fluids?
 # Compares the single-fluid association counts of the main clinical models (local/12) with the
 # same models refitted with baseline amyloid PET centiloid (local/12 ADJ_CENTILOID=1),
 # counted as 12b does: BH over proteins within model x analysis x outcome, FDR < 0.05.

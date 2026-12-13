@@ -4,15 +4,14 @@
 # BF1 clean summary stats.
 #
 # Members come from the *.finemapped.tsv.gz tables, one set per (assay, cs_id) of the
-# hc_p5e8 leads -- the reported credible set itself. They used to come from the stored
-# SuSiE objects, matched by lead SNP across every window's fit: a re-clump left old fits
-# behind (1,021 were found and removed on 2026-11-01), and a lead found from several
-# windows took whichever fit gave it the highest PIP (code review 2026-11-01, C38/C52).
+# hc_p5e8 leads -- the reported credible set itself, not a fit matched by lead SNP across
+# the stored SuSiE objects of every window (which can hold stale fits after a re-clump,
+# and several fits for a lead found from several windows).
 #
 # Usage: Rscript 01a_extract_cs_members.R [finemapping_dir] [out_file]
 suppressPackageStartupMessages(library(data.table))
 
-source(path.expand("code/lib/common.R"))   # REPO_ROOT, GWAS_BASE
+source(path.expand("code/lib/common.R"))
 repo_root = REPO_ROOT
 
 args = commandArgs(trailingOnly = TRUE)
@@ -33,7 +32,6 @@ members = rbindlist(lapply(unique(leads$protein_assay), function(a) {
   d = fread(f, select = c("cs_id", "lead_snp", "snp", "pip"))
   d = d[leads[protein_assay == a, .(cs_id)], on = "cs_id", nomatch = NULL]
   if (!nrow(d)) return(NULL)
-  # The lead first (rank 1), then by PIP: a lead can tie on PIP with another member.
   d[, is_lead := snp == lead_snp]
   setorder(d, cs_id, -is_lead, -pip, snp)
   d[, `:=`(member_rank = seq_len(.N), cs_n_members = .N), by = cs_id]
@@ -42,7 +40,6 @@ members = rbindlist(lapply(unique(leads$protein_assay), function(a) {
 }))
 if (!nrow(members)) stop("No credible-set members extracted")
 
-# Every lead must find its set; rank 1 is the listed lead and has the set's top PIP.
 got = unique(members[, .(protein_assay, cs_id)])
 if (nrow(got) != nrow(leads)) stop(nrow(leads) - nrow(got), " leads have no credible set in their finemapped table")
 chk = merge(leads, members[, .(top_pip = max(member_pip), lead = member_snp[member_rank == 1L],

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # LOCAL (individual-level genotypes). Relatedness between and within BioFINDER-1 and BioFINDER-2
-# (Methods, Study participants; co-author review 1208-C8). Stage 2 removes one of each pair with
+# (Methods, Study participants). Stage 2 removes one of each pair with
 # KING > 0.2 within a cohort; nothing removes relatives across cohorts, so BF1 replication is not
 # fully independent of BF2 discovery. KING-robust kinship on LD-pruned common SNPs (biallelic,
 # same ID and alleles in both cohorts, MAF >= 0.05 and missingness <= 2% in each, high-LD regions
@@ -9,7 +9,7 @@
 #   output/00d_cohort_kinship.csv   pairs (between / within bf1 / within bf2), degree, n
 # Work files (sample-level) stay in ~/db/secure_data/tmp/king_bf1_bf2_20261208/; a kept
 # keep.snps there is reused (delete the folder to recompute from scratch).
-# Usage (Mac, repo root, plink2 on PATH):
+# Usage (repo root, plink2 on PATH):
 #   bash code/09_statistical_analysis/local/00d_cohort_kinship.sh
 set -euo pipefail
 

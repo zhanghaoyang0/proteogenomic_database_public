@@ -17,9 +17,9 @@
 # dropped every credible set without a P < 5e-8 variant, so a gene between 5e-8 and
 # the former 1e-5 was fine-mapped but could never reach coloc; screening at 5e-8
 # drops it up front instead. Not resource-specific, and needs no permutation/qvalue
-# file (GTEx via eQTL Catalogue ships none locally). Was 1e-5 until 2026-10-04;
-# clean trees built before then still hold the 1e-5 genes, so
-# code/04_finemapping/prep_eqtl_cis_loci.R applies this value again.
+# file (GTEx via eQTL Catalogue ships none locally). Clean trees built with the former
+# 1e-5 screen still hold those genes, so code/04_finemapping/prep_eqtl_cis_loci.R applies
+# this value again.
 #
 # Regardless of this value, every clean script keeps a record of ALL tested genes, so
 # "was this gene tested, and how strong was it?" stays answerable without re-cleaning:
@@ -44,7 +44,6 @@ harmonize_to_1kg <- function(gwas, freq, impute_frq = FALSE, collapse_by_snp = T
     cols <- intersect(c("SNP", "REF", "ALT", "ALT_FREQ"), names(freq))
     n_in <- nrow(gwas)
     gwas <- merge(gwas, freq[, ..cols], by = "SNP", all.x = TRUE)
-    # A left join multiplies rows on a duplicate reference key (CLAUDE.md); 1kg_v3 has none.
     if (nrow(gwas) != n_in) stop("harmonize_to_1kg: duplicate SNP IDs in the reference added ",
                                  nrow(gwas) - n_in, " rows")
     comp_i <- function(x) chartr("ACGT", "TGCA", toupper(x))
@@ -61,7 +60,6 @@ harmonize_to_1kg <- function(gwas, freq, impute_frq = FALSE, collapse_by_snp = T
 
   ref <- freq[, .(CHR = as.integer(CHR), POS = as.integer(POS), SNP_bim = SNP, REF, ALT)]
 
-  ## merge (keep SNP name from ref as SNP_bim)
   n_in <- nrow(gwas)
   d <- merge(
     gwas,
@@ -72,13 +70,11 @@ harmonize_to_1kg <- function(gwas, freq, impute_frq = FALSE, collapse_by_snp = T
   if (nrow(d) != n_in) stop("harmonize_to_1kg: duplicate CHR:POS in the reference added ",
                             nrow(d) - n_in, " rows")
 
-  ## complement
   d[, `:=`(
     EA_c  = comp(EA),
     NEA_c = comp(NEA)
   )]
 
-  ## classify: target is EA=ALT(1kg), NEA=REF(1kg)
   d[, case := data.table::fifelse(
     !is.na(REF) & !is.na(ALT) & EA == ALT & NEA == REF, "ok",
     data.table::fifelse(
@@ -93,7 +89,6 @@ harmonize_to_1kg <- function(gwas, freq, impute_frq = FALSE, collapse_by_snp = T
     )
   )]
 
-  ## apply fixes: set EA=ALT, NEA=REF; swap/flip_swap flip beta and freq
   d[case != "unmatched",
     `:=`(
       EA = ALT,
@@ -103,10 +98,6 @@ harmonize_to_1kg <- function(gwas, freq, impute_frq = FALSE, collapse_by_snp = T
     )
   ]
 
-  ## drop high-MAF palindromic SNPs (ambiguous strand). A/T or C/G pairs are their
-  ## own complement, so flip/flip_swap decisions on them rely on MAF being far from
-  ## 0.5 — drop those where MAF is too close to 0.5 to tell strands apart. EA_FREQ
-  ## has been case-aligned to ALT above, so MAF = min(EA_FREQ, 1-EA_FREQ).
   if (!is.null(pal_maf_max) && is.finite(pal_maf_max) && pal_maf_max > 0) {
     pal <- paste(d$REF, d$ALT, sep = "/") %in% c("A/T", "T/A", "C/G", "G/C")
     maf <- pmin(d$EA_FREQ, 1 - d$EA_FREQ)
@@ -115,11 +106,7 @@ harmonize_to_1kg <- function(gwas, freq, impute_frq = FALSE, collapse_by_snp = T
     d <- d[!drop]
   }
 
-  ## for matched variants, assign SNP name from bim
   d[case != "unmatched" & !is.na(SNP_bim), SNP := SNP_bim]
-  ## An unmatched variant that came without an ID (empty rsid in GTEx and ad_uffelmann)
-  ## still has none, and nothing downstream can join on it: a GTEx gene's top eQTL like
-  ## that gave 7 reported colocalizations an empty o_lead.
   no_id <- is.na(d$SNP) | !nzchar(d$SNP)
   if (any(no_id)) {
     message("variants with no ID dropped: ", sum(no_id))
@@ -129,7 +116,6 @@ harmonize_to_1kg <- function(gwas, freq, impute_frq = FALSE, collapse_by_snp = T
   matched_prop <- d[, sum(case != "unmatched") / .N]
   message("matched proportion: ", round(matched_prop, 2))
 
-  ## only keep original GWAS columns (drop others in place to avoid copying large table)
   keep_cols <- c("CHR", "POS", "SNP", "EA", "NEA", "EA_FREQ", "BETA", "SE", "P", "N")
   drop_cols <- setdiff(names(d), keep_cols)
   if (length(drop_cols) > 0) {
@@ -137,17 +123,14 @@ harmonize_to_1kg <- function(gwas, freq, impute_frq = FALSE, collapse_by_snp = T
   }
   data.table::setcolorder(d, keep_cols)
 
-  ## strict complete cases for analysis columns
   d <- d[complete.cases(EA, NEA, EA_FREQ, BETA, SE, P, N)]
 
-  ## MAF filter (biallelic: minor allele frequency = min(p, 1-p))
   if (!is.null(maf_min) && is.finite(maf_min) && maf_min > 0) {
     n_maf <- nrow(d)
     d <- d[pmin(EA_FREQ, 1 - EA_FREQ) >= maf_min]
     message("MAF >= ", maf_min, ": ", n_maf, " \u2192 ", nrow(d), " rows")
   }
 
-  ## optionally keep one row per SNP (lowest P)
   if (isTRUE(collapse_by_snp) && "SNP" %in% names(d)) {
     data.table::setorder(d, SNP, P)
     d <- d[!duplicated(SNP)]
@@ -160,22 +143,12 @@ harmonize_to_1kg <- function(gwas, freq, impute_frq = FALSE, collapse_by_snp = T
   return(d)
 }
 
-# The GRCh38 -> GRCh37 liftOver chain every hg38 source is lifted with (lift_to_hg19);
-# env CHAIN_HG38_TO_HG19 overrides the path.
 load_chain_hg38_to_hg19 <- function(path = Sys.getenv("CHAIN_HG38_TO_HG19",
     path.expand("~/db/shared_data/ref_geno/liftover/hg38ToHg19.over.chain"))) {
   if (!file.exists(path)) stop("liftOver chain not found: ", path)
   rtracklayer::import(path, format = "chain")
 }
 
-# GRCh38 -> GRCh37 positions. The allele letters stay as they are, so a variant that lands on
-# the reverse strand keeps its GRCh38-strand letters. harmonize_to_1kg() resolves that from the
-# letters except at A/T and C/G SNPs, whose complement is the same pair: their effect allele
-# would be read on the wrong strand, the sign flipped against GRCh37-native data (code review
-# 2026-12-05 GWAS-01). They are dropped here (dt needs EA and NEA). Dropping, not complementing,
-# because the letters of the external sources are not all on one strand: SingleBrain lists most
-# of these positions twice, once per strand (issues/gwas_full_rerun, R1). The BF genotypes,
-# whose letters are known to be GRCh38-strand, are complemented instead (process_geno Stage 2).
 lift_to_hg19 <- function(dt, chain) {
   if (!all(c("EA", "NEA") %in% names(dt))) stop("lift_to_hg19: dt needs EA and NEA")
   chr <- as.character(dt$CHR)
@@ -191,8 +164,6 @@ lift_to_hg19 <- function(dt, chain) {
   lifted_gr <- unlist(lifted[keep])
   lifted_strand <- as.character(GenomicRanges::strand(lifted_gr))
   if (!all(lifted_strand %in% c("+", "-"))) stop("lift_to_hg19: liftOver returned no strand")
-  # A variant can land on an alt or unplaced contig (chr6_cox_hap2): as.integer() made
-  # its CHR NA and harmonize_to_1kg kept it, 140 rows per FinnGen file. chr1-22 only.
   lifted_chr <- sub("^chr", "", as.character(GenomeInfoDb::seqnames(lifted_gr)))
   auto <- lifted_chr %in% as.character(1:22)
   dt2 <- dt[keep][auto]
@@ -206,8 +177,6 @@ lift_to_hg19 <- function(dt, chain) {
   return(dt2[!(rev & pal)])
 }
 
-# --- Manhattan + QQ (CMplot): trait title on top; square QQ panel on the right ---
-
 clip_p_gwas <- function(p) {
   p <- as.numeric(p)
   p[p <= 0] <- .Machine$double.xmin
@@ -216,18 +185,12 @@ clip_p_gwas <- function(p) {
 
 normalize_chr_gwas <- function(chr) sub("^chr", "", as.character(chr), ignore.case = TRUE)
 
-#' Genomic inflation lambda from P (1 df): median(chi^2) / median under null.
 lambda_gc_from_p <- function(p) {
   p <- pmax(pmin(as.numeric(p), 1 - 1e-300), .Machine$double.xmin)
   chisq <- stats::qchisq(1 - p, df = 1L)
   stats::median(chisq, na.rm = TRUE) / stats::qchisq(0.5, df = 1L)
 }
 
-#' Read harmonized GWAS (SNP, CHR, POS, P), build CMplot frame, filter to autosomes.
-# One pass over the vectors instead of six subsetting copies of a 5.5M-row
-# table: 8.0 s -> 1.6 s on a typical trait, same rows out. The regex in
-# normalize_chr_gwas() is the single most expensive step, so it is skipped
-# when CHR already came off fread as a number.
 prep_manhattan_dt <- function(dt, chr_levels = as.character(1:22)) {
   data.table::setDT(dt)
   chr <- if (is.numeric(dt$CHR)) dt$CHR
@@ -241,12 +204,6 @@ prep_manhattan_dt <- function(dt, chr_levels = as.character(1:22)) {
     Position = pos[keep], P = clip_p_gwas(p[keep]))
 }
 
-#' Manhattan (left) + square QQ (right); requires CMplot.
-#' @param df_manhattan data.table with SNP, Chromosome, Position, P (from prep_manhattan_dt).
-#' @param trait_title title above plots.
-#' @param out_png output PNG path.
-#' @param cis_info optional list(chr, start, end) to add a cis-zoom panel below.
-#' @param zoom_height_in height in inches of the cis-zoom panel (used only if cis_info provided).
 plot_gwas_manhattan_qq <- function(
     df_manhattan,
     out_manhattan,
@@ -275,7 +232,6 @@ plot_gwas_manhattan_qq <- function(
     ifelse(gws_snps %in% label_snps, gws_snps, "") else NULL
   present_chrs <- as.character(sort(unique(df_manhattan$Chromosome)))
 
-  # --- Manhattan PNG ---
   if (!is.null(out_manhattan)) {
     has_zoom     <- !is.null(cis_info)
     total_height <- if (has_zoom) height_in + zoom_height_in else height_in
@@ -284,27 +240,20 @@ plot_gwas_manhattan_qq <- function(
     y_hi <- if (has_zoom) zoom_frac + 0.94 * (1 - zoom_frac) else 0.96
 
     grDevices::png(out_manhattan, width = width_in, height = total_height, units = "in", res = dpi, bg = "white")
-    # The bottom outer margin exists for the zoom panel's x axis; without a zoom
-    # the same 2.2 lines are an empty band under the chromosome labels.
     graphics::par(oma = c(if (has_zoom) 2.2 else 0.3, 0, 0, 0))
     
-    # Save device state before CMplot
     old_fig <- graphics::par("fig")
     old_mar <- graphics::par("mar")
     
     graphics::par(fig = c(0.022, 0.98, y_lo, y_hi), new = FALSE)
-    # mgp[2] = 0.95, not the usual 0.55: it sets the gap between the y tick
-    # numbers and the axis. CMplot draws the chromosome labels with its own
-    # mgp = c(3, xticks.pos, 0), so this moves the y side only.
     graphics::par(mar = c(2.2, 2.9, 0.4, 0.5), mgp = c(1.4, 0.95, 0), xaxs = "i", yaxs = "i")
     CMplot::CMplot(df_manhattan,
       plot.type = "m", LOG10 = TRUE,
-      # Same y label as the coloc and fine-mapping panels.
       ylab = expression(-log[10](italic(P))),
       ylab.pos = 2.0,
       axis.cex = 0.9,
       lab.cex = 1.1,
-      lab.font = 1,     # CMplot defaults to 2; the web database wants no bold anywhere
+      lab.font = 1,
       chr.labels = present_chrs,
       threshold = thresholds,
       threshold.lty = if (length(thresholds) == 1L) 1 else c(1, 2),
@@ -346,7 +295,6 @@ plot_gwas_manhattan_qq <- function(
           main = "")
         graphics::mtext("Cis-locus zoom, gene ±500 kb",
           side = 3, line = 0.3, cex = 0.95, font = 2)
-        # Restore yellow shade for cis region
         graphics::rect(cis_start_mb, 0, cis_end_mb, ylim_upper,
           col = grDevices::adjustcolor("#E69F00", alpha.f = 0.12), border = NA)
         graphics::abline(h = gws_y, lty = 2, col = "grey40", lwd = 0.8)
@@ -359,14 +307,12 @@ plot_gwas_manhattan_qq <- function(
     grDevices::dev.off()
   }
 
-  # --- QQ PNG (base R; CMplot opens its own device even with file.output=FALSE) ---
   if (!is.null(out_qq)) {
     p_all    <- df_manhattan$P
     n        <- length(p_all)
     p_sorted <- sort(p_all)
     obs      <- -log10(p_sorted)
     exp      <- -log10(stats::ppoints(n))
-    # thin non-significant points for rendering speed
     is_sig   <- p_sorted < p_gws
     idx_ns   <- which(!is_sig)
     if (length(idx_ns) > 50000L) idx_ns <- sort(sample(idx_ns, 50000L))
@@ -374,7 +320,6 @@ plot_gwas_manhattan_qq <- function(
 
     grDevices::png(out_qq, width = qq_size_in, height = qq_size_in, units = "in", res = dpi, bg = "white")
     graphics::par(mar = c(3.8, 3.8, 0.5, 0.5), mgp = c(2.2, 0.6, 0))
-    # Use same xlim and ylim for square layout
     max_val <- max(exp[idx_plot], obs[idx_plot], na.rm = TRUE)
     graphics::plot(exp[idx_plot], obs[idx_plot],
       pch = 20, cex = 0.3, col = "#8DA0CB",
@@ -397,7 +342,6 @@ plot_gwas_manhattan_qq <- function(
   invisible(TRUE)
 }
 
-# PNG written successfully (Slurm kill after png() can leave 0-byte files; file.exists alone is not enough).
 png_output_ok <- function(path) {
   if (!nzchar(path)) return(FALSE)
   if (!file.exists(path)) return(FALSE)
@@ -405,7 +349,6 @@ png_output_ok <- function(path) {
   length(sz) == 1L && !is.na(sz) && sz > 0L
 }
 
-#' Convenience: fread clean .tsv.gz, prep, plot; optional skip if both PNGs exist.
 plot_manhattan_qq <- function(
     clean_path,
     out_manhattan,
@@ -435,9 +378,6 @@ plot_manhattan_qq <- function(
     message("Skip plot (no clean): ", clean_path)
     return(invisible(FALSE))
   }
-  # prep_manhattan_dt uses four columns; the clean files carry ten (EA, NEA,
-  # EA_FREQ, BETA, SE, N are dead weight here). Same header in bf1, bf2, finngen
-  # and other, so the select is safe and halves the read.
   dt <- data.table::fread(clean_path, select = c("CHR", "POS", "SNP", "P"),
                           showProgress = FALSE)
   dfm <- prep_manhattan_dt(dt, chr_levels = chr_levels)
@@ -456,9 +396,6 @@ plot_manhattan_qq <- function(
     label_snps = label_snps)
 }
 
-#' Write a tab-separated table through a temp file and a rename, so a killed job
-#' never leaves a half-written file that a skip-if-exists check would accept.
-#' Gzipped when `path` ends in .gz.
 write_atomic <- function(x, path) {
   dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
   tmp <- paste0(path, ".tmp-", Sys.getpid())
@@ -468,10 +405,6 @@ write_atomic <- function(x, path) {
   invisible(path)
 }
 
-#' Round harmonized GWAS columns to compact significant figures, stop on a row with
-#' no CHR, POS or SNP, and drop rows with NA BETA/SE/P or SE <= 0. Apply after
-#' harmonize_to_1kg() before fwrite(): every clean script ends here, so these are the
-#' checks that no such row reaches a clean file.
 round_gwas_clean <- function(d) {
   no_key <- is.na(d$CHR) | is.na(d$POS) | is.na(d$SNP) | !nzchar(d$SNP)
   if (any(no_key))
@@ -485,8 +418,6 @@ round_gwas_clean <- function(d) {
   d <- d[!is.na(BETA) & !is.na(SE) & !is.na(P)]
   n_drop <- n_before - nrow(d)
   if (n_drop > 0) message("round_gwas_clean: dropped ", n_drop, " rows with NA in BETA/SE/P")
-  # A zero SE has no z (GP2 2025 PD: 28,860 rows of beta -0.0, SE 0.0, P ~1); kept, it made
-  # MR's Steiger test NaN and stopped the run (handoff r069)
   zero_se <- d$SE <= 0
   if (any(zero_se)) {
     message("round_gwas_clean: dropped ", sum(zero_se), " rows with SE <= 0")
@@ -496,10 +427,6 @@ round_gwas_clean <- function(d) {
 }
 
 
-#' BF1 protein panels that have GWAS output, with their assay counts, from the
-#' "gwas (sample x protein)" column of info/bf_protein/qc_panel_summary.csv (written
-#' by code/02_protein_qc/02 with the GWAS input). The BF1 clean and its QC
-#' (gwas/submit_bf1_pqtl_clean.sh, 03_bf1_sumstats_qc.R) expect exactly these.
 bf1_gwas_panels <- function(path = "info/bf_protein/qc_panel_summary.csv") {
   s <- data.table::fread(path)
   s <- s[cohort == "bf1"]

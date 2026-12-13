@@ -13,7 +13,7 @@
 #   PGD_OUT_DIR=tmp/proteogenomic_database writes there instead of output/ (test runs).
 
 suppressPackageStartupMessages(library(data.table))
-source("code/09_statistical_analysis/lib/common.R")   # GWAS_BASE
+source("code/09_statistical_analysis/lib/common.R")
 
 IN_DIR  <- "output"
 OUT_DIR <- Sys.getenv("PGD_OUT_DIR", IN_DIR)
@@ -27,7 +27,6 @@ for (f in c(file.path(IN_DIR, c("01b_hotspot_loci.csv", "00_kept_assays.csv")), 
 if (!dir.exists(SUMS)) stop("missing summary statistics directory: ", SUMS)
 dir.create(OUT_DIR, recursive = TRUE, showWarnings = FALSE)
 
-# ---- hotspots ---------------------------------------------------------------------
 hs <- fread(file.path(IN_DIR, "01b_hotspot_loci.csv"))[is_hotspot == TRUE, .(
   regulator, lead_snp, chr, pos = lead_pos, hotspot_fluid, n_csf, n_plasma,
   target_genes_csf, target_genes_plasma)]
@@ -35,7 +34,6 @@ if (nrow(hs) == 0) stop("no hotspots in 01b_hotspot_loci.csv")
 if (anyDuplicated(hs[, .(chr, pos)])) stop("two hotspots share a representative position")
 message("hotspots: ", nrow(hs), " (", paste(hs$regulator, collapse = ", "), ")")
 
-# ---- proteins assayed in both fluids --------------------------------------------------
 kept <- fread(file.path(IN_DIR, "00_kept_assays.csv"))[cohort == "bf2" & fluid %in% c("CSF", "Plasma")]
 both <- intersect(kept[fluid == "CSF", ensembl_gene_id], kept[fluid == "Plasma", ensembl_gene_id])
 pr <- kept[ensembl_gene_id %in% both, .(ensembl_gene_id, gene, fluid, protein_assay)]
@@ -49,14 +47,12 @@ if (nrow(pr) != n0) stop("cis-window merge changed the row count")
 if (pr[, anyNA(cis_start)]) stop("no cis window for: ", paste(pr[is.na(cis_start), protein_assay], collapse = ", "))
 message("proteins assayed in both fluids: ", length(both))
 
-# ---- look up the representative variants in every summary-statistics file ------------
 keyfile <- tempfile(fileext = ".txt")
 writeLines(hs[, paste(chr, pos, sep = "\t")], keyfile)
 COLS <- c("CHR", "POS", "SNP", "EA", "NEA", "EA_FREQ", "BETA", "SE", "P", "N")
 read_one <- function(assay) {
   f <- file.path(SUMS, sprintf("bf2__%s.tsv.gz", assay))
   if (!file.exists(f)) stop("missing summary statistics: ", f)
-  # pipefail, so a truncated gzip fails here instead of returning the rows read so far
   sh <- sprintf("set -o pipefail; zcat %s | awk -F'\\t' 'NR==FNR {k[$0]; next} FNR==1 || (($1 FS $2) in k)' %s -",
                 shQuote(f), shQuote(keyfile))
   d <- fread(cmd = paste("bash -c", shQuote(sh)), sep = "\t", colClasses = list(character = c("SNP", "EA", "NEA")))
@@ -71,7 +67,6 @@ if (any(bad)) stop("lookup failed for ", sum(bad), " assays; first: ", res[bad][
 ss <- rbindlist(res)
 message("assay files read: ", length(assays), "; rows: ", nrow(ss))
 
-# one variant id per position (a multi-allelic site would need the allele to choose)
 ids <- unique(ss[, .(CHR, POS, SNP)])
 if (anyDuplicated(ids[, .(CHR, POS)])) stop("more than one variant at a hotspot position: ",
   paste(ids[duplicated(ids[, .(CHR, POS)]) | duplicated(ids[, .(CHR, POS)], fromLast = TRUE), SNP], collapse = ", "))
@@ -79,7 +74,6 @@ miss <- CJ(protein_assay = assays, k = hs[, paste(chr, pos)])[!ss[, .(protein_as
 if (nrow(miss) > 0) stop(nrow(miss), " assay x hotspot pairs absent from the summary statistics; first: ",
                          miss$protein_assay[1], " at ", miss$k[1])
 
-# harmonize to the effect allele most files use for that variant
 ref <- ss[, .N, by = .(CHR, POS, EA, NEA)][order(-N)][, .SD[1], by = .(CHR, POS)][, .(CHR, POS, ea = EA, nea = NEA)]
 ss <- merge(ss, ref, by = c("CHR", "POS"))
 flip <- ss$EA == ss$nea & ss$NEA == ss$ea
@@ -87,7 +81,6 @@ if (any(!(flip | (ss$EA == ss$ea & ss$NEA == ss$nea)))) stop("alleles differ bet
 ss[flip, `:=`(BETA = -BETA, EA_FREQ = 1 - EA_FREQ)]
 message("rows flipped to the common effect allele: ", sum(flip))
 
-# ---- one row per hotspot x protein ----------------------------------------------------
 ss <- merge(ss[, .(chr = CHR, pos = POS, snp_id = SNP, ea, nea, protein_assay, beta = BETA, se = SE,
                    p = P, gwas_n = N, eaf = EA_FREQ)],
             pr[, .(protein_assay, ensembl_gene_id, gene, fluid, gene_chr, cis_start, cis_end)], by = "protein_assay")

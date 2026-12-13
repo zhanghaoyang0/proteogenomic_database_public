@@ -7,7 +7,6 @@ repo_root <- normalizePath(file.path(script_dir, "..", ".."))
 setwd(repo_root)
 source("code/lib/gwas_functions.R")
 
-# Args: raw_dir clean_dir idx_start idx_end [plot_dir] [ensg_file] [qc_dir] [manifest_file]
 args = commandArgs(trailingOnly = TRUE)
 if (length(args) < 4) stop("Usage: Rscript 02_clean_sumstats.R raw_dir clean_dir idx_start idx_end [plot_dir] [ensg_file] [qc_dir] [manifest_file]")
 raw_dir   = args[1]
@@ -19,7 +18,6 @@ ensg_file = if (length(args) >= 6 && nzchar(args[6])) args[6] else file.path(rep
 qc_dir    = if (length(args) >= 7 && nzchar(args[7])) args[7] else NULL
 manifest_file = if (length(args) >= 8 && nzchar(args[8])) path.expand(args[8]) else NULL
 
-# FREQ_1KG overrides the cluster path, e.g. to run on another machine (~/db/shared_data/... there).
 file_freq = path.expand(Sys.getenv("FREQ_1KG", path.expand("~/db/shared_data/ref_geno/1kg_v3/EUR.afreq")))
 if (!file.exists(file_freq)) stop("1000G EUR frequency file not found: ", file_freq)
 freq = fread(file_freq)
@@ -33,8 +31,6 @@ prefix = if (grepl("^bf[12]$", cohort)) paste0(cohort, "__") else ""
 ensg_cis = if (file.exists(ensg_file)) fread(ensg_file) else NULL
 is_pheno = grepl("/pheno/?$", raw_dir)
 
-# Collect current plink2 zst outputs (linear + logistic), or use an immutable
-# manifest so a directory can continue receiving uploads while this job runs.
 if (!is.null(manifest_file)) {
   if (!file.exists(manifest_file)) stop("Manifest not found: ", manifest_file)
   manifest_paths = readLines(manifest_file, warn = FALSE)
@@ -92,9 +88,6 @@ clean_qc = function(gwas_clean, trait) {
     stop("Unexpected clean columns for ", trait, ": ", paste(names(gwas_clean), collapse = " "))
   }
   p = as.numeric(gwas_clean$P)
-  # P = 0 is plink2 underflow on very strong cis signals (BETA and SE finite): BF2 has
-  # it, and BF1 has 140 rows in 7 assays since its N roughly doubled (2026-11-04).
-  # lambda_gc_from_p clips it.
   p_ok = is.finite(p) & p >= 0 & p <= 1
   data.table(
     trait = trait,
@@ -117,13 +110,9 @@ for (i in seq_along(traits)) {
   file_in  = path.expand(file.path(raw_dir, files_raw[i]))
   file_out = path.expand(file.path(clean_dir, paste0(prefix, trait, ".tsv.gz")))
   file_qc  = if (!is.null(qc_dir)) path.expand(file.path(qc_dir, paste0(prefix, trait, ".qc.tsv"))) else NULL
-  # Skip only a non-empty clean file at least as new as its raw input: a newer
-  # raw .zst (rsync -a keeps the source mtime) means the GWAS was rerun.
   output_ok = file.exists(file_out) && !is.na(file.info(file_out)$size) && file.info(file_out)$size > 0 &&
     file.mtime(file_out) >= file.mtime(file_in)
   if (output_ok) {
-    # A run stopped between the clean and the QC write leaves an old QC next to a new
-    # clean file (code review 2026-12-05 GWAS-04): rebuild a QC older than its clean file.
     if (!is.null(file_qc) && (!file.exists(file_qc) || file.mtime(file_qc) < file.mtime(file_out))) {
       message("Clean output exists; creating missing or stale QC: ", trait)
       gwas_clean = fread(file_out, showProgress = FALSE)

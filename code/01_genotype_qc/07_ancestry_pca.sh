@@ -37,12 +37,11 @@ done
 w=$(mktemp -d)
 trap 'rm -rf "$w"' EXIT
 mkdir -p "$OUT"
-run() {  # run <log name> <command...>: quiet, but show plink's error and stop on failure
+run() {
   local n=$1; shift
   "$@" > "$w/$n.out" 2>&1 || { grep -A3 -i '^error' "$w/$n.out" | cut -c1-200 >&2; tail -3 "$w/$n.out" >&2; exit 1; }
 }
 
-# 1. Common, unambiguous, pruned SNPs in EUR
 cat "$REF/highld_hg19.range" "$REF/mhc_hg19.range" | awk 'NF >= 3 {print $1 "\t" $2 "\t" $3 "\t" (NF >= 4 ? $4 : "x")}' \
   | sed 's/^chr//' > "$w/exclude.range"
 run prune "$PLINK2" --bfile "$REF/EUR" --autosome --snps-only just-acgt --max-alleles 2 --maf 0.05 \
@@ -51,7 +50,6 @@ awk '($5 $6) !~ /^(AT|TA|CG|GC)$/ {print $2}' "$REF/EUR.bim" > "$w/nonpal.txt"
 awk 'NR == FNR {k[$1]; next} $1 in k' "$w/nonpal.txt" "$w/eur.prune.in" > "$w/cand.txt"
 echo "EUR common pruned unambiguous SNPs: $(wc -l < "$w/cand.txt")"
 
-# 2. Keep SNPs present everywhere
 cp "$w/cand.txt" "$w/keep.txt"
 for p in AFR AMR EAS SAS; do
   awk 'NR == FNR {k[$1]; next} $2 in k {print $2}' "$w/keep.txt" "$REF/$p.bim" > "$w/k.tmp"; mv "$w/k.tmp" "$w/keep.txt"
@@ -63,7 +61,6 @@ n_keep=$(wc -l < "$w/keep.txt")
 echo "SNPs in all five reference files and both BF pfiles: $n_keep"
 [[ "$n_keep" -ge 20000 ]] || { echo "ERROR: too few shared SNPs ($n_keep); check variant IDs" >&2; exit 1; }
 
-# 3. Merge the reference (plink 1.9 merge; drop SNPs it cannot reconcile and retry once)
 for p in $POPS; do run "ext_$p" "$PLINK" --bfile "$REF/$p" --extract "$w/keep.txt" --make-bed --out "$w/$p"; done
 printf '%s\n' "$w/AMR" "$w/EAS" "$w/EUR" "$w/SAS" > "$w/merge.txt"
 if ! "$PLINK" --bfile "$w/AFR" --merge-list "$w/merge.txt" --make-bed --out "$w/ref" > "$w/merge.out" 2>&1; then
@@ -75,9 +72,8 @@ if ! "$PLINK" --bfile "$w/AFR" --merge-list "$w/merge.txt" --make-bed --out "$w/
 fi
 for p in $POPS; do awk -v p="$p" '{print $2 "\t" p}' "$REF/$p.fam"; done > "$w/ref_pop.tsv"
 
-# 4. PCA on the reference, then project reference and BF samples with the same weights
 run pca "$PLINK2" --bfile "$w/ref" --freq counts --pca 10 allele-wts vcols=chrom,ref,alt --out "$w/refpca"
-score() {  # score <name> <plink2 input args...>
+score() {
   local n=$1; shift
   run "score_$n" "$PLINK2" "$@" --extract "$w/keep.txt" --read-freq "$w/refpca.acount" \
     --score "$w/refpca.eigenvec.allele" 2 5 header-read no-mean-imputation variance-standardize \
@@ -87,7 +83,6 @@ score ref --bfile "$w/ref"
 score bf1 --pfile "$PF_BF1"
 score bf2 --pfile "$PF_BF2"
 
-# 5. Nearest-neighbour superpopulation and EUR outliers; counts to the screen only
 "$PY" - "$w" "$OUT" <<'PY'
 import sys, numpy as np, pandas as pd
 w, out = sys.argv[1:3]

@@ -1,7 +1,7 @@
 #!/usr/bin/env Rscript
 # LOCAL (individual-level data). GWAS of the global protein level in each fluid and of the
-# CSF/plasma albumin quotient (review 1208-N4: is there an upstream mechanism under genetic
-# control that shifts a range of proteins, e.g. blood-CSF transport?).
+# CSF/plasma albumin quotient: is there an upstream mechanism under genetic control that
+# shifts a range of proteins, e.g. blood-CSF transport?
 # Every protein GWAS adjusts for its panel's mean protein level, which absorbs a shift shared
 # by many proteins, so the per-protein analyses cannot see such a mechanism. These traits test
 # that shared component directly. A locus for it would also be where the adjustment can create
@@ -36,7 +36,7 @@ THREADS    <- Sys.getenv("THREADS", "6")
 OUT_DIR    <- if (PILOT) "tmp/proteogenomic_database" else "output"
 GWAS_OUT   <- if (PILOT) file.path(OUT_DIR, "15_pilot_gwas") else
                 path.expand("~/db/shared_data/gwas/bf2/raw/global_level")
-PHENO      <- file.path(WORK_DIR, "15_global_level.phe")   # individual-level: stays in secure_data
+PHENO      <- file.path(WORK_DIR, "15_global_level.phe")
 QALB_COL   <- "csf_p_albumin_ratio"
 PLASMA_COL <- "mean_protein_ExploreHT_o7plasma"
 PRIMARY    <- c("csf_global", "plasma_global", "qalb")
@@ -48,7 +48,6 @@ COVARS     <- c("age", "sex", paste0("pc", 1:10))
 for (b in c("plink2", "zstd")) if (Sys.which(b) == "") stop(b, " not on PATH")
 for (d in c(OUT_DIR, GWAS_OUT, WORK_DIR)) dir.create(d, showWarnings = FALSE, recursive = TRUE)
 
-# ---- panel means from the GWAS covariate file -----------------------------------------
 hdr <- names(fread(COVAR, nrows = 0))
 fid <- intersect(c("#FID", "FID"), hdr)
 if (length(fid) != 1 || !"IID" %in% hdr) stop(COVAR, ": expected one FID column and IID")
@@ -73,7 +72,6 @@ cov[, csf_global := NA_real_]
 cov[ok, csf_global := rowMeans(scale(m[ok, ]))]
 cov[, plasma_global := get(PLASMA_COL)]
 
-# ---- QAlb at the BF2 baseline visit (as 10g) ------------------------------------------
 if (!QALB_COL %in% names(fread(PET_X, nrows = 0))) stop(PET_X, " has no column ", QALB_COL)
 q <- fread(PET_X, select = c("sid", "Study", "Visit", "excluded", QALB_COL),
            colClasses = list(character = "sid"), showProgress = FALSE)
@@ -82,7 +80,7 @@ q[, sid := norm_id(sid)]
 q <- q[Study == "BF2" & !excluded %in% 1 & as.numeric(Visit) == 0]
 if (anyDuplicated(q$sid)) stop("several BF2 baseline rows per sid in ", PET_X)
 q[, qalb := suppressWarnings(as.numeric(qalb))]
-q <- q[qalb > 0]   # drops NA and non-positive values
+q <- q[qalb > 0]
 map <- fread(SID_IID, colClasses = "character")[, .(sid = norm_id(sid), iid_n = norm_iid(IID))]
 if (anyDuplicated(map$sid) || anyDuplicated(map$iid_n)) stop("sid <-> IID map is not 1:1")
 q <- merge(q[, .(sid, qalb)], map, by = "sid")
@@ -98,13 +96,10 @@ cc <- cor(cov[, ..PRIMARY], use = "pairwise.complete.obs", method = "spearman")
 message(sprintf("Spearman r: csf_global-plasma_global %.2f, csf_global-qalb %.2f, plasma_global-qalb %.2f",
                 cc[1, 2], cc[1, 3], cc[2, 3]))
 
-# ---- plink2: all traits in one pass --------------------------------------------------
 lookup <- sub("^mean_protein_", "", csf_cols)
 traits <- c(PRIMARY, lookup)
 ph <- cov[, c("FID", "IID", PRIMARY, csf_cols), with = FALSE]
 setnames(ph, c("FID", csf_cols), c("#FID", lookup))
-# quote = FALSE: fwrite quoted the character FID and IID ("0"), and plink2 then matched no
-# sample (Mac pilot, 2026-12-12); the IDs hold no tabs.
 fwrite(ph, PHENO, sep = "\t", na = "NA", quote = FALSE)
 rm(ph, m)
 
@@ -132,7 +127,7 @@ read_glm <- function(t) {
   if (!nrow(d)) stop("no P values in ", files[[t]])
   d
 }
-clump <- function(d) {   # greedy: the smallest P, then drop everything within WINDOW of it
+clump <- function(d) {
   d <- d[P < P_LEAD][order(P)]
   out <- d[0]
   while (nrow(d)) {
@@ -143,12 +138,11 @@ clump <- function(d) {   # greedy: the smallest P, then drop everything within W
   out
 }
 
-# ---- pass 1, primary traits: leads and Manhattan points -------------------------------
 leads <- list(); manh <- list()
 for (t in PRIMARY) {
   d <- read_glm(t)
   l <- clump(d)[, .(ID, CHROM, POS, A1, A1_FREQ, lead_p = P)]
-  l[, lead_trait := t]   # added with := so a trait without leads still gives a 0-row table
+  l[, lead_trait := t]
   leads[[t]] <- l
   x <- d[P < P_MANH, .(CHROM, POS, ID, P)]
   x[, trait := t]
@@ -156,7 +150,6 @@ for (t in PRIMARY) {
 }
 leads <- rbindlist(leads); manh <- rbindlist(manh)
 
-# ---- pass 2, every trait: summary and look-up at the leads ----------------------------
 summ <- list(); look <- list()
 for (t in traits) {
   d <- read_glm(t)

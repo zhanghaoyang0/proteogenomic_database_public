@@ -22,18 +22,15 @@ OUT_DIR <- if (length(args)) args[[1L]] else DEFAULT_OUT
 ANNOT <- "info/bf_protein/assay_annot.csv"
 CLUMP <- "info/bf_protein/clump_lead_pqtl.csv.gz"
 FINEMAP <- "info/bf_protein/finemap_lead_snps.csv"
-source("code/09_statistical_analysis/lib/cs_signals.R")   # TRANS_P; assay_platform, assay_fluid (common.R)
+source("code/09_statistical_analysis/lib/cs_signals.R")
 TRANS_THRESHOLD <- TRANS_P
 LOCUS_WINDOW_BP <- 1e6
 
 for (f in c(ANNOT, CLUMP, FINEMAP)) if (!file.exists(f)) stop("missing input: ", f)
 dir.create(OUT_DIR, recursive = TRUE, showWarnings = FALSE)
 
-# this comparison names the SomaLogic platform by its assay, SomaScan
 platform <- function(tag) sub("^SomaLogic$", "SomaScan", assay_platform(tag))
 
-# Only a single, unambiguous UniProt accession is eligible. A repeated target on
-# either platform is excluded rather than arbitrarily selecting one of its assays.
 single_uniprot <- function(x) {
   id <- trimws(as.character(x))
   id[is.na(id) | id == "" | grepl("[_;|]", id)] <- NA_character_
@@ -75,8 +72,6 @@ if (anyNA(lead$SNP) | anyNA(lead$CHR) | anyNA(lead$BP) | anyNA(lead$is_cis))
 if (anyDuplicated(lead, by = c("protein_assay", "SNP", "is_cis")))
   stop("duplicate clumped lead key within an assay")
 
-# Effect directions are only compared for an exact sentinel. Different lead variants
-# may tag the same locus with unknown LD phase, so their signed effects are not compared.
 fm <- fread(FINEMAP, select = c("cohort", "protein_assay", "snp", "ea", "nea", "beta", "max_pip"))
 fm <- fm[cohort == "bf2" & protein_assay %in% lead$protein_assay & snp %in% lead$SNP]
 setorder(fm, protein_assay, snp, -max_pip)
@@ -104,9 +99,6 @@ pair[, `:=`(same_lead = olink_snp == soma_snp,
 
 signal <- copy(olink)
 signal[, signal_key := paste(uniprot_id, olink_assay, olink_snp, is_cis, sep = "|")]
-# Unconditional: with no same-type SomaScan signal, pair and overlap are empty and the
-# merge still adds the three columns (an `if (nrow(pair))` skipped it and the next line
-# failed; code review 2026-12-05 PGD-04).
 overlap <- pair[, .(soma_signal = .N, soma_same_locus = any(same_locus),
                      soma_same_lead = any(same_lead)),
                 by = .(uniprot_id, olink_assay, olink_snp, is_cis)]

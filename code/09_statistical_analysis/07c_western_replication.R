@@ -27,8 +27,8 @@
 # Usage (repo root): Rscript code/09_statistical_analysis/07c_western_replication.R
 
 suppressPackageStartupMessages(library(data.table))
-source("code/09_statistical_analysis/lib/cs_signals.R")   # distinct_signals
-source("code/09_statistical_analysis/lib/common.R")       # add_western
+source("code/09_statistical_analysis/lib/cs_signals.R")
+source("code/09_statistical_analysis/lib/common.R")
 
 OUT_DIR    <- "output"
 TMP_DIR    <- "tmp/proteogenomic_database"
@@ -38,14 +38,13 @@ NOV7       <- file.path(OUT_DIR, "07_novelty_credible_sets.csv.gz")
 WO_DIR     <- path.expand("~/db/shared_data/pqtl_ref/western_csf_olink")
 WO_S4      <- file.path(WO_DIR, "table_s4_olink_analytes.csv")
 WO_GCST    <- file.path(WO_DIR, "gwas_catalog_studies.csv")
-LOOKUP_DIR <- path.expand("~/db/shared_data/projects/proteogenomic_database/western_lookup")  # our extracts
+LOOKUP_DIR <- path.expand("~/db/shared_data/projects/proteogenomic_database/western_lookup")
 OUT        <- file.path(OUT_DIR, "07c_western_replication.csv")
 P_REP      <- 0.05
 
 for (f in c(S1, KEPT, NOV7, WO_S4, WO_GCST)) if (!file.exists(f)) stop("missing input: ", f)
 dir.create(TMP_DIR, showWarnings = FALSE, recursive = TRUE)
 
-# ---- our distinct CSF signals and their credible-set variants ---------------------
 s1 <- fread(S1)
 kept <- fread(KEPT)
 sig <- s1[is_cs_lead == TRUE & fluid == "CSF" &
@@ -56,7 +55,6 @@ cs <- s1[cs_key %in% sig$cs_key, .(cs_key, snp, ea, nea, beta, pip)]
 setorder(cs, cs_key, -pip)
 cs[, pip_rank := seq_len(.N), by = cs_key]
 
-# ---- protein -> Western study --------------------------------------------------------
 up <- unique(fread(NOV7, select = c("cs_key", "uniprot_id")))
 n0 <- nrow(sig)
 sig <- merge(sig, up, by = "cs_key", all.x = TRUE)
@@ -64,7 +62,7 @@ if (nrow(sig) != n0 || anyNA(sig$uniprot_id)) stop("CSF signals without exactly 
 sig[, uniprot_id := norm_ids(uniprot_id)]
 
 gc <- fread(WO_GCST)
-wo <- fread(WO_S4)[Assay %in% gc$gene]   # the analysed panel, as in 07a
+wo <- fread(WO_S4)[Assay %in% gc$gene]
 wo[, `:=`(uniprot_id = norm_ids(UniProt),
           ambiguous = Assay %in% gc[duplicated(gene), gene],
           qc_rank = (LOD != "PASS") + (CV_filter != "PASS"))]
@@ -84,11 +82,6 @@ if (nrow(sig) != n0) stop("study mapping changed the signal count")
 message(sprintf("CSF signals: %d; protein analysed in Western: %d; ambiguous study: %d",
                 nrow(sig), sig[!is.na(w_olink_id), .N], sig[ambiguous == TRUE, .N]))
 
-# ---- pass 1: anything left to download? --------------------------------------------
-# The lookup files hold only the rsIDs requested when they were downloaded. The download
-# script records that list in LOOKUP_DIR/requested_rsids.txt once every file is in; if
-# the credible sets now need an rsID outside it, every file is fetched again (review
-# 2026-11-29 C6). The list only grows, so a fetch never drops a variant still needed.
 acc <- unique(sig[!is.na(accession), .(accession, ftp_dir)])
 acc[, file := file.path(LOOKUP_DIR, paste0(accession, ".tsv.gz"))]
 need <- sort(unique(cs[cs_key %in% sig[!is.na(accession), cs_key] & startsWith(snp, "rs"), snp]))
@@ -101,8 +94,6 @@ if (nrow(todo)) {
                      " (or it is missing): every Western study is fetched again")
   fwrite(todo[, .(accession, url = sprintf("%s/%s.tsv.gz", ftp_dir, accession))],
          file.path(TMP_DIR, "07c_western_download.tsv"), sep = "\t", col.names = FALSE)
-  # Rewrite the rsID list only when it changes: the download script refetches a file
-  # older than this list, so an unchanged list lets an interrupted download resume.
   rs_file <- file.path(TMP_DIR, "07c_western_rsids.txt")
   rs_new <- sort(unique(c(need, have)))
   if (!file.exists(rs_file) || !identical(readLines(rs_file), rs_new)) writeLines(rs_new, rs_file)
@@ -113,24 +104,20 @@ if (nrow(todo)) {
   quit(save = "no", status = 1)
 }
 
-# ---- pass 2: replication -----------------------------------------------------------
 w <- rbindlist(lapply(seq_len(nrow(acc)), function(i)
   fread(acc$file[i], colClasses = list(character = "rs_id"))[, accession := acc$accession[i]]))
 w <- w[, .(accession, snp = rs_id, w_ea = effect_allele, w_nea = other_allele,
            w_beta = beta, w_p = 10^-neg_log_10_p_value)]
 
-# An rsID can label several alleles at one site; harmonising keeps the matching one.
 tv <- merge(cs, sig[!is.na(accession), .(cs_key, accession)], by = "cs_key")
 tv <- merge(tv, w, by = c("accession", "snp"), allow.cartesian = TRUE)
 tv[, w_beta_h := fcase(w_ea == ea & w_nea == nea, w_beta,
                        w_ea == nea & w_nea == ea, -w_beta,
                        default = NA_real_)]
-tv <- tv[!is.na(w_beta_h)]                     # allele mismatch: try the next variant
+tv <- tv[!is.na(w_beta_h)]
 if (anyDuplicated(tv, by = c("cs_key", "snp"))) stop("a variant matches two Western rows with the same alleles")
 tv <- tv[order(cs_key, pip_rank)][, .SD[1], by = cs_key]
 
-# Smallest Western P over the whole credible set, alleles aside: 07b's novelty call reads
-# P < 5e-8 here as "detected by Western but not listed as a sentinel".
 wmin <- merge(merge(cs[, .(cs_key, snp)], sig[!is.na(accession), .(cs_key, accession)], by = "cs_key"),
               w[, .(accession, snp, w_p)], by = c("accession", "snp"), allow.cartesian = TRUE)[
   , .(western_cs_min_p = min(w_p)), by = cs_key]
@@ -151,7 +138,6 @@ fwrite(res[, .(cs_key, protein_assay, gene, uniprot_id, is_cis, novelty, bf1_sta
                tested_pip_rank, beta_bf2, beta_western, p_western, western_status,
                western_cs_min_p, s1_cs_fingerprint = cs_fingerprint(s1))], OUT)
 if (!file.exists(OUT)) stop("not written: ", OUT)
-# na.strings: as in 07b, so an unchanged S1 is rewritten byte-identical
 s1_new <- add_western(fread(S1, na.strings = c("", "NA")), OUT)
 if (is.null(s1_new)) stop("07c results were made from other credible sets than S1 (S1 changed during the run?)")
 fwrite(s1_new, S1)

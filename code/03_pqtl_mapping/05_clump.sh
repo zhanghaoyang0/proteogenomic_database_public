@@ -16,7 +16,7 @@ TYPE="${TYPE:-}"
 IDX_START="${IDX_START:-1}"
 IDX_END="${IDX_END:-99999}"
 
-source ../lib/common.sh   # GWAS_BASE, LD_REF (run from clump/ by its sbatch)
+source ../lib/common.sh
 GWAS_DIR="${GWAS_BASE}/${COHORT}"
 PTHR="${PTHR:-5e-8}"
 CLUMP_KB="${CLUMP_KB:-1000}"
@@ -27,7 +27,6 @@ MHC_RANGE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd)/mhc_hg19.range"
 [[ -s "$MHC_RANGE" ]] || { echo "ERROR: missing $MHC_RANGE" >&2; exit 1; }
 read -r MHC_CHR MHC_START MHC_END _ < "$MHC_RANGE"
 
-# Keep only the minimum-P lead inside the MHC (.clumped columns: CHR F SNP BP P ...).
 collapse_mhc() {
   local f=$1
   awk -v c="$MHC_CHR" -v s="$MHC_START" -v e="$MHC_END" '
@@ -37,10 +36,8 @@ collapse_mhc() {
   mv "$f.tmp" "$f"
 }
 
-# PLINK_BIN skips the module: aurora has none, but the module's static binary runs
-# there from a copy in $HOME, e.g. PLINK_BIN=$HOME/bin/plink-1.9b_6.21 -p aurora.
 if [[ -z "${PLINK_BIN:-}" ]]; then
-  set +u   # Lmod reads unset vars
+  set +u
   module load PLINK/1.9b_6.21-x86_64
   set -u
   PLINK_BIN=$(command -v plink || true)

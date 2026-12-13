@@ -6,8 +6,8 @@
 #   source("code/09_statistical_analysis/lib/local_data.R")
 # Requires data.table, loaded by the caller.
 
-source("code/09_statistical_analysis/lib/common.R")      # in_apoe_region
-source("code/09_statistical_analysis/lib/cs_signals.R")  # distinct_signals
+source("code/09_statistical_analysis/lib/common.R")
+source("code/09_statistical_analysis/lib/cs_signals.R")
 
 SECURE <- path.expand("~/db/secure_data")
 if (!dir.exists(SECURE)) stop("no ", SECURE, " -- code/09_statistical_analysis/local/ runs on the machine with the individual-level data")
@@ -16,32 +16,27 @@ PET_DIR    <- file.path(SECURE, "bf/pheno/raw/haoyang__20260227_112046_PET")
 PET_X      <- file.path(PET_DIR, "haoyang__20260227_112046_x.csv")
 TAU_QC     <- file.path(PET_DIR, "v2_tauPET_QC_for_database_June2023.xlsx")
 SID_IID    <- file.path(SECURE, "bf/pheno/clean/bf2_sid_iid.csv")
-PROT_DIR   <- file.path(SECURE, "bf/array/gwas_input/protein")   # the pQTL GWAS inputs
-# Per-cohort GWAS covariates and genotypes. BF2 is the default everywhere; BF1 is used
-# only by 10a COHORT=bf1 (paired test on Explore HT in both fluids, review 1121-N8).
+PROT_DIR   <- file.path(SECURE, "bf/array/gwas_input/protein")
 COVAR_OF   <- function(cohort) file.path(PROT_DIR, paste0(cohort, "_covar.phe"))
 PFILE_OF   <- function(cohort) file.path(SECURE, "bf/array", cohort, "imputed_qc", paste0(cohort, "_hg19"))
 COVAR      <- COVAR_OF("bf2")
 PFILE      <- PFILE_OF("bf2")
-WORK_DIR   <- file.path(SECURE, "projects/proteogenomic_database")     # dosages
+WORK_DIR   <- file.path(SECURE, "projects/proteogenomic_database")
 
 for (f in c(PET_X, TAU_QC, SID_IID, COVAR, paste0(PFILE, ".pgen")))
   if (!file.exists(f)) stop("missing input: ", f)
 dir.create(WORK_DIR, recursive = TRUE, showWarnings = FALSE)
 
-source("code/lib/ids.R")  # norm_id, norm_iid, int
-source("code/lib/dosages.R")   # export_dosages, signal_dosages
-# Dates in the export come in an undocumented format: take the format that parses the
-# most non-empty values and say which (only the value shapes are logged, e.g. 99999999).
+source("code/lib/ids.R")
+source("code/lib/dosages.R")
 parse_date <- function(x, what = "date") {
   x <- trimws(x); x[x == ""] <- NA
   fmts <- c("%Y-%m-%d", "%Y%m%d", "%d/%m/%Y", "%m/%d/%Y", "%Y/%m/%d", "%d.%m.%Y", "%d-%m-%Y", "%d%b%Y", "%d-%b-%Y")
   ok <- sapply(fmts, function(f) sum(!is.na(as.IDate(x, format = f))))
-  if (grepl("^[0-9]{5}$", na.omit(x)[1])) {   # spreadsheet serial day numbers
+  if (grepl("^[0-9]{5}$", na.omit(x)[1])) {
     message(what, ": spreadsheet serial days")
     return(as.IDate(as.numeric(x), origin = "1899-12-30"))
   }
-  # shape of the values only (digits -> 9, letters -> a), to diagnose a new format
   shapes <- head(sort(table(gsub("[A-Za-z]", "a", gsub("[0-9]", "9", na.omit(x)))), decreasing = TRUE), 3)
   message(what, " shapes: ", paste(names(shapes), shapes, sep = " x", collapse = "; "))
   best <- names(which.max(ok))
@@ -49,7 +44,6 @@ parse_date <- function(x, what = "date") {
   as.IDate(x, format = best)
 }
 
-# Raw export column -> analysis name; the outcome definitions are in docs/pipeline.md (09).
 PET_COLS <- c(
   sid = "sid", Study = "Study", Visit = "Visit", excluded = "excluded",
   amyloid_status = "Abnormal_CSF_Ab42_Ab40_Ratio",
@@ -63,7 +57,6 @@ PET_COLS <- c(
   apoe           = "apoe_genotype_baseline_variable"
 )
 
-# Returns list(base = one row per BF2 sid at Visit 0, long = sid x visit cognition).
 load_pheno <- function() {
   hdr <- names(fread(PET_X, nrows = 0))
   miss <- setdiff(PET_COLS, hdr)
@@ -73,34 +66,28 @@ load_pheno <- function() {
   setnames(pet, unname(PET_COLS), names(PET_COLS))
   pet[, sid := norm_id(sid)]
   if (!"BF2" %in% pet$Study) stop("no Study == 'BF2' rows -- label renamed?")
-  pet <- pet[Study == "BF2" & !excluded %in% 1]   # NA is "no flag", not excluded
+  pet <- pet[Study == "BF2" & !excluded %in% 1]
   pet[, Visit := as.numeric(Visit)]
   if (anyDuplicated(pet[, .(sid, Visit)]))
     stop("several rows per sid x Visit -- pick one per visit before modelling")
   num <- c("amyloid_status", "centiloid", "tau_pet", "thickness", "mmse", "mpacc")
   pet[, (num) := lapply(.SD, function(v) suppressWarnings(as.numeric(v))), .SDcols = num]
 
-  # Tau-PET QC: mask Exclude_tauPET == 1 only, the rule
-  # projects/proteogenomic_network/code/02_prepare_clinical.R documents for the Braak I-IV
-  # composite.
   qc <- as.data.table(readxl::read_excel(TAU_QC, col_types = "text"))
   bad <- norm_id(qc$sid)[suppressWarnings(as.numeric(qc$Exclude_tauPET)) %in% 1]
   pet[sid %in% bad, tau_pet := NA_real_]
 
   base <- pet[Visit == 0]
   if (!all(base$amyloid_status %in% c(0, 1, NA))) stop("amyloid_status is not 0/1")
-  # AD dementia vs cognitively unimpaired (Normal or SCD); everyone else is NA.
   base[, ad_vs_cu := fcase(trimws(diagnosis) == "Dementia AD", 1,
                            trimws(cog_status) %in% c("Normal", "SCD"), 0,
                            default = NA_real_)]
   if (base[ad_vs_cu == 1, .N] == 0 || base[ad_vs_cu == 0, .N] == 0)
     stop("ad_vs_cu has an empty group -- diagnosis labels changed?")
-  # e4 dose from the two-digit genotype code (34 -> 1, 44 -> 2).
   code <- suppressWarnings(as.integer(base$apoe))
   base[, apoe_e4_dose := ifelse(is.na(code), NA_real_,
                                 nchar(gsub("[^4]", "", as.character(code))))]
 
-  # Visit is the nominal visit year (0, 2, 4, ...), used as time since baseline.
   long <- pet[!is.na(mmse) | !is.na(mpacc), .(sid, years = Visit, mmse, mpacc)]
   message(sprintf("phenotypes: %d BF2 baseline rows; %d cognition visits on %d sids",
                   nrow(base), nrow(long), uniqueN(long$sid)))
@@ -109,9 +96,6 @@ load_pheno <- function() {
        long = long)
 }
 
-# GWAS covariates (age, sex, pc1..pc10, mean_protein_<tag>) keyed by sid. For another
-# cohort (BF1) there is no sid map here: the IID stands in for sid, which only the joins
-# below use.
 load_covar <- function(cohort = "bf2") {
   if (cohort != "bf2") {
     f <- COVAR_OF(cohort)
@@ -136,11 +120,6 @@ load_covar <- function(cohort = "bf2") {
   cov
 }
 
-# INT protein values keyed by sid, one column per protein_assay. The .phe files hold
-# exactly the pQTL GWAS samples, so these are the values the pQTLs were found in. They
-# hold NPX (log2, no transform; 01_process_protein.py), and the GWAS inverse-normal
-# transformed them in plink2, so `transform = int` reproduces the GWAS scale and
-# `transform = identity` gives NPX (10a SCALE=npx).
 load_proteins <- function(prot_info, cov, cohort = "bf2", transform = int) {
   out <- cov[, .(sid, IID)]
   for (tag in unique(prot_info$panel_tag)) {
@@ -162,9 +141,6 @@ load_proteins <- function(prot_info, cov, cohort = "bf2", transform = int) {
   out
 }
 
-# Distinct fine-mapped signals (S1 credible-set leads deduplicated by lib/cs_signals.R),
-# with the assay's panel tag, outside the MHC. APOE-region signals are flagged, not
-# dropped: each analysis decides what to do with them.
 atlas_signals <- function() {
   kept <- fread("output/00_kept_assays.csv")
   s1 <- fread("output/S1_pqtl_finemapping.csv.gz")[
@@ -184,21 +160,11 @@ atlas_signals <- function() {
   sig
 }
 
-# export_dosages() and signal_dosages(): code/lib/dosages.R (sourced above); pass
-# pfile = PFILE (or PFILE_OF(cohort)) and work_dir = WORK_DIR.
-
-# Covariate matrix of dat[, cols] through model.matrix, so a character or factor column
-# (sex) is dummy-coded instead of turning the whole matrix into text; NA rows are kept
-# so that rows stay aligned with the caller's outcome and dosage vectors.
 cov_matrix <- function(dat, cols) {
   mf <- model.frame(~ ., dat[, ..cols], na.action = na.pass)
   model.matrix(~ ., mf)[, -1, drop = FALSE]
 }
 
-# Exposures of 11a/11c, keyed by IID, one column per exposure. Default: dosages of
-# `snps_spec` ("rsid:counted_allele,..."). With `proteins` ("assay,...") the exposures
-# are those protein levels (the GWAS-input INT), each with its panel's mean_protein as
-# an extra covariate. Returns list(dose, snps = data.table(snp, ea), extra_cov).
 load_exposures <- function(cov, proteins, snps_spec, name) {
   if (nzchar(proteins)) {
     want <- strsplit(proteins, ",")[[1]]
@@ -214,7 +180,7 @@ load_exposures <- function(cov, proteins, snps_spec, name) {
     snps <- data.table(snp = sub(":.*", "", spec), ea = sub(".*:", "", spec))
     if (any(snps$snp == snps$ea)) stop("SNPS must be rsid:allele, e.g. rs5848:T")
     dose <- export_dosages(snps, name, pfile = PFILE, work_dir = WORK_DIR,
-                           max_missing = 0.01)   # a lead can be gone from the re-imputed pfile
+                           max_missing = 0.01)
     snps <- snps[snp %in% names(dose)]
     if (!nrow(snps)) stop("none of the requested SNPs is in the pfile")
     extra_cov <- setNames(rep(list(character()), nrow(snps)), snps$snp)
@@ -222,8 +188,6 @@ load_exposures <- function(cov, proteins, snps_spec, name) {
   list(dose = dose, snps = snps, extra_cov = extra_cov)
 }
 
-# Covariates for one protein: the GWAS used mean_protein_<tag> when the covariate
-# file had it, so do the same and say which way it went.
 protein_covars <- function(tag, cov) {
   mp <- paste0("mean_protein_", tag)
   c("age", "sex", if (mp %in% names(cov)) mp)

@@ -11,7 +11,7 @@ suppressPackageStartupMessages(library(data.table))
 args          <- commandArgs(trailingOnly = TRUE)
 FINEMAP_SUBDIR <- if (length(args) >= 1) args[1] else "protein"
 
-source(path.expand("code/lib/common.R"))   # GWAS_BASE, msg
+source(path.expand("code/lib/common.R"))
 INFO_DIR  <- path.expand("./info")
 ENSG      <- file.path(INFO_DIR, "bf_protein", "ensg", "assay_ensg.csv")
 OUT       <- file.path(INFO_DIR, "bf_protein", "finemap_lead_snps.csv")
@@ -29,7 +29,6 @@ collect_cohort <- function(coh) {
   if (!length(files)) return(NULL)
   fm <- rbindlist(lapply(files, fread), fill = TRUE)
   if (!nrow(fm)) return(NULL)
-  # PIP-max SNP per (trait, cs_id) as the lead; also keep cs_size.
   setorder(fm, trait, cs_id, -pip)
   cs_size <- fm[, .(cs_size = .N), by = .(trait, cs_id)]
   lead    <- unique(fm, by = c("trait", "cs_id"))
@@ -44,8 +43,6 @@ collect_cohort <- function(coh) {
 out <- rbindlist(lapply("bf2", collect_cohort), fill = TRUE)
 msg("combined leads: ", nrow(out), " rows")
 
-# is_cis comes from 01_finemapping.R (top-PIP variant in the assay's cis window), the
-# one definition; it is not recomputed here.
 if (anyNA(out$is_cis)) stop(sum(is.na(out$is_cis)), " credible sets have no is_cis")
 n0  <- nrow(out)
 out <- merge(out, ensg, by = c("cohort", "protein_assay"), all.x = TRUE)
@@ -58,7 +55,6 @@ setcolorder(out, c("cohort", "protein_assay", "ensg", "gene", "trait",
                    "is_cis", "hc_p5e8"))
 setorder(out, cohort, protein_assay, cs_id)
 
-# Round numeric columns to 3 significant figures.
 for (col in c("beta", "se", "p", "cs_purity", "max_pip")) {
   if (is.numeric(out[[col]])) out[, (col) := signif(get(col), 3)]
 }
@@ -67,7 +63,6 @@ dir.create(dirname(OUT), showWarnings = FALSE, recursive = TRUE)
 fwrite(out, OUT)
 msg("wrote -> ", OUT)
 
-# ---- breakdown ----
 msg("")
 msg("--- breakdown ---")
 cat("rows by cohort:\n");           print(out[, .N, by = cohort])

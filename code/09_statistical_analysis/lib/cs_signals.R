@@ -12,22 +12,20 @@
 #
 # repo_root defaults to the working directory (the repo root), matching lib/eqtl_coloc_scope.R.
 #
-# Threshold: the r2 > 0.1 map only (no r2 0.5 sensitivity run; author decision 2026-11-01).
+# Threshold: the r2 > 0.1 map only (no r2 0.5 sensitivity run).
 #
 # Reporting threshold: fine-mapping keeps only credible sets holding a variant at
 # P < 5e-8, which is the cis threshold. A trans signal is reported only when its lead
 # variant reaches the study-wide 5e-8 / (number of analysed assays), as in Western
 # 2024 (Nat Genet) and Sun 2023 (Nature). Between the two thresholds BF2 trans signals
-# replicated in BF1 at ~35% against ~80% for cis signals of the same P (2026-10-24).
+# replicated in BF1 at ~35% against ~80% for cis signals of the same P.
 # distinct_signals() returns reported signals only; add_cs_signal() keeps every row and
 # adds is_reported. Lookups that ask whether a signal is seen elsewhere (sharing with
 # the other fluid, replication) still use every credible set, as replication does.
-if (!exists("P_GWS")) source("code/09_statistical_analysis/lib/common.R")   # P_GWS; the manuscript (run from manuscript/) sources common.R first
-N_ANALYSED_ASSAYS <- 3538L   # 1,406 CSF + 2,132 plasma, 00_kept_assays.csv
+if (!exists("P_GWS")) source("code/09_statistical_analysis/lib/common.R")
+N_ANALYSED_ASSAYS <- 3538L
 TRANS_P <- P_GWS / N_ANALYSED_ASSAYS
 KEPT_ASSAYS_CSV <- "output/00_kept_assays.csv"
-#
-# Requires data.table, loaded by the caller.
 
 CS_DEDUP_MAP <- function(repo_root = ".") file.path(repo_root, "info", "bf_protein", "cs_dedup_map.tsv.gz")
 
@@ -41,8 +39,6 @@ add_cs_signal <- function(d, repo_root = ".") {
     if (!col %in% names(d)) stop("add_cs_signal() needs a ", col, " column")
   }
   if ("is_reported" %in% names(d)) stop("add_cs_signal(): d already has is_reported")
-  # The trans threshold divides by the analysed assay count; a dedup rerun that
-  # changes it must change the constant too.
   kept_f <- file.path(repo_root, KEPT_ASSAYS_CSV)
   if (!file.exists(kept_f)) stop("missing ", kept_f, " (needed for the trans threshold)")
   n_kept <- nrow(fread(kept_f, select = "protein_assay"))
@@ -50,34 +46,23 @@ add_cs_signal <- function(d, repo_root = ".") {
     stop("00_kept_assays.csv has ", n_kept, " assays but N_ANALYSED_ASSAYS is ",
          N_ANALYSED_ASSAYS, " -- update it in lib/cs_signals.R")
   }
-  # The map's grouping id is signal_group_id, not signal_id: a "signal" in
-  # info/bf_protein/signals.tsv.gz is a DISCOVERY LOCUS, a different partition
-  # (12,290 loci vs 12,119 dedup groups; 872 groups span more than one locus).
-  # This helper counts dedup groups and must keep doing so -- do not repoint it
-  # at signals.tsv.gz, it would silently change a published count.
   map <- fread(f, select = c("trait", "cs_id", "signal_group_id",
                              "is_representative", "duplicate_of_cs_id"))
   d <- copy(d)
   d[, trait_key := paste(cohort, protein_assay, sep = "__")]
   out <- merge(d, map, by.x = c("trait_key", "cs_id"), by.y = c("trait", "cs_id"),
                all.x = TRUE)
-  # A credible set the map has never seen means the map is stale relative to the
-  # fine-mapping output. Silently treating it as unique would restore the very
-  # over-count this file exists to remove, so stop instead.
   n_bad <- sum(is.na(out$is_representative))
   if (n_bad > 0) {
     stop(n_bad, " of ", nrow(out), " credible sets are absent from ", f,
          "\n  rerun code/04_finemapping/03_dedup_credible_sets.R")
   }
-  # cs_id is renumbered on every fine-mapping run, so a map built before a rerun can
-  # still match on (trait, cs_id) while pointing at a different set. Its set leads
-  # must agree with the current lead table, which the same run writes.
   cur <- fread(file.path(repo_root, "info", "bf_protein", "finemap_lead_snps.csv"),
                select = c("cohort", "protein_assay", "cs_id", "snp"))
   cur[, trait := paste(cohort, protein_assay, sep = "__")]
   leads <- merge(cur[, .(trait, cs_id, snp)],
                  fread(f, select = c("trait", "cs_id", "lead_snp")), by = c("trait", "cs_id"))
-  n_moved <- sum(!((leads$snp == leads$lead_snp) %in% TRUE))   # a missing lead counts as moved
+  n_moved <- sum(!((leads$snp == leads$lead_snp) %in% TRUE))
   if (n_moved > 0) {
     stop(n_moved, " credible sets in ", f, " have a different lead SNP than ",
          "finemap_lead_snps.csv -- the map predates the last fine-mapping run",
@@ -91,7 +76,6 @@ add_cs_signal <- function(d, repo_root = ".") {
   out[]
 }
 
-# One row per credible set: is it a reported signal (cis, or trans with lead P < TRANS_P)?
 reported_sets <- function(repo_root = ".") {
   map <- fread(CS_DEDUP_MAP(repo_root), select = c("trait", "cs_id", "lead_snp", "lead_p"))
   cur <- fread(file.path(repo_root, "info", "bf_protein", "finemap_lead_snps.csv"),
@@ -104,8 +88,6 @@ reported_sets <- function(repo_root = ".") {
   r[]
 }
 
-# (trait, cs_lead_snp) of the reported distinct signals, for tables keyed on the lead
-# variant (the replication tables).
 reported_leads <- function(repo_root = ".") {
   map <- fread(CS_DEDUP_MAP(repo_root), select = c("trait", "cs_id", "is_representative"))
   r <- merge(reported_sets(repo_root), map, by = c("trait", "cs_id"))

@@ -16,9 +16,8 @@ suppressPackageStartupMessages({
   library(TwoSampleMR)
 })
 
-source(path.expand("code/lib/common.R"))   # GWAS_BASE, msg
-source(path.expand("code/08_mendelian_randomization/functions_mr.R"))   # harmonize, steiger_test, run_mr, validate_mr
-# MR_ARM names the arm (MR_ARMS in ../lib/common.R); submit_mr_chunks.sh exports it.
+source(path.expand("code/lib/common.R"))
+source(path.expand("code/08_mendelian_randomization/functions_mr.R"))
 ARM <- Sys.getenv("MR_ARM", "")
 if (!ARM %in% MR_ARMS)
   stop("set MR_ARM to one of ", paste(MR_ARMS, collapse = ", "), ", not '", ARM, "'", call. = FALSE)
@@ -41,18 +40,15 @@ if (!"exposure_N" %in% names(pair) || anyNA(pair$exposure_N))
   stop("exposure_N missing in ", PAIR_FILE, " (Steiger needs it); rerun 02")
 msg("rows ", ROW_START, "-", ROW_END, " -> ", nrow(pair), " pairs")
 
-# The IV table must come from this todo list: an exposure it does not list was not
-# extracted (an older table, or 02b not run), which is not the same as "no IV".
 if (!file.exists(IV_FILE) || file.mtime(IV_FILE) < file.mtime(PAIR_FILE))
   stop(IV_FILE, " is missing or older than ", PAIR_FILE, " -- run 02_extract_iv.R")
 iv_all <- fread(IV_FILE, colClasses = c(SNP = "character", EA_e = "character", NEA_e = "character"),
-              na.strings = c("", "NA"))   # fwrite writes the no-IV row's NA SNP as ""
+              na.strings = c("", "NA"))
 missing_expo <- setdiff(pair$exposure_id, iv_all$exposure_id)
 if (length(missing_expo)) stop(length(missing_expo), " exposures not in ", IV_FILE,
                                ", e.g. ", missing_expo[1])
 iv_all <- split(iv_all[!is.na(SNP)], by = "exposure_id", keep.by = FALSE)
 
-# The outcome type is the arm's suffix: disease (FinnGen/Other) or metabolite (BF2 CSF).
 OUT_TYPE <- sub("^[a-z]+2", "", ARM)
 outcome_path <- function(src, id) {
   sub <- if (OUT_TYPE == "metabolite") "bf2/clean/metabolite" else if (src == "Other") "other/clean" else "finngen/clean"
@@ -64,17 +60,12 @@ oc_cache_dat <- NULL
 load_outcome <- function(id, src) {
   if (id == oc_cache_id) return(oc_cache_dat)
   p <- outcome_path(src, id)
-  # Every outcome in the pair list was selected from an existing clean file, so a
-  # missing one is a broken input, not a result. It used to become a "no_outcome"
-  # row that the ledger then recorded as done. Fail the chunk instead.
   if (!file.exists(p)) stop("outcome file not found: ", p, call. = FALSE)
   d <- fread(p)
   oc_cache_id  <<- id
   oc_cache_dat <<- d
   d
 }
-
-# run_mr() and validate_mr() live in functions_mr.R (shared with 06_replicate_bf1.R).
 
 stub <- function(p, status, n_ivs = NA_integer_) {
   data.table(exposure_id = p$exposure_id, outcome_id = p$outcome_id,
@@ -102,12 +93,8 @@ for (i in seq_len(nrow(pair))) {
 
 dt <- rbindlist(results, fill = TRUE)
 setcolorder(dt, c("exposure_id", "outcome_id", "status", "n_ivs"))
-# The job id makes the name unique: row indices name different pairs once a retry's todo
-# has dropped finished pairs, and a retry overwrote the only copy of a finished chunk
-# (code review 2026-12-05 POST-03).
 job_id <- Sys.getenv("SLURM_JOB_ID", paste0("pid", Sys.getpid()))
 chunk_file <- file.path(TMP_DIR, sprintf("chunk_%s_%07d_%07d.tsv", job_id, ROW_START, ROW_END))
-# Written under another name and renamed: 02 and 04 take any chunk_*.tsv as finished.
 fwrite(dt, paste0(chunk_file, ".part"), sep = "\t")
 if (!file.rename(paste0(chunk_file, ".part"), chunk_file)) stop("could not write ", chunk_file)
 msg("wrote ", nrow(dt), " rows -> ", chunk_file)

@@ -1,12 +1,12 @@
 #!/usr/bin/env Rscript
-# LOCAL (individual-level data). Does barrier permeability shape how CSF follows plasma? (review 1121-N3)
+# LOCAL (individual-level data). Does barrier permeability shape how CSF follows plasma?
 # For each protein assayed in both fluids in BioFINDER-2, in participants with the CSF/plasma
 # albumin quotient (QAlb):
 #   main         CSF ~ plasma + qalb + age + sex
 #   sensitivity  the same + mean_protein of both panels (the GWAS covariate; suffix _pm)
 # with every variable on the project's INT scale (proteins as in the GWAS, and QAlb too). The
 # qalb term asks whether CSF levels rise with permeability at a given plasma level. Passive
-# transfer is additive on a log scale, so no plasma x qalb term (dropped 2026-11-29). The panel
+# transfer is additive on a log scale, so no plasma x qalb term. The panel
 # mean is not in the main model: a leakier barrier raises CSF total protein and so likely the
 # CSF panel mean, and adjusting for it would remove the QAlb effect shared by all proteins
 # (the panel-mean-QAlb correlations are logged). Both fits use the same participants.
@@ -26,13 +26,10 @@ source("code/09_statistical_analysis/lib/local_data.R")
 
 PILOT   <- Sys.getenv("PILOT") == "1"
 OUT_DIR <- if (PILOT) "tmp/proteogenomic_database" else "output"
-# BF2 holds QAlb in csf_p_albumin_ratio (2,465 of 2,871 baseline rows, handoff r040);
-# CSF_plasma_Albumin_ratio is filled only for BF1 sub-studies.
 QALB_COL <- "csf_p_albumin_ratio"
-N_MIN   <- 200                           # participants with both fluids and QAlb, below: not fitted
-dir.create(OUT_DIR, showWarnings = FALSE, recursive = TRUE)   # a clean worktree has no tmp/ (r041)
+N_MIN   <- 200
+dir.create(OUT_DIR, showWarnings = FALSE, recursive = TRUE)
 
-# ---- QAlb at the BF2 baseline visit ----------------------------------------------
 hdr <- names(fread(PET_X, nrows = 0))
 if (!QALB_COL %in% hdr) stop(PET_X, " has no column ", QALB_COL)
 q <- fread(PET_X, select = c("sid", "Study", "Visit", "excluded", QALB_COL),
@@ -47,11 +44,10 @@ if (n_nonpos) message(n_nonpos, " QAlb values <= 0 set to NA")
 q[qalb_raw <= 0, qalb_raw := NA]
 q <- q[!is.na(qalb_raw)]
 if (nrow(q) < 500) stop("only ", nrow(q), " BF2 baseline participants with QAlb")
-q[, qalb := int(qalb_raw)]   # rank-based INT, as for every protein and phenotype (code/lib/ids.R)
+q[, qalb := int(qalb_raw)]
 message(sprintf("QAlb: %d BF2 baseline participants, median %.2f (IQR %.2f-%.2f)", nrow(q),
                 median(q$qalb_raw), quantile(q$qalb_raw, 0.25), quantile(q$qalb_raw, 0.75)))
 
-# ---- proteins assayed in both fluids (the 10a pairs) --------------------------------
 kept <- fread("output/00_kept_assays.csv")
 pairs <- merge(kept[fluid == "CSF", .(ensembl_gene_id, gene, csf_assay = protein_assay, csf_tag = tag)],
                kept[fluid == "Plasma", .(ensembl_gene_id, plasma_assay = protein_assay, plasma_tag = tag)],
@@ -67,7 +63,6 @@ pv  <- load_proteins(prot_info, cov)
 dat <- merge(merge(cov, pv, by = "sid"), q[, .(sid, qalb)], by = "sid")
 message(sprintf("analysis table: %d participants with covariates, proteins and QAlb", nrow(dat)))
 
-# Does the CSF panel mean rise with QAlb? (the reason it is left out of the main model)
 for (tg in unique(pairs$csf_tag)) {
   mp <- paste0("mean_protein_", tg)
   if (mp %in% names(dat))
@@ -75,7 +70,6 @@ for (tg in unique(pairs$csf_tag)) {
                     dat[!is.na(get(mp)) & !is.na(qalb), .N]))
 }
 
-# ---- models -------------------------------------------------------------------------
 term <- function(cf, nm) if (nm %in% rownames(cf)) cf[nm, c(1, 2, 4)] else rep(NA_real_, 3)
 fit_one <- function(r) {
   yc <- dat[[r$csf_assay]]; yp <- dat[[r$plasma_assay]]; qa <- dat$qalb
@@ -89,7 +83,6 @@ fit_one <- function(r) {
   cfp <- summary(lm(yc ~ yp + qa + Xp))$coefficients
   b_p <- term(cf, "yp"); b_q <- term(cf, "qa"); b_qp <- term(cfp, "qa")
   if (anyNA(b_q) || anyNA(b_qp)) stop("qalb term dropped for ", r$csf_assay)
-  # partial CSF-plasma correlation after age and sex
   rc <- resid(lm(yc ~ X)); rp <- resid(lm(yp ~ X))
   out[, `:=`(b_plasma = b_p[1], b_qalb = b_q[1], se_qalb = b_q[2], p_qalb = b_q[3],
              b_qalb_pm = b_qp[1], se_qalb_pm = b_qp[2], p_qalb_pm = b_qp[3], r_all = cor(rc, rp))]

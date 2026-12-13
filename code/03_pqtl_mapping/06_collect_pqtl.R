@@ -9,7 +9,7 @@
 
 library(data.table)
 
-source(path.expand("code/lib/common.R"))   # REPO_ROOT, GWAS_BASE, CLUMP_SUBDIR
+source(path.expand("code/lib/common.R"))
 CLUMP_DIR <- file.path("clump/protein", CLUMP_SUBDIR)
 INFO_FILE <- file.path(REPO_ROOT, "info/bf_protein/ensg/assay_ensg.csv")
 OUT_FILE  <- file.path(REPO_ROOT, "info/bf_protein/clump_lead_pqtl.csv.gz")
@@ -21,15 +21,12 @@ ensg <- fread(INFO_FILE)[, .(cohort, protein_assay, gene, ensembl_gene_id,
 INPUT_DIR <- "clump/protein/input_5e-8Pthres"
 NO_SIG_RE <- "^No significant SNPs in input|No significant --clump results"
 
-# BF1 is a replication lookup and is never clumped for the resource (docs/project_status.md);
-# a bf1/clump/protein/ dir from a side analysis is not read.
 if (dir.exists(file.path(GWAS_BASE, "bf1", CLUMP_DIR)))
   message("bf1: clump dir exists but is skipped (bf2 only)")
 rows <- list()
 for (cohort in "bf2") {
   clump_path <- file.path(GWAS_BASE, cohort, CLUMP_DIR)
   if (!dir.exists(clump_path)) { message(cohort, ": no clump dir, skipped (", clump_path, ")"); next }
-  # Every clump input must have a .clumped or a "nothing to clump" log.
   stems <- sub("\\.tsv$", "", list.files(file.path(GWAS_BASE, cohort, INPUT_DIR), pattern = "\\.tsv$"))
   done <- file.exists(file.path(clump_path, paste0(stems, ".clumped"))) |
     vapply(file.path(clump_path, paste0(stems, ".log")), function(l)
@@ -50,7 +47,6 @@ for (cohort in "bf2") {
 pqtl <- rbindlist(rows)
 message("Total lead SNPs: ", nrow(pqtl))
 
-# Join gene coords
 stopifnot(!anyDuplicated(ensg, by = c("cohort", "protein_assay")))
 n_before <- nrow(pqtl)
 pqtl <- merge(pqtl, ensg, by = c("cohort", "protein_assay"), all.x = TRUE)
@@ -58,11 +54,9 @@ stopifnot(nrow(pqtl) == n_before)
 n_no_match <- sum(is.na(pqtl$gene_chr))
 if (n_no_match > 0) message("WARNING: ", n_no_match, " lead SNPs with no gene coords")
 
-# Label cis: lead inside any of the assay's windows
 source(file.path(REPO_ROOT, "code/lib/cis_windows.R"))
 pqtl[, is_cis := in_cis_window(protein_assay, CHR, BP, read_cis_windows(REPO_ROOT))]
 
-# MHC loci are counted but never fine-mapped or used for MR (../lib/mhc.R).
 source(path.expand("code/lib/mhc.R"))
 pqtl[, in_mhc := mhc_variant(CHR, BP)]
 

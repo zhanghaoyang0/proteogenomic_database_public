@@ -1,17 +1,15 @@
 #!/usr/bin/env Rscript
 # Which intrinsic protein properties predict carrying a fine-mapped pQTL.
 #
-# Analysis and plotting in one file. They used to be two scripts; the
-# split existed only by analogy with 01a/01d, where it earns its keep because the
-# hotspot analysis is slow. Here both halves run in about three seconds together, so
-# the split bought nothing and cost a file.
+# Analysis and plotting in one file: unlike 01a/01d, where the slow hotspot analysis
+# earns a split, both halves here run in about three seconds together.
 #
 # Nine structural UniProt features (length, signal peptide, sites, localization) are
 # tested against the fine-mapped signals, in each fluid and for cis and trans
 # separately, under two models: logistic on carrying any credible set, and negative
 # binomial on how many. Annotation-depth counts (GO, Pfam, InterPro, Reactome,
-# DrugBank) were dropped on 2026-11-13: they measure how much a protein has been
-# studied more than what it is, and were hard to read. Standard errors are clustered by
+# DrugBank) are not used: they measure how much a protein has been studied more than
+# what it is. Standard errors are clustered by
 # UniProt identifier so repeated assays of one protein are not treated as independent.
 #
 # Inputs:
@@ -42,12 +40,8 @@ finemap_file <- "info/bf_protein/finemap_lead_snps.csv"
 
 annot <- fread(annot_file)[cohort == "bf2"]
 features <- fread(feature_file)
-# The count model (negative binomial on how many credible sets) is only meaningful
-# on distinct signals: overlapping windows resolve one signal repeatedly, and that
-# redundancy is not a property of the protein. The logistic model is unaffected,
-# because dedup never removes a protein's last credible set.
 source("code/09_statistical_analysis/lib/cs_signals.R")
-source("code/09_statistical_analysis/lib/common.R")   # assay_platform, assay_fluid, CHR_LEN_HG19
+source("code/09_statistical_analysis/lib/common.R")
 finemap <- fread(
   finemap_file,
   select = c("cohort", "protein_assay", "cs_id", "is_cis")
@@ -56,12 +50,8 @@ finemap <- distinct_signals(finemap)
 
 annot[, fluid := assay_fluid(tag)]
 annot[, platform := assay_platform(tag)]
-# SomaLogic is plasma-only and trans-inflated (00_dedup_assays.R drops it too); exclude it so
-# the CSF-vs-plasma comparison rests on a fair Olink (and CSF NuLISA) basis.
 annot <- annot[platform != "SomaLogic"]
 annot <- annot[!is.na(fluid) & !is.na(uniprot_id) & nzchar(uniprot_id)]
-# Restrict to the deduped analyzed set (N>1000, one highest-N assay per protein
-# per fluid; code/00_dedup_assays.R) so each protein is counted once per fluid.
 kept_assays <- fread("output/00_kept_assays.csv")
 annot <- annot[protein_assay %in% kept_assays$protein_assay]
 
@@ -74,14 +64,11 @@ dat <- merge(annot, cs_counts, by = "protein_assay", all.x = TRUE)
 dat[is.na(n_cis_cs), n_cis_cs := 0L]
 dat[is.na(n_trans_cs), n_trans_cs := 0L]
 dat <- merge(dat, features, by = "uniprot_id", all.x = TRUE)
-# The sample-size covariate is the GWAS N (00b), not N, which counts every measured
-# sample whether genotyped or not.
 n0 <- nrow(dat)
 dat <- merge(dat, fread("output/00b_gwas_qc.csv",
                         select = c("protein_assay", "gwas_n")), by = "protein_assay")
 if (nrow(dat) != n0 || anyNA(dat$gwas_n)) stop("00b_gwas_qc.csv does not cover the analysed assays; run 00b")
 
-# Protein length is heavy-tailed, so it enters on a log2 scale.
 dat[, `:=`(
   log2_length = log2(length),
   has_transmembrane = as.integer(n_transmembrane > 0),
@@ -92,7 +79,6 @@ dat[, `:=`(
   sample_n_z = as.numeric(scale(gwas_n))
 )]
 
-# Structural features: properties of the molecule itself.
 feature_specs <- data.table(
   feature = c(
     "log2_length", "signal_peptide", "has_transmembrane", "has_domain",
@@ -107,12 +93,7 @@ feature_specs <- data.table(
   feature_type = c("continuous", rep("binary", 8))
 )
 
-# Standardize the continuous protein features within fluid, so their coefficients
-# are per standard deviation and comparable to each other. Binary coefficients
-# compare presence vs absence and remain directly interpretable.
 cont_features <- feature_specs[feature_type == "continuous", feature]
-# The exported frame keeps the raw values: 03 pools the two fluids per gene, and
-# z-scores taken within each fluid are on two different scales.
 dat_raw <- copy(dat)
 dat[, (cont_features) := lapply(.SD, function(x) as.numeric(scale(x))),
     .SDcols = cont_features, by = fluid]
@@ -120,8 +101,6 @@ dat[, platform := droplevels(factor(platform))]
 
 if (!exists("PANEL_EXPORT_ONLY")) {
 dir.create(dirname(data_csv), recursive = TRUE, showWarnings = FALSE)
-# Columns follow feature_specs, so a feature added above lands here without a
-# second edit.
 fwrite(
   dat_raw[, c("fluid", "uniprot_id", "protein_assay", "gene", "platform", "N",
           "n_cis_cs", "n_trans_cs", feature_specs$feature), with = FALSE],
@@ -129,7 +108,6 @@ fwrite(
 )
 }
 
-# Cluster-robust sandwich covariance for Bernoulli GLMs and NB2 models.
 cluster_vcov <- function(fit, cluster, model_name) {
   X <- model.matrix(fit)
   y <- model.response(model.frame(fit))
@@ -244,9 +222,7 @@ for (fluid_i in c("CSF", "Plasma")) {
   }
 }
 res <- rbindlist(results, fill = TRUE)
-# fit_one / extract_term return NULL on a failed or degenerate fit. Every cell of the
-# grid is expected, and a lost one would also shrink the Bonferroni denominator below.
-n_expected <- 2L * 2L * nrow(feature_specs) * 2L   # fluid x signal type x feature x model
+n_expected <- 2L * 2L * nrow(feature_specs) * 2L
 if (nrow(res) != n_expected) {
   got <- res[, paste(fluid, signal_type, feature, model)]
   all <- CJ(f = c("CSF", "Plasma"), s = c("cis", "trans"), x = feature_specs$feature,
@@ -258,8 +234,6 @@ res[, `:=`(
   conf_low = estimate - qnorm(0.975) * std_error,
   conf_high = estimate + qnorm(0.975) * std_error
 )]
-# Bonferroni correction across all tested feature associations: one global
-# threshold so the CSV flag and the plot's dashed line use a single criterion.
 bonf_alpha <- 0.05
 res[, p_bonferroni := pmin(1, p * .N)]
 res[, significant := p_bonferroni < bonf_alpha]
@@ -271,8 +245,6 @@ setcolorder(res, c(
 ))
 setorder(res, fluid, signal_type, model, p_bonferroni, feature)
 
-# PANEL_EXPORT_ONLY means another script is sourcing this one for the panel object;
-# it should not have file side effects. See the same guard on the ggsave below.
 if (!exists("PANEL_EXPORT_ONLY")) {
   dir.create(dirname(out_csv), recursive = TRUE, showWarnings = FALSE)
   fwrite(res, out_csv)
@@ -283,15 +255,12 @@ if (!exists("PANEL_EXPORT_ONLY")) {
   message("Saved analysis data: ", data_csv)
 }
 
-# ---- Figure -------------------------------------------------------------------
 suppressPackageStartupMessages({
   library(ggplot2)
   library(patchwork)
 })
-source("code/09_statistical_analysis/lib/fig_theme.R")   # theme_pgd, save_fig
+source("code/09_statistical_analysis/lib/fig_theme.R")
 
-# The analysis half above resolves its paths relative to the repo root; the figure
-# goes next to the tables it is drawn from, whatever out_csv the caller passed.
 OUT_DIR <- dirname(out_csv)
 
 COLS <- FLUID_COL
@@ -308,19 +277,10 @@ base_theme <- theme_bw(base_size = 7) +
     legend.margin = margin(t = -2)
   )
 
-# ---- Figure: which proteins carry a fine-mapped pQTL -------------------------
-# The estimates from 02_protein_features.R, shown as -log10 p with the direction in the
-# symbol. p rather than the effect size: the two models are on different scales (log
-# odds and a negative-binomial rate ratio) and cannot share an axis.
 P_CAP <- 20
-# `res` is the table written above, used in memory rather than read back, so that
-# sourcing this file for the panel alone (PANEL_EXPORT_ONLY) cannot pick up a stale
-# CSV from an earlier run.
 res[, neglog10p := pmin(-log10(p), P_CAP)]
 res[, direction := factor(fifelse(estimate >= 0, "positive", "negative"),
                           levels = c("positive", "negative"))]
-# Ordered by the single most significant point anywhere in the grid, so the strongest
-# feature anchors the left edge.
 res[, feature_label := factor(
   feature_label,
   levels = res[, .(min_p = min(p, na.rm = TRUE)), by = feature_label][
@@ -331,10 +291,6 @@ res[, model := factor(model,
   levels = c("Count (negative binomial)", "Presence (logistic)"),
   labels = c("Number of credible sets", "Presence of any credible set"))]
 
-# Colour is the fluid, as everywhere in the manuscript (CSF blue, plasma orange); cis
-# full, trans a light tint of the same hue; triangle orientation, direction. One plot per
-# fluid under a fluid title spanning its two model columns, so "CSF" and "Plasma" are
-# each written once (2026-11-12; the former all-grey version repeated them per column).
 tint <- function(col) grDevices::colorRampPalette(c(col, "white"))(5)[3]
 feat_col <- c(CSF.cis = FLUID_COL[["CSF"]], CSF.trans = tint(FLUID_COL[["CSF"]]),
               Plasma.cis = FLUID_COL[["Plasma"]], Plasma.trans = tint(FLUID_COL[["Plasma"]]))
@@ -353,12 +309,9 @@ feat_panel <- function(fl, first) {
     scale_fill_manual(values = feat_col, name = "pQTL type",
                       breaks = paste0(fl, c(".cis", ".trans")),
                       labels = c(expression(italic("cis")*"-pQTL"), expression(italic("trans")*"-pQTL"))) +
-    # One x range in all four columns, so CSF and plasma read on the same scale.
     scale_y_continuous(limits = c(0, P_CAP), breaks = c(0, 5, 10, 15, P_CAP),
                        labels = c("0", "5", "10", "15", paste0("\u2265", P_CAP))) +
     labs(x = NULL, y = expression("\u2212" * log[10] ~ italic(P)), title = fl) +
-    # One pQTL-type key for both fluids, in neutral greys (dark cis, light trans); the
-    # hue is the fluid, named by the column titles.
     guides(fill = if (first) guide_legend(order = 1, override.aes = list(
              shape = 24, size = 1.8, fill = c("grey25", "grey75"), colour = c("grey25", "grey75")))
            else "none",
@@ -377,11 +330,9 @@ feat_panel <- function(fl, first) {
 p_feat <- (feat_panel("CSF", TRUE) | feat_panel("Plasma", FALSE)) +
   plot_layout(guides = "collect") & theme(legend.position = "bottom")
 
-# Supplementary Fig. 2 uses features along x, with shared model rows and fluid columns.
 res_h <- copy(res)
 model_row_labels <- c("Number of credible sets" = "Number of signals",
                       "Presence of any credible set" = "Presence of signal")
-# Fuller labels than the short ones above, ordered by each feature's strongest P.
 H_LAB <- c(log2_length = "Sequence length", has_domain = "Annotated domain")
 res_h[, lab_h := fifelse(feature %in% names(H_LAB), H_LAB[feature], as.character(feature_label))]
 h_ord <- res_h[, .(min_p = min(p, na.rm = TRUE)), by = lab_h][order(min_p), lab_h]
@@ -395,7 +346,6 @@ p_feat_h <- ggplot(res_h, aes(lab_h, neglog10p, colour = col_key, fill = col_key
   facet_grid(model ~ fluid, switch = "y", labeller = labeller(model = model_row_labels)) +
   scale_shape_manual(values = c(positive = 24, negative = 25), name = "Direction") +
   scale_colour_manual(values = feat_col, guide = "none") +
-  # Key names all four colours, fluid and pQTL type together.
   scale_fill_manual(values = feat_col, name = NULL, breaks = names(feat_col),
                     labels = c(expression("CSF" ~ italic("cis")*"-pQTL"), expression("CSF" ~ italic("trans")*"-pQTL"),
                                expression("Plasma" ~ italic("cis")*"-pQTL"), expression("Plasma" ~ italic("trans")*"-pQTL"))) +
@@ -418,9 +368,6 @@ p_feat_h <- ggplot(res_h, aes(lab_h, neglog10p, colour = col_key, fill = col_key
         panel.spacing = unit(6, "pt"),
         legend.position = "bottom")
 
-# The supplementary figure (named 09_ for its place next to the novelty figures). A caller
-# sourcing this file for the panels alone (PANEL_EXPORT_ONLY:
-# conferences/202609_adpd_2027/code/prepare_figures.R takes p_feat) writes nothing.
 if (!exists("PANEL_EXPORT_ONLY"))
   save_fig(p_feat_h, file.path(OUT_DIR, "figures"), "09_supp_protein_features", 95, dpi = 350,
            raster_device = "ragg", max_h_mm = FIG_H_MAX_SUPP_MM)

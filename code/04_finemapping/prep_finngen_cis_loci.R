@@ -1,18 +1,16 @@
 #!/usr/bin/env Rscript
 # Stage disease clump leads (FinnGen, or `other` with COHORT=other) for fine-mapping:
-# every lead, genome-wide (since 2026-12-03). Until then only the leads inside a bf2
-# protein cis window (+- FM_WINDOW_BP) were staged, which tied the disease fits to the
-# protein scope: each new exposure type (the CSF metabolites first) would have needed a
-# wider staging and a refit. Going genome-wide added 1,585 FinnGen and 4 `other` leads to
-# the 28,374 already staged. The script and the staging dir keep their old names
-# (cis_clumped/): renaming the dir would make every trait look new.
+# every lead, genome-wide, so the disease fits do not depend on the exposure scope (a new
+# exposure type needs no wider staging or refit). The script and the staging dir
+# (cis_clumped/) keep the names of an earlier protein-cis-window scope: renaming the dir
+# would make every trait look new.
 # A staged file is rewritten only when its leads change (write_if_changed). That is what
 # makes 01_finemapping.sbatch redo a trait, and 01 then fits only the trait's new loci.
 # Writes per-trait .clumped to the staging dir + a manifest of traits with >= 1 lead.
 # Usage: prep_finngen_cis_loci.R <manifest_out> [finngen|other]
 
 suppressPackageStartupMessages(library(data.table))
-source(path.expand("code/lib/common.R"))   # write_if_changed, GWAS_BASE, CLUMP_SUBDIR
+source(path.expand("code/lib/common.R"))
 
 args     <- commandArgs(trailingOnly = TRUE)
 MANIFEST <- args[1]
@@ -30,7 +28,6 @@ man <- character(0)
 n_written <- 0L
 for (f in files) {
   if (file.size(f) == 0) next
-  # Stop, not skip: an unreadable file would leave the trait unstaged without a word.
   cl <- tryCatch(fread(f), error = function(e) stop("cannot read ", f, ": ", conditionMessage(e)))
   if (!nrow(cl)) next
   out <- file.path(STAGE_DIR, basename(f))

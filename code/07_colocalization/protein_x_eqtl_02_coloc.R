@@ -3,7 +3,7 @@
 # ../lib/common.R), coloc.susie only:
 #   gtex  GTEx multi-tissue eQTL
 #   sb    SingleBrain single-nucleus eQTL ("tissue" is a brain cell type)
-#   mb    MetaBrain bulk brain eQTL (had its own copy of this file until 2026-10-06)
+#   mb    MetaBrain bulk brain eQTL
 #   bpq   FunGen xQTL brain pQTL ("tissue" is cohort_region)
 # A protein's CIS credible sets are colocalized against the eQTL of ITS OWN gene
 # only (cognate ENSG from assay_ensg.csv), across all tissues / cell types. The
@@ -19,7 +19,7 @@ source(file.path(SCRIPT_DIR, "functions_coloc.R"))
 source(file.path(SCRIPT_DIR, "functions_db.R"))
 source(file.path(SCRIPT_DIR, "coloc_protein_x_qtl.R"))
 
-CHAIN    <- eqtl_chain(commandArgs(trailingOnly = TRUE)[1L])   # ../lib/common.R
+CHAIN    <- eqtl_chain(commandArgs(trailingOnly = TRUE)[1L])
 RESOURCE <- EQTL_RESOURCE[[CHAIN]]
 
 run_coloc_protein_x_qtl(list(
@@ -28,7 +28,5 @@ run_coloc_protein_x_qtl(list(
   qtl_label = RESOURCE,
   qtl_finemap = function(tissue, ensg) eqtl_finemap_path(RESOURCE, tissue, ensg),
   qtl_rds     = function(tissue, ensg, lead) eqtl_susie_path(RESOURCE, tissue, ensg, lead),
-  # Status string stays per-chain so it keeps matching the rows already in each
-  # ledger: "no_gtex_cs", "no_sb_cs", "no_mb_cs".
   no_cs_status = sprintf("no_%s_cs", CHAIN)
 ))

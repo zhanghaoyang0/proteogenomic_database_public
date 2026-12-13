@@ -6,12 +6,12 @@
 # collector.
 #
 # Source: tmp_chunks/chunk_*.tsv, this run's output, one file per job (removed
-# after import). The one-time seeding from a pre-ledger result/*.tsv was removed
-# on 2026-09-30: on an empty ledger it re-imported whatever old table was there.
+# after import). Nothing is seeded from an older result/*.tsv: on an empty ledger that
+# would re-import whatever old table was there.
 #
 # Import is an upsert on `key_cols`, so re-running a subset of pairs replaces
-# exactly their rows. Chunks are deleted only AFTER they are in the ledger: the
-# code this replaced deleted them while they were still the sole record.
+# exactly their rows. Chunks are deleted only AFTER they are in the ledger, never
+# while they are still the sole record.
 #
 # annotate: optional function(all, pair) run on the exported rows just before the
 # write -- the chain's add_component_flags() call, which needs the pair list for
@@ -26,14 +26,10 @@ collect_chunked <- function(coloc_dir, db_table, key_cols, annotate = NULL) {
   dir.create(dirname(RESULT), showWarnings = FALSE, recursive = TRUE)
 
   pair_key <- function(d)
-    do.call(paste, c(lapply(key_cols, function(k) as.character(d[[k]])), sep = KEY_SEP))   # functions_db.R
+    do.call(paste, c(lapply(key_cols, function(k) as.character(d[[k]])), sep = KEY_SEP))
 
-  # ---- 2. import this run's chunks --------------------------------------------
   chunks <- list.files(TMP_DIR, pattern = "^chunk_.*\\.tsv$", full.names = TRUE)
   if (length(chunks)) {
-    # A pair has many legitimate rows (one per disease locus x CS pair), so dedup
-    # by pair: if a pair was written by more than one chunk (a resubmit), keep
-    # only the newest chunk's rows. Deduping on key + cs_id dropped real rows.
     chunks <- chunks[order(file.mtime(chunks))]
     all <- rbindlist(lapply(seq_along(chunks), function(i) fread(chunks[i])[, .src := i]), fill = TRUE)
     msg("chunks: ", length(chunks), " file(s), ", nrow(all), " rows")
@@ -47,11 +43,6 @@ collect_chunked <- function(coloc_dir, db_table, key_cols, annotate = NULL) {
     msg("no chunk files in ", TMP_DIR)
   }
 
-  # ---- 3. export the current pair universe, only when it is complete -----------
-  # The ledger is add-only, so it can hold pairs that are no longer in the pair list
-  # (a changed outcome set); exporting them would inflate coverage and the results.
-  # Coverage is checked before the table is written, so a partial run never replaces
-  # the result downstream reads. The chunks are already in the ledger either way.
   if (!file.exists(PAIR_FILE)) stop("missing pair list: ", PAIR_FILE)
   pair  <- fread(PAIR_FILE)
   pairs <- unique(pair_key(pair))
@@ -70,13 +61,11 @@ collect_chunked <- function(coloc_dir, db_table, key_cols, annotate = NULL) {
 
   cat("\nstatus breakdown:\n"); print(all[, .N, by = status][order(-N)])
 
-  # computed_at is ledger bookkeeping (01_pair staleness), not a result column.
-  if (!is.null(annotate)) annotate(all, pair)   # before the drop: it checks computed_at
+  if (!is.null(annotate)) annotate(all, pair)
   if ("computed_at" %in% names(all)) all[, computed_at := NULL]
   fwrite(all, RESULT, sep = "\t")
   msg("wrote -> ", RESULT)
 
-  # ---- 4. drop the chunks (safe now: they are in the ledger) --------------------
   if (length(chunks) && !KEEP_CHUNKS) {
     unlink(chunks)
     msg("removed ", length(chunks), " chunk file(s) (set KEEP_CHUNKS=1 to keep)")

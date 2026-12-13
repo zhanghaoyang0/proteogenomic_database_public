@@ -1,7 +1,7 @@
 #!/usr/bin/env Rscript
 library(data.table)
 
-source(path.expand("code/lib/common.R"))   # REPO_ROOT, GWAS_BASE
+source(path.expand("code/lib/common.R"))
 repo_root = REPO_ROOT
 
 args = commandArgs(trailingOnly = TRUE)
@@ -22,9 +22,6 @@ if (!setequal(status$request_id, requests$request_id)) {
   stop("Extraction is incomplete: completed ", uniqueN(status$request_id),
        " of ", nrow(requests), " requests")
 }
-# request_id is a row number, so extracts made from an earlier request or candidate file
-# would pass the completeness check above: each id must still name the same (cohort,
-# assay) and the same number of requested SNPs as this run's files.
 n_now = rbind(
   candidates[, .(cohort = "bf2", n_now = uniqueN(SNP)), by = .(assay = bf2_assay)],
   candidates[bf1_assay_available == TRUE, .(cohort = "bf1", n_now = uniqueN(SNP)), by = .(assay = bf1_assay)])
@@ -45,7 +42,6 @@ setnames(bf1, c("assay", "EA", "NEA", "EA_FREQ", "BETA", "SE", "P", "N"),
          c("bf1_assay", "bf1_ea", "bf1_nea", "bf1_eaf", "bf1_beta_raw", "bf1_se", "bf1_p", "bf1_n"))
 bf1 = bf1[, .(bf1_assay, SNP, bf1_ea, bf1_nea, bf1_eaf, bf1_beta_raw, bf1_se, bf1_p, bf1_n)]
 
-# Left joins: a duplicated (assay, SNP) row in an extract would multiply candidates.
 n_cand = nrow(candidates)
 result = merge(candidates, bf2, by = c("bf2_assay", "SNP"), all.x = TRUE)
 if (nrow(result) != n_cand) stop("BF2 extract has duplicate (assay, SNP) rows")
@@ -83,13 +79,6 @@ result[, measurement_non_testable_reason := fcase(
 )]
 result[, measurement_testable := is.na(measurement_non_testable_reason)]
 
-# Collapse the lead + credible-set-proxy rows down to one row per signal: the
-# credible-set lead when it is testable in BF1, otherwise the highest-PIP member of
-# the same credible set that is. member_rank 0 marks the lead, so ordering by
-# (testable first, then rank) puts the preferred row on top; a signal with no
-# testable variant at all keeps its lead row and its non-testable reason.
-# .SD[1L] keeps whatever row sorts first, so check what it relies on beforehand:
-# one row per (signal, member) and a lead row for every signal.
 n_signals = uniqueN(candidates$replication_id)
 if (anyDuplicated(result[, .(replication_id, member_rank)]))
   stop("Duplicated (replication_id, member_rank) rows before the signal collapse")
@@ -98,9 +87,6 @@ if (result[member_rank == 0L, uniqueN(replication_id)] != n_signals)
 setorder(result, replication_id, -measurement_testable, member_rank)
 result = result[, .SD[1L], by = replication_id]
 result[, proxy_used := snp_role == "proxy"]
-# One BF1 association must count for one signal only: a proxy may not be shared by two
-# signals of an assay, nor be another signal's tested variant (284 members are shared
-# between signals in the candidate pool; none is picked twice today).
 px = result[proxy_used == TRUE, .(bf2_assay, SNP)]
 if (anyDuplicated(px) || nrow(result[proxy_used == FALSE][px, on = .(bf2_assay, SNP), nomatch = NULL]))
   stop("A proxy variant stands in for more than one signal of an assay")
@@ -179,7 +165,6 @@ summarize = function(x, label_cols = character()) {
     bonferroni_rate_planned = if (sum(strict_replication_eligible) > 0L) {
       sum(corrected_replication, na.rm = TRUE) / sum(strict_replication_eligible)
     } else NA_real_,
-    # Testable rows only: other rows can carry an unaligned or invalid BF1 beta.
     beta_pearson = if (sum(replication_testable) > 1L)
       cor(bf2_beta[replication_testable], bf1_beta[replication_testable]) else NA_real_,
     beta_spearman = if (sum(replication_testable) > 1L)

@@ -7,23 +7,16 @@
 # offline GRCh37 Ensembl GTF, HGNC aliases, plus optional manual overrides.
 library(data.table)
 
-# ============================================================
-# Step 0: set up
-# ============================================================
 args <- commandArgs(trailingOnly = FALSE)
 file_arg <- grep("^--file=", args, value = TRUE)
 script_dir <- if (length(file_arg)) dirname(normalizePath(sub("^--file=", "", file_arg[1]))) else getwd()
 WB_DIR <- normalizePath(file.path(script_dir, "../.."))
 
-# Read from post-QC matrices (one column per protein) rather than .phe files.
-# .phe is filtered to N>1000 non-missing, which drops every protein when a panel
-# has <1000 baseline samples (bf1 Olink panels), so .phe-derived coverage is
-# incomplete. QC matrices contain the full post-QC protein set.
 PROTEIN_QC_DIR <- path.expand("~/db/secure_data/bf/protein/qc")
 WB_INFO_DIR     <- file.path(WB_DIR, "info")
 PROTEIN_INFO_DIR <- file.path(WB_INFO_DIR, "bf_protein")
 ENSG_DIR <- file.path(PROTEIN_INFO_DIR, "ensg")
-source(file.path(WB_DIR, "code/lib/cis_windows.R"))   # CIS_WINDOW_BP
+source(file.path(WB_DIR, "code/lib/cis_windows.R"))
 
 GTF_GRCH37_GZ <- path.expand("~/db/shared_data/ref_geno/ensembl/Homo_sapiens.GRCh37.87.chr.gtf.gz")
 HGNC_TSV <- path.expand("~/db/shared_data/ref_geno/ensembl/hgnc_complete_set.txt")
@@ -53,9 +46,6 @@ if (!file.exists(RENAME_CSV)) {
   message("Created empty rename CSV: ", RENAME_CSV)
 }
 
-# ============================================================
-# Step 1: process reference lookups
-# ============================================================
 extract_attr <- function(attr, key) {
   m <- regexpr(paste0(key, " \"([^\"]+)\""), attr, perl = TRUE)
   out <- rep(NA_character_, length(attr))
@@ -172,9 +162,6 @@ canonical_gene <- function(x) {
   out
 }
 
-# ============================================================
-# Step 2: collect proteins from .phe headers
-# ============================================================
 platform_from_tag <- function(tag) {
   if (grepl("nulisa", tag, ignore.case = TRUE)) return("nulisa")
   if (grepl("somalogic", tag, ignore.case = TRUE)) return("somalogic")
@@ -197,7 +184,6 @@ protein_list <- lapply(qc_files, function(path) {
   cohort <- sub("^(bf[12])_.*$", "\\1", base)
   tag <- sub("^bf[12]_", "", sub("_protein\\.csv$", "", base))
   dt <- fread(path, sep = ",", showProgress = FALSE, na.strings = c("NA", "-9", ""))
-  # QC matrix has `sid` (sample id) + one column per protein assay.
   protein_cols <- setdiff(names(dt), c("sid", "mean_protein"))
   if (!length(protein_cols)) return(NULL)
   n_vals <- vapply(protein_cols, function(col) sum(!is.na(dt[[col]])), integer(1))
@@ -211,19 +197,10 @@ protein_list <- lapply(qc_files, function(path) {
   )
 })
 
-# Only bf1 and bf2 are scanned. Annotation is a property of the assay, not of a
-# cohort or a QC pass: a downstream matrix (e.g. bf1+bf2 bridged Olink HT, 2,225
-# assays, all covered here apart from four hyphen/underscore spellings -- H1-1, HLA-A,
-# INS-CPEPTIDE, NT-proBNP) looks its columns up in this table rather than being
-# scanned as a third cohort.
 summary <- unique(rbindlist(protein_list, use.names = TRUE, fill = TRUE))
 
-# QC matrices use `{assay}__{tag}` columns (Olink/NULISA) or bare `seq_{seqid}`
-# (SomaLogic) -- the platform metric suffix (NPX/NPQ/ANML) is dropped in 01.
-# Strip everything from the first `__` onward to recover the bare assay/seq id.
 summary[, original_name := sub("__.*$", "", protein_assay)]
 
-# SomaLogic assay IDs are not gene names; use official metadata first.
 summary[, soma_seqid := NA_character_]
 summary[platform == "somalogic", soma_seqid := sub("^seq_", "", original_name)]
 summary[platform == "somalogic", soma_seqid := sub("_", "-", soma_seqid)]
@@ -272,9 +249,6 @@ summary[
   gene_from_uniprot := hgnc_uniprot$ensembl_gene_id[match(soma_uniprot, hgnc_uniprot$uniprot_id)]
 ]
 
-# ============================================================
-# Step 3: automatic and manual gene-symbol normalization
-# ============================================================
 map_us <- c(
   "HLA_A" = "HLA-A",
   "HLA_DRA" = "HLA-DRA"
@@ -377,14 +351,11 @@ if (nrow(overrides)) {
   summary[, c("original_name_key", "protein_assay_key", "gene_raw_key") := NULL]
 }
 
-# Manual coordinates for genes absent from this GRCh37 GTF.
 manual_missing <- data.table(
   gene = c("PECAM1", "PRSS2"),
   chr = c("17", "7"),
   start = c(62396775L, 142468247L),
   end = c(62404856L, 142475461L),
-  # NA rather than a guess: these two are absent from this GTF, so nothing here
-  # states their orientation. Consumers that need a strand see it is unknown.
   strand = c(NA_character_, NA_character_),
   ensembl_gene_id = c("ENSG00000261371", "ENSG00000275896")
 )
@@ -418,9 +389,6 @@ gene_coords <- gene_coords[, {
   sub <- .SD
   on_primary <- sub$chr %in% primary_chr
   if (any(on_primary)) sub <- sub[on_primary]
-  # A name with several ENSG (e.g. CKS1B, LSP1) is placed at its first ENSG in sorted
-  # order, merging only the others within that one's cis window; min/max over all of
-  # them gave windows of up to 94 Mb. All ENSG are kept, as for multi-part assays below.
   ensg_all <- collapse_ensg(sub$ensembl_gene_id)
   anchor <- if (is.na(ensg_all)) sub[1] else sub[grepl(sub(",.*$", "", ensg_all), ensembl_gene_id, fixed = TRUE)][1]
   near <- sub[chr == anchor$chr & end >= anchor$start - CIS_WINDOW_BP & start <= anchor$end + CIS_WINDOW_BP]
@@ -475,9 +443,6 @@ resolve_gene_part <- function(part) {
   NULL
 }
 
-# ============================================================
-# Step 4: attach coordinates and write outputs
-# ============================================================
 coord_by_row <- lapply(summary$gene, function(g) {
   genes <- strsplit(g, "_", fixed = TRUE)[[1]]
   resolved <- lapply(genes, resolve_gene_part)
@@ -498,17 +463,10 @@ coord_by_row <- lapply(summary$gene, function(g) {
       lookup_source = NA_character_, windows = NULL
     ))
   }
-  # cis windows: one per part (gene +/- CIS_WINDOW_BP), overlapping ones merged, so a
-  # complex such as EBI3_IL27 has one window per subunit and a pQTL at either gene is cis.
-  # They go to assay_cis_windows.csv; is_cis is decided there (code/lib/cis_windows.R).
   w <- sub[, .(chr, s = pmax(0, start - CIS_WINDOW_BP), e = end + CIS_WINDOW_BP, part)][order(chr, s)]
   w[, grp := cumsum(c(TRUE, s[-1] > cummax(e)[-.N])), by = chr]
   windows <- w[, .(cis_start = as.integer(min(s)), cis_end = as.integer(max(e)),
                    genes = paste(unique(part), collapse = ";")), by = .(chr, grp)][, grp := NULL]
-  # The single gene_* / cis_* columns of assay_ensg.csv describe the assay's named gene only
-  # (display, region extraction). A multi-part assay is anchored on the part that gives it
-  # its gene name below (the first ENSG in sorted order), merging only parts within that
-  # part's window; min/max over all parts gave windows of up to 190 Mb.
   ensg_all <- collapse_ensg(sub$ensembl_gene_id)
   anchor <- if (is.na(ensg_all)) sub[1] else sub[grepl(sub(",.*$", "", ensg_all), ensembl_gene_id, fixed = TRUE)][1]
   if (is.na(anchor$chr)) stop("no anchor part for ", g)
@@ -519,11 +477,9 @@ coord_by_row <- lapply(summary$gene, function(g) {
     gene_chr = anchor$chr,
     gene_start = gs,
     gene_end = ge,
-    # "+"/"-" from the GTF, NA when unknown; the anchor part's orientation.
     gene_strand = as.character(anchor$strand),
     cis_start = as.integer(max(0, gs - CIS_WINDOW_BP)),
     cis_end = as.integer(ge + CIS_WINDOW_BP),
-    # every part's ENSG, so UniProt matching (04) still sees the whole complex
     ensembl_gene_id = ensg_all,
     lookup_source = paste(sort(sources), collapse = ";"),
     windows = windows
@@ -547,7 +503,6 @@ stopifnot(nrow(cis_windows) >= sum(!is.na(summary$gene_chr)),
           !anyDuplicated(cis_windows[, .(cohort, tag, protein_assay, chr, cis_start)]))
 
 
-# Replace gene with the canonical Ensembl gene name looked up from the primary ENSG.
 summary[, gene := {
   first_ensg <- sub(",.*$", "", ensembl_gene_id)
   canonical <- gtf_by_ensg$gene[match(first_ensg, gtf_by_ensg$ensembl_gene_id)]
@@ -559,13 +514,6 @@ all_cols <- c(
   "gene_chr", "gene_start", "gene_end", "gene_strand", "cis_start", "cis_end", "N"
 )
 
-# Compare against the previous run before overwriting. The tag is derived from
-# the QC matrix filename, so renaming or losing a matrix silently empties that
-# tag instead of failing, with no error. Shout about it here.
-#
-# The first run after the bf1_bf2_olink_ht rows were dropped will legitimately
-# report those two (cohort, tag) pairs as gone. That is the intended change, not
-# a missing matrix.
 if (file.exists(out_all)) {
   prev_n <- fread(out_all, select = c("cohort", "tag"))[, .(n_prev = .N), by = .(cohort, tag)]
   new_n <- summary[, .(n_new = .N), by = .(cohort, tag)]
@@ -591,11 +539,6 @@ fwrite(cis_windows, out_windows)
 message("Wrote ", nrow(cis_windows), " cis windows (", cis_windows[, uniqueN(paste(cohort, tag, protein_assay))],
         " assays) to ", out_windows)
 
-# assay_annot.csv is assay_ensg.csv plus a uniprot_id column, written by
-# 04_annot_uniprot.py. Leaving the old copy in place after rewriting assay_ensg
-# lets the two disagree silently -- postgwas/ reads assay_ensg while
-# projects/ read assay_annot, so they would report different assay sets. Remove
-# it so any consumer fails loudly until 04 regenerates it.
 annot_out <- file.path(PROTEIN_INFO_DIR, "assay_annot.csv")
 if (file.exists(annot_out)) {
   if (!file.remove(annot_out)) {

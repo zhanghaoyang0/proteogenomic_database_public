@@ -29,8 +29,7 @@ dir.create(OUT_DIR, showWarnings = FALSE, recursive = TRUE)
 
 set.seed(7)
 
-# ---- parameters --------------------------------------------------------------
-LEAD_POS  <- 45.55      # Mb
+LEAD_POS  <- 45.55
 LEAD_LOGP <- 14
 LEAD_ID   <- "rs123456"
 WIN       <- c(44.9, 46.45)
@@ -38,13 +37,10 @@ SHADE     <- c(LEAD_POS - 0.08, LEAD_POS + 0.08)
 N_BG      <- 1800
 N_PEAK    <- 90
 
-# ---- background: noise in LD blocks, blue/grey ------------------------------
 bg <- data.frame(pos = sort(runif(N_BG, WIN[1], WIN[2])))
 bg$block <- floor((bg$pos - WIN[1]) / 0.06)
 block_col <- c("#1f4e9c", "#3a78d0", "#7fb0ea", "#9a9a9a", "#bdbdbd", "#2b62b8")
 bg$col <- block_col[(bg$block %% length(block_col)) + 1]
-# a few sub-threshold bumps that taper away from their centre, so the background
-# is not flat but no second signal competes with the lead
 bump_at <- c(45.02, 45.22, 45.43, 45.70, 45.98, 46.20, 46.35)
 bump_h  <- c(3, 5, 4, 5.5, 6, 3.5, 6)
 near <- sapply(bg$pos, function(x) {
@@ -52,14 +48,12 @@ near <- sapply(bg$pos, function(x) {
 })
 bg$logp <- 0.4 + -log10(runif(N_BG)) * 0.6 + near * runif(N_BG, 0.2, 1)
 
-# ---- signal: SNPs in LD with the lead ---------------------------------------
 pk <- data.frame(pos = LEAD_POS + rnorm(N_PEAK, 0, 0.03))
 pk$r2 <- pmin(1, exp(-abs(pk$pos - LEAD_POS) / 0.03) * runif(N_PEAK, 0.4, 1.05))
 pk$logp <- pmax(0.5, LEAD_LOGP * pk$r2 + rnorm(N_PEAK, 0, 0.6))
 pk <- pk[order(pk$r2), ]
 lead <- data.frame(pos = LEAD_POS, logp = LEAD_LOGP)
 
-# ---- shared style -----------------------------------------------------------
 BASE_SIZE <- 14
 NAVY      <- "#1f3a7a"
 PURPLE    <- "#7b2cbf"
@@ -68,7 +62,6 @@ theme_overview <- theme_classic(base_size = BASE_SIZE) +
         axis.text = element_text(colour = "grey20"))
 ylab_logp <- expression(-log[10](italic(P)))
 
-# ---- figure 1: regional pQTL plot --------------------------------------------
 p <- ggplot() +
   annotate("rect", xmin = SHADE[1], xmax = SHADE[2], ymin = -Inf, ymax = Inf,
            fill = "grey85", alpha = 0.6) +
@@ -86,22 +79,16 @@ p <- ggplot() +
   labs(x = "Genomic position (Mb)", y = ylab_logp) +
   theme_overview
 
-# ---- shared QTL track (figures 2 and 3) --------------------------------------
-# Grey background SNPs, one or more peaks, a dashed 5e-8 line; peak SNPs above the
-# line take the track colour, those below are grey; each lead is a purple diamond.
-# Protein tracks are blue, gene green -- the database portal's entity colours
-# (code/proteogenomic_database_app/www/bf_home.css), one flat colour per track.
 N_BG2   <- 220
 N_PK2   <- 40
 TOP2    <- 8
 YMAX2   <- 10.5
-SIG2    <- 3        # where the 5e-8 line sits on this unlabelled axis
+SIG2    <- 3
 DIAMOND <- 5
 BLUE_PAL  <- "#3d6fa5"
 GREEN_PAL <- "#3f8f6b"
-AMBER_PAL <- "#b5761f"   # disease
+AMBER_PAL <- "#b5761f"
 
-# evenly spaced around the lead (plus jitter), so every draw has SNPs close to it
 track_peak <- function(lead, top, cols) {
   pk <- data.frame(pos = lead + seq(-0.15, 0.15, length.out = N_PK2) +
                      rnorm(N_PK2, 0, 0.004))
@@ -111,9 +98,6 @@ track_peak <- function(lead, top, cols) {
   pk[order(pk$r2), ]
 }
 
-# `under`: layers drawn beneath the points (the coloc line, the cis band); `win` is
-# the x range, and the background SNP count scales with its width so a narrower
-# track keeps the same density
 qtl_track <- function(seed, leads, tops, cols, under = NULL, win = WIN) {
   set.seed(seed)
   n_bg <- round(N_BG2 * diff(win) / diff(WIN))
@@ -137,26 +121,16 @@ qtl_track <- function(seed, leads, tops, cols, under = NULL, win = WIN) {
           axis.title.x = element_text(margin = margin(t = 8)))
 }
 
-# ---- figure 2: pQTL / eQTL colocalization ------------------------------------
-# One simulated causal variant at LEAD_POS drives both traits; each track gets its
-# own noise so the two peaks look alike but not identical.
-# A narrower window centred on the lead keeps the peak in the middle.
 COLOC_WIN  <- LEAD_POS + c(-0.3, 0.3)
 coloc_line <- geom_vline(xintercept = LEAD_POS, linetype = "dashed", colour = "grey55")
 p_pqtl <- qtl_track(11, LEAD_POS, TOP2, BLUE_PAL, coloc_line, win = COLOC_WIN)
 p_eqtl <- qtl_track(12, LEAD_POS, TOP2, GREEN_PAL, coloc_line, win = COLOC_WIN)
 p2 <- p_pqtl | p_eqtl
 
-# ---- figure 3: cis vs trans --------------------------------------------------
-# One protein track with a cis peak inside a grey band marking the cis region and
-# a trans peak outside it.
 CIS_POS   <- 45.30
 TRANS_POS <- 46.05
-CIS_WIN   <- 0.22                  # half-width of the cis region, grey band
-CT_WIN    <- c(44.98, 46.32)       # x range, trimmed of empty background at both ends
-# The band's label matches the pipeline's cis definition (code/02_protein_qc/
-# 03_annot_ensg.R: gene start/end -/+ 500 kb). It sits beside the band with a leader
-# line, keeping the space above the peaks for the cis-/trans-pQTL labels.
+CIS_WIN   <- 0.22
+CT_WIN    <- c(44.98, 46.32)
 NOTE_Y <- 5.8
 cis_band <- list(
   annotate("rect", xmin = CIS_POS - CIS_WIN, xmax = CIS_POS + CIS_WIN,
@@ -172,9 +146,6 @@ p3 <- qtl_track(13, c(CIS_POS, TRANS_POS), c(TOP2, 7), BLUE_PAL, cis_band,
            label = c("bolditalic(\"cis\")*bold(\"-pQTL\")", "bolditalic(\"trans\")*bold(\"-pQTL\")"),
            parse = TRUE, colour = BLUE_PAL, size = 4.6)
 
-# ---- figure 4: cis/trans beside a coloc stack ----------------------------------
-# eQTL -> pQTL -> GWAS share one lead; each track names itself top-left, only the
-# middle one carries the y title and only the bottom one the x title.
 stack_track <- function(seed, col, lab, pos = c("top", "mid", "bottom")) {
   pos <- match.arg(pos)
   qtl_track(seed, LEAD_POS, TOP2, col, coloc_line, win = COLOC_WIN) +
@@ -190,7 +161,6 @@ p_stack <- stack_track(12, GREEN_PAL, "eQTL", "top") /
   stack_track(26, AMBER_PAL, "GWAS", "bottom")
 p4 <- (p3 | plot_spacer() | p_stack) + plot_layout(widths = c(4.2, 0.6, 3.2))
 
-# ---- write -------------------------------------------------------------------
 outs <- list(overview_locus.svg = list(p, 5.5, 3.2),
              overview_coloc.svg = list(p2, 5, 2.5),
              overview_cistrans.svg = list(p3, 4.2, 3.8),

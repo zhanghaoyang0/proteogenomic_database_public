@@ -18,7 +18,6 @@ suppressPackageStartupMessages(library(data.table))
 OUT_DIR <- "output"
 source("code/09_statistical_analysis/lib/common.R")
 
-# https://data.broadinstitute.org/gsea-msigdb/msigdb/release/2024.1.Hs/<name>.v2024.1.Hs.symbols.gmt
 GENESET_DIR <- path.expand("~/db/shared_data/ref_geno/geneset")
 GMT <- c(Hallmark = "h.all", Reactome = "c2.cp.reactome", `GO BP` = "c5.go.bp",
          `GO CC` = "c5.go.cc", `GO MF` = "c5.go.mf")
@@ -33,14 +32,12 @@ gmt_files <- file.path(GENESET_DIR, paste0(GMT, ".v2024.1.Hs.symbols.gmt"))
 if (!all(file.exists(gmt_files))) stop("missing gene set files in ", GENESET_DIR)
 gs <- rbindlist(Map(function(f, coll) read_gmt(f)[, collection := coll], gmt_files, names(GMT)))
 
-# UniProt keywords, mapped to gene through the assay annotation.
 feat <- fread("info/bf_protein/uniprot/features.csv",
               select = c("uniprot_id", "keywords"))
 annot <- unique(fread("info/bf_protein/assay_annot.csv",
                       select = c("gene", "uniprot_id"))[uniprot_id != ""])
 kw <- merge(annot, feat, by = "uniprot_id")[keywords != ""]
 kw <- kw[, .(set = trimws(unlist(strsplit(keywords, ";", fixed = TRUE)))), by = gene]
-# Bookkeeping keywords say how a protein was studied, not what it does.
 kw <- kw[!set %in% c("Reference proteome", "Proteomics identification", "3D-structure",
                      "Alternative splicing", "Direct protein sequencing", "Polymorphism")]
 gs <- rbind(gs, unique(kw)[, .(set = paste0("KW_", toupper(gsub("[^A-Za-z0-9]+", "_", set))),
@@ -65,7 +62,6 @@ res <- rbindlist(lapply(seq_len(nrow(hs_long)), function(i) {
              hits = paste(sort(gene[gene %chin% tg]), collapse = ";")), by = .(collection, set)]
   g <- g[n_set >= MIN_SET & n_set <= MAX_SET]
   N <- length(bg); k <- length(tg)
-  # one-sided Fisher = hypergeometric upper tail
   g[, p := phyper(n_hit - 1L, n_set, N - n_set, k, lower.tail = FALSE)]
   g[, `:=`(fold = (n_hit / k) / (n_set / N), fdr = p.adjust(p, "BH"))]
   g[, `:=`(regulator = h$regulator, lead_snp = h$lead_snp, fluid = h$fluid,

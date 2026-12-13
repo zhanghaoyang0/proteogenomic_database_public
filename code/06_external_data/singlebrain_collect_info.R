@@ -20,14 +20,12 @@ read_all <- function(sub, pat) {
   rbindlist(lapply(f, fread), use.names = TRUE, fill = TRUE)
 }
 
-# 1. Trait manifest (kept genes, hg19 positions)
 tl <- read_all("trait_lowest_p", "\\.csv$")
 missing <- setdiff(cts, unique(tl$REGION))
 if (length(missing)) stop("trait_lowest_p missing cell type(s): ", paste(missing, collapse = ", "))
 setorder(tl, REGION, GENE, CHR)
 fwrite(tl, file.path(info, "trait_lowest_p.csv"))
 
-# 2. Audit of every tested gene (from top_assoc, so it covers dropped genes too)
 au <- rbindlist(lapply(cts, function(c) {
   f <- file.path(info, "egene_audit", paste0(c, "_all_tested.csv"))
   if (!file.exists(f)) stop("Missing audit file: ", f)

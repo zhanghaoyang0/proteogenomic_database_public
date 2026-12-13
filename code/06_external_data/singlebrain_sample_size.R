@@ -31,16 +31,11 @@ if (!file.exists(esm_file)) {
 }
 if (file.size(esm_file) < 1e6) stop("ESM file looks truncated: ", esm_file)
 
-# Row 1 is a title line, row 2 the real header -> skip = 1.
 tab <- as.data.table(read_excel(esm_file, sheet = "Table4_eGenes", skip = 1))
 setnames(tab, make.names(names(tab)))
 tab <- tab[Cohort == "SingleBrain"]
 if (nrow(tab) == 0) stop("No SingleBrain rows in Table4_eGenes -- sheet layout changed?")
 
-# Paper's cell-type names -> the short codes used in the Zenodo file names.
-# Matched exactly (after trimming) so a renamed row fails loudly instead of
-# silently landing on the wrong cell type -- note "Oligodendrocyte" is a prefix of
-# "Oligodendrocyte progenitor cell", which a grepl-based match would confuse.
 map <- data.table(
   paper_name = c("Astrocyte", "Endothelial cell", "Excitatory neuron",
                  "Inhibitory neuron", "Microglia", "Oligodendrocyte",

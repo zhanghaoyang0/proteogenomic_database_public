@@ -6,7 +6,7 @@
 #   longitudinal, all MRIs:      y ~ dose*years + age*years + sex*years + e4*years
 #                                    + PC1-10 + (years | sid)                      (lmer)
 # PC1-10 as in the GWAS, for a genotype exposure only: protein mode has no PCs (a protein
-# level is not a genotype; review 2026-11-21, C1/C2).
+# level is not a genotype).
 # y: FreeSurfer (longitudinal stream, aseg_vol_* / aparc_*) regional volume / ICV per
 # hemisphere, regional cortical thickness, and bilateral hippocampus and lateral
 # ventricle (HV, LV; mean of L and R, / ICV).
@@ -18,7 +18,7 @@
 # Longitudinal models are the slow part (about 1 s each). By default they are fitted only
 # for the primary outcomes (HV, LV, AD-signature thickness and the other thickness composites: the FDR family of the
 # scan, docs/pipeline.md section 11); the regional ones get fit = "skipped".
-# LONG_ALL=1 fits every region, for the variants drawn as brain maps (11b_plot_brain.R, removed 2026-10-28; in git history).
+# LONG_ALL=1 fits every region (for brain maps of the variants).
 # OUT_NAME sets the output prefix (default 11a_snp_brain), so a scan does not overwrite
 # the tables a figure is drawn from.
 #
@@ -35,23 +35,21 @@ suppressPackageStartupMessages({
 })
 for (pkg in c("readxl")) if (!requireNamespace(pkg, quietly = TRUE)) stop("R package '", pkg, "' is not installed")
 source("code/09_statistical_analysis/lib/local_data.R")
-source("code/09_statistical_analysis/lib/local_outcomes.R")   # load_mri_cu
+source("code/09_statistical_analysis/lib/local_outcomes.R")
 
 OUT_DIR <- "output"
 PROTEINS <- Sys.getenv("PROTEINS")
 PROT_MODE <- nzchar(PROTEINS)
 PCS <- if (PROT_MODE) character(0) else paste0("pc", 1:10)
-PC_TERM <- if (length(PCS)) paste(" +", paste(PCS, collapse = " + ")) else ""   # formula text
+PC_TERM <- if (length(PCS)) paste(" +", paste(PCS, collapse = " + ")) else ""
 LONG_ALL <- Sys.getenv("LONG_ALL") == "1"
 LONG_PRIMARY <- c("primary", "thickness composite")
 OUT_NAME <- Sys.getenv("OUT_NAME", "11a_snp_brain")
-MAX_FAIL <- 0.05   # share of longitudinal fits allowed to fail before the run stops
+MAX_FAIL <- 0.05
 
-# ---- MRI (lib/local_outcomes.R) ----------------------------------------------------
 M <- load_mri_cu()
 mri <- M$mri; MEASURES <- M$measures; e4 <- M$e4
 
-# ---- genotype and covariates ------------------------------------------------------
 cov <- load_covar()
 ex <- load_exposures(cov, PROTEINS, Sys.getenv("SNPS", "rs5848:T"), "11a_dosage")
 dose <- ex$dose; snps <- ex$snps; extra_cov <- ex$extra_cov
@@ -59,7 +57,6 @@ miss <- setdiff(c("age", "sex", PCS), names(cov))
 if (length(miss)) stop(COVAR, " lacks ", paste(miss, collapse = ", "))
 MP <- unique(unlist(extra_cov))
 ind <- merge(cov[, c("sid", "IID", "age", "sex", PCS, MP), with = FALSE], dose, by = "IID")
-# sex as a 0/1 number, so every covariate can be set to its sample mean for predictions
 if (uniqueN(na.omit(ind$sex)) != 2) stop("sex does not have two levels in ", COVAR)
 ind[, sex := as.numeric(factor(sex)) - 1]
 ind <- merge(ind, e4[, .(sid, e4_carrier)], by = "sid")
@@ -67,7 +64,6 @@ dat <- merge(mri, ind, by = "sid")
 message(sprintf("CU BF2 with MRI and genotype: %d participants, %d scans (%.1f%% with >= 2 scans)",
                 uniqueN(dat$sid), nrow(dat), 100 * mean(dat[, .N, by = sid]$N >= 2)))
 
-# ---- models -------------------------------------------------------------------------
 fx0 <- c("age", "sex", "e4_carrier", PCS)
 fit_cross <- function(d, y) {
   f <- reformulate(c("g", fx), y)
@@ -77,7 +73,6 @@ fit_cross <- function(d, y) {
              n = sum(complete.cases(d[, c(y, "g", fx), with = FALSE])))
 }
 fit_long <- function(d, y) {
-  # time interactions for age, sex, e4 and (protein mode) mean_protein; PCs as main effects
   f <- as.formula(paste0(y, " ~ ", paste0(c("g", setdiff(fx, PCS)), " * years", collapse = " + "),
                          PC_TERM, " + (years | sid)"))
   m <- tryCatch(suppressMessages(lmer(f, d, control = lmerControl(optimizer = "bobyqa"))),
@@ -104,7 +99,6 @@ for (s in snps$snp) {
   message(sprintf("%s: %d CU at first MRI (%s 0/1/2 = %d/%d/%d)", s, nrow(first),
                   if (PROT_MODE) "tertile" else "genotype",
                   first[grp == 0, .N], first[grp == 1, .N], first[grp == 2, .N]))
-  # One fork per outcome (the mixed models are the slow part); each returns its two rows.
   out <- parallel::mclapply(seq_len(nrow(MEASURES)), function(i) {
     y <- MEASURES$col[i]
     cr <- fit_cross(first, y)
@@ -116,7 +110,6 @@ for (s in snps$snp) {
       cbind(data.table(snp = s, analysis = "longitudinal", measure = MEASURES$measure[i],
                        region = MEASURES$region[i]), lo), fill = TRUE)
   }, mc.cores = N_CORES)
-  # A worker killed by the OS (e.g. out of memory) returns NULL, not a try-error.
   bad <- vapply(out, function(o) is.null(o) || inherits(o, "try-error"), logical(1))
   if (any(bad)) stop(sum(bad), " outcome fits crashed in a worker, e.g. ",
                      if (is.null(out[[which(bad)[1]]])) "worker died (NULL)" else out[[which(bad)[1]]])
@@ -126,7 +119,6 @@ for (s in snps$snp) {
 }
 res <- rbindlist(assoc, fill = TRUE)
 
-# ---- checks -------------------------------------------------------------------------
 n_fail <- res[analysis == "longitudinal" & fit == "failed", .N]
 message(sprintf("longitudinal fits: %d ok, %d with a convergence warning, %d failed",
                 res[analysis == "longitudinal" & fit == "ok", .N],

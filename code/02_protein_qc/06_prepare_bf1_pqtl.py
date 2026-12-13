@@ -19,7 +19,7 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from utils.process_data import norm_id  # noqa: E402
+from utils.process_data import norm_id
 
 
 BASE_COVARS = ["age", "sex"] + [f"pc{i}" for i in range(1, 11)]

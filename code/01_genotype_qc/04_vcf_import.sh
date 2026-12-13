@@ -138,7 +138,6 @@ fwrite(rbindlist(summaries), summary_out, sep = "\t")
 message("INFO keep lists written for ", length(summaries), " chromosomes")
 RSCRIPT
 
-  # Fail loudly if R silently did nothing (conda-run-style stdin swallowing)
   assert_file "${REPORT_DIR}/01_topmed_info_summary.tsv" "make_info_keep_lists R script (Step 2)"
   assert_file "${LIST_DIR}/chr22.info_r2_maf.keep" "make_info_keep_lists R script (Step 2)"
 }
@@ -146,13 +145,10 @@ RSCRIPT
 import_chr_pfiles() {
   echo "==> Step 3: import dosage VCFs to per-chromosome pfiles (sequential)..."
 
-  # Process in reverse order (22→1) to start with small chromosomes for easier debugging
   for chr in {22..1}; do
     local raw_prefix="${PGEN_DIR}/${CHR_PREFIX}${chr}_raw"
     local final_prefix="${PGEN_DIR}/${CHR_PREFIX}${chr}"
 
-    # Skip if already built from this dose VCF. A pgen older than the VCF comes from
-    # an earlier imputation; rebuild it instead of merging old genotypes.
     local dose_vcf="${TOPMED_VCF_DIR}/chr_${chr}/chr${chr}.dose.vcf.gz"
     if [[ -s "${final_prefix}.pgen" && -s "${final_prefix}.pvar" && -s "${final_prefix}.psam" \
           && "${final_prefix}.pgen" -nt "${dose_vcf}" ]]; then

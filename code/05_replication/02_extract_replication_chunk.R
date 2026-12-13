@@ -18,8 +18,8 @@ idx_end = min(idx_end, nrow(requests))
 if (idx_start > idx_end) quit(status = 0L)
 requests = requests[idx_start:idx_end]
 
-source(path.expand("code/lib/common.R"))   # REPO_ROOT
-source(file.path(REPO_ROOT, "code/lib/gwas_functions.R"))   # write_atomic
+source(path.expand("code/lib/common.R"))
+source(file.path(REPO_ROOT, "code/lib/gwas_functions.R"))
 
 rows = vector("list", nrow(requests))
 status = vector("list", nrow(requests))

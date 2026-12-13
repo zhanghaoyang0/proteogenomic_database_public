@@ -7,7 +7,6 @@ OUT_DIR="${HOME}/db/shared_data/ref_geno/1kg_hg38"
 mkdir -p "${OUT_DIR}"
 cd "${OUT_DIR}"
 
-# --- Download ---
 echo "==> Downloading 1KG hg38 files..."
 
 curl -L -o all_hg38.pgen.zst \
@@ -19,12 +18,10 @@ curl -L -o all_hg38_rs_noannot.pvar.zst \
 curl -L -o hg38_corrected.psam \
   "https://www.dropbox.com/s/zj8d14vv0s6bi82/hg38_corrected.psam?dl=1"
 
-# --- Decompress ---
 echo "==> Decompressing..."
 zstd -d all_hg38.pgen.zst -o all_hg38.pgen
 zstd -d all_hg38_rs_noannot.pvar.zst -o all_hg38.pvar
 
-# --- Extract EUR, autosomes only ---
 echo "==> Extracting EUR samples (chr1-22)..."
 awk 'NR>1 && $5=="EUR" {print $1}' hg38_corrected.psam > EUR_samples.txt
 

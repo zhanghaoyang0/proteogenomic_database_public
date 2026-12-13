@@ -1,6 +1,6 @@
 #!/usr/bin/env Rscript
 # Are the proteins whose genetic effects diverge between the fluids the ones whose CSF
-# level depends less on plasma and on barrier permeability? (review 1121-N3)
+# level depends less on plasma and on barrier permeability?
 # Reads the per-protein albumin-quotient models (local/10g) and the paired classes
 # (local/10a, default run). No new model: per-protein statistics are compared between groups.
 #
@@ -9,12 +9,12 @@
 #   concordant  concordant (attenuated or detection-limited) signals only
 # (proteins with only undetermined single-fluid signals are left out).
 #
-# Tests (Wilcoxon; 2026-11-29: interaction and Fisher test dropped, no panel mean -- see 10g):
+# Tests (Wilcoxon; no panel mean -- see 10g):
 #   b_qalb  CSF ~ QAlb at a given plasma level (10g main model, age and sex)
 #   r_all   partial CSF-plasma correlation
 # The 10g panel-mean fit (_pm columns) only informed that choice and is not carried forward.
 #
-# Second comparison (added 2026-12-12, review 1208-C26/C30): do CSF proteins whose genetic
+# Second comparison: do CSF proteins whose genetic
 # regulation colocalizes only in peripheral tissues behave as if they came from blood? CSF
 # proteins with a GTEx colocalization are Brain-only / Peripheral-only / Shared by the tissue
 # classes they colocalize in -- the rule of 04_protein_tissue.R, checked against its counts --
@@ -30,7 +30,7 @@
 # Usage (repo root): Rscript code/09_statistical_analysis/10h_albumin_summary.R
 
 suppressPackageStartupMessages(library(data.table))
-source("code/09_statistical_analysis/lib/common.R")   # paired_code, protein_code, PAIRED_WORD
+source("code/09_statistical_analysis/lib/common.R")
 OUT_DIR <- "output"
 F10G <- file.path(OUT_DIR, "10g_albumin_quotient.csv")
 F10A <- file.path(OUT_DIR, "10a_fluid_heterogeneity.csv")
@@ -62,7 +62,6 @@ print(out[, lapply(.SD, function(x) if (is.numeric(x)) signif(x, 3) else x)])
 f_out <- file.path(OUT_DIR, "10h_albumin_summary.csv")
 fwrite(out, f_out)
 if (!file.exists(f_out)) stop("not written: ", f_out)
-# ---- CSF tissue class: Peripheral-only versus brain-supported (Brain-only + Shared) ----
 pe <- fread(F04)[coloc_retained == TRUE & PP4 > 0.8 & resource == "GTEx"]
 gx <- pe[, .(classes = paste(sort(unique(tissue_class)), collapse = "+"),
              ensembl_gene_id = unique(ensg_key)), by = .(fluid, gene)]

@@ -14,10 +14,6 @@ CELL_TYPES=(Ast End Ext IN MG OD OPC)
 mkdir -p "$RAW_DIR"
 cd "$RAW_DIR"
 
-# Parallel, not a sequential loop: each full_assoc is 4-10 GB and one-at-a-time
-# leaves the link idle waiting on a single stream. wget -c so a re-run resumes.
-# setsid + </dev/null detaches each from the caller's process group, so they survive
-# the parent shell going away.
 PAR="${PAR:-4}"
 pids=(); names=()
 for ct in "${CELL_TYPES[@]}"; do
@@ -29,16 +25,12 @@ for ct in "${CELL_TYPES[@]}"; do
     pids+=($!); names+=("$f")
   done
 done
-# A bare `wait` returned 0 whatever the downloads did, and a partial file passed the
-# non-empty test below (code review 2026-12-05 GWAS-05). Check each download's status;
-# a rerun resumes the partial files (wget -c).
 failed=0
 for i in "${!pids[@]}"; do
   wait "${pids[$i]}" || { echo "FAILED (wget exit $?): ${names[$i]}" >&2; failed=1; }
 done
 [[ "$failed" -eq 0 ]] || { echo "[singlebrain] download incomplete; rerun to resume" >&2; exit 1; }
 
-# Fail loudly: every expected file must exist, be non-empty and be a complete gzip.
 missing=0
 for ct in "${CELL_TYPES[@]}"; do
   for assoc in full top; do

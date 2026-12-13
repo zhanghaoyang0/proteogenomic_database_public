@@ -25,8 +25,6 @@ IDX_END <- as.integer(get_arg(3, Sys.getenv("IDX_END", "99999999")))
 RAW_DIR <- get_arg(4, Sys.getenv("RAW_DIR", "~/db/shared_data/gwas/finngen/raw/"))
 CLEAN_DIR <- get_arg(5, Sys.getenv("CLEAN_DIR", "~/db/shared_data/gwas/finngen/clean/"))
 PLOT_DIR   <- get_arg(6, Sys.getenv("PLOT_DIR", "~/db/shared_data/gwas/finngen/plot/"))
-# No PNGs unless SKIP_PLOT=FALSE: the web database draws from manhattan_data/, and a
-# default of drawing made every plain run redraw the whole set.
 SKIP_PLOT  <- as.logical(Sys.getenv("SKIP_PLOT", "TRUE"))
 INFO_DIR <- get_arg(7, Sys.getenv("INFO_DIR", "~/db/shared_data/gwas/finngen/info/"))
 FILE_FREQ <- Sys.getenv("FILE_FREQ", path.expand("~/db/shared_data/ref_geno/1kg_v3/EUR.afreq"))
@@ -38,83 +36,6 @@ if (!MODE %in% c("both", "clean", "plot")) {
 if (is.na(IDX_START) || is.na(IDX_END) || IDX_START < 1 || IDX_END < IDX_START) {
   stop("Invalid IDX_START/IDX_END")
 }
-
-# ============================================================
-# download info
-# ============================================================
-# cd ~/db/shared_data/gwas/finngen
-# wget -c -P info https://storage.googleapis.com/finngen-public-data-r12/summary_stats/finngen_R12_manifest.tsv # fin
-# wget -c -P info https://storage.googleapis.com/finngen-public-data-r12/meta_analysis/ukbb/finngen_R12_meta_analysis_mapping_with_definitions.tsv # fin, ukbb
-# wget -c -P info https://storage.googleapis.com/finngen-public-data-r12/meta_analysis/mvp_ukbb/FinnGen_R12_MVP_UKBB_mapping.tsv # fin, ukbb, mvp
-# wget -c -P info https://storage.googleapis.com/finngen-public-data-r12/meta_analysis/mvp_ukbb/FinnGen_R12_MVP_UKBB_manifest.tsv # fin, ukbb, mvp
-
-# # ============================================================
-# # make urls list to download
-# # ============================================================
-# info_fin = fread(paste0(INFO_DIR, "finngen_R12_manifest.tsv"))
-# info_fin_ukbb = fread(paste0(INFO_DIR, "finngen_R12_meta_analysis_mapping_with_definitions.tsv"))
-# info_fin_ukbb_mvp = fread(paste0(INFO_DIR, "FinnGen_R12_MVP_UKBB_mapping.tsv"))
-# info_fin_ukbb_mvp_manifest = fread(paste0(INFO_DIR, "FinnGen_R12_MVP_UKBB_manifest.tsv"))
-
-# mk_download <- function(dt, pheno_col, name_col, source_name, url_expr) {
-#   dt[, .(
-#     phenocode = get(pheno_col),
-#     name = get(name_col),
-#     source = source_name,
-#     url = eval(url_expr)
-#   )]
-# }
-
-# download_info <- rbindlist(list(
-#   mk_download(info_fin, "phenocode", "phenotype", "fin", quote(path_https)),
-#   mk_download(
-#     info_fin_ukbb_mvp_manifest, "fg_phenotype", "name", "fin_ukbb_mvp",
-#     quote(paste0(
-#       "https://storage.googleapis.com/finngen-public-data-r12/meta_analysis/mvp_ukbb/summary_stats_filtered/",
-#       fg_phenotype, "_meta_out_filtered.tsv.gz"
-#     ))
-#   ),
-#   mk_download(
-#     info_fin_ukbb, "fg_phenotype", "name", "fin_ukbb",
-#     quote(paste0(
-#       "https://storage.googleapis.com/finngen-public-data-r12/meta_analysis/ukbb/summary_stats/",
-#       "finngen_R12_", fg_phenotype, "_meta_out.tsv.gz"
-#     ))
-#   )
-# ), use.names = TRUE, fill = TRUE)
-
-# source_priority <- c("fin_ukbb_mvp", "fin_ukbb", "fin")
-# download_info[, source_rank := match(source, source_priority)]
-# setorder(download_info, phenocode, source_rank)
-# download_info <- download_info[, .SD[1], by = phenocode][, source_rank := NULL]
-# fwrite(download_info, paste0(INFO_DIR, "download_info.csv"))
-
-# # save url lists by source
-# fwrite(download_info[source == "fin_ukbb_mvp", .(url)],
-#        file = paste0(INFO_DIR, "urls_fin_ukbb_mvp.txt"),
-#        col.names = FALSE,
-#        quote = FALSE)
-# fwrite(download_info[source == "fin_ukbb", .(url)],
-#        file = paste0(INFO_DIR, "urls_fin_ukbb.txt"),
-#        col.names = FALSE,
-#        quote = FALSE)
-# fwrite(download_info[source == "fin", .(url)],
-#        file = paste0(INFO_DIR, "urls_fin.txt"),
-#        col.names = FALSE,
-#        quote = FALSE)
-
-# # ============================================================
-# # download gwas summary stats with bash
-# # ============================================================
-# cd ~/db/shared_data/gwas/finngen/
-# mkdir -p raw/fin_ukbb_mvp raw/fin_ukbb raw/fin
-# cat info/urls_fin_ukbb_mvp.txt | xargs -d '\n' -n 1 -P 5 wget -c -P ./raw/fin_ukbb_mvp/
-# cat info/urls_fin_ukbb.txt | grep ALZ | xargs -d '\n' -n 1 -P 5 wget -c -P ./raw/fin_ukbb/
-# cat info/urls_fin.txt | xargs -d '\n' -n 1 -P 5 wget -c -P ./raw/fin/
-
-# ============================================================
-# helpers
-# ============================================================
 
 build_raw_manifest <- function(raw_dir, sources_clean) {
   manifest_list <- list()
@@ -186,8 +107,6 @@ slice_manifest <- function(manifest, idx_start, idx_end, label) {
 clean_one_trait <- function(file_in, source_name, trait_raw, trait, n_lookup_fin_ukbb, n_lookup_fin_ukbb_mvp,
                             chain_hg38_to_hg19, freq, clean_dir) {
   file_out <- file.path(path.expand(clean_dir), paste0(trait, ".tsv.gz"))
-  # Skip only a non-empty clean file at least as new as its raw input, as 02_clean_sumstats.R
-  # does. A changed setting (N lookup, filters) is not seen here: delete the clean file (README).
   if (file.exists(file_out) && file.size(file_out) > 0 && file.mtime(file_out) >= file.mtime(file_in)) {
     message("Skipping ", trait, ": output is up to date")
     return(file_out)
@@ -216,8 +135,6 @@ clean_one_trait <- function(file_in, source_name, trait_raw, trait, n_lookup_fin
   if (!all(c(af_col, beta_col, se_col, p_col) %in% names(dt))) {
     stop("Missing required columns for ", trait)
   }
-  # N comes from the manifest only: the files' all_meta_N is the number of contributing
-  # studies, not participants, and a missing lookup wrote N = 2 (code review 2026-12-05 GWAS-02).
   if (!is.finite(n_sample) || n_sample <= 0)
     stop("no participant count for ", trait, " (phenocode not in the ", source_name, " manifest)")
 
@@ -258,19 +175,12 @@ plot_one_trait <- function(file_clean, trait, plot_dir) {
   plot_manhattan_qq(file_clean, out_manhattan, out_qq, skip_if_exists = TRUE)
 }
 
-# ============================================================
-# clean gwas
-# ============================================================
-
 dir.create(path.expand(CLEAN_DIR), recursive = TRUE, showWarnings = FALSE)
 if (!SKIP_PLOT) dir.create(file.path(path.expand(PLOT_DIR), "manhattan"), recursive = TRUE, showWarnings = FALSE)
 if (!SKIP_PLOT) dir.create(file.path(path.expand(PLOT_DIR), "qq"), recursive = TRUE, showWarnings = FALSE)
 
 sources_clean <- c("fin_ukbb_mvp", "fin_ukbb")
 
-# Cases + controls per phenotype. An NA count is a cohort that did not contribute, so it
-# adds nothing; but every count NA gives NA, not 0, so clean_one_trait falls back to the
-# per-variant N instead of writing N = 0.
 sum_na_num <- function(x) {
   m <- as.data.frame(lapply(x, as.numeric))
   s <- rowSums(m, na.rm = TRUE)
@@ -285,7 +195,7 @@ n_lookup_fin_ukbb_mvp <- NULL
 
 if (MODE %in% c("both", "clean")) {
   freq <- fread(FILE_FREQ)
-  chain_hg38_to_hg19 <- load_chain_hg38_to_hg19()   # env CHAIN_HG38_TO_HG19 still overrides
+  chain_hg38_to_hg19 <- load_chain_hg38_to_hg19()
   info_fin_ukbb <- fread(file.path(path.expand(INFO_DIR), "finngen_R12_meta_analysis_mapping_with_definitions.tsv"))
   info_fin_ukbb_mvp <- fread(file.path(path.expand(INFO_DIR), "FinnGen_R12_MVP_UKBB_manifest.tsv"))
 
@@ -301,10 +211,6 @@ info_fin_ukbb_mvp[, N_sample := sum_na_num(.SD), .SDcols = c(
 n_lookup_fin_ukbb <- setNames(info_fin_ukbb$N_sample, info_fin_ukbb$fg_phenotype)
 n_lookup_fin_ukbb_mvp <- setNames(info_fin_ukbb_mvp$N_sample, info_fin_ukbb_mvp$fg_phenotype)
 }
-
-# ============================================================
-# Manhattan + QQ
-# ============================================================
 
 if (MODE %in% c("both", "clean")) {
   raw_manifest <- build_raw_manifest(RAW_DIR, sources_clean)

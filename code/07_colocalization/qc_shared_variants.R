@@ -27,32 +27,21 @@ TYPES <- if (length(a) >= 2) a[-1] else
            c("protein_x_mb","protein_x_gtex","protein_x_sb","protein_x_disease","mb_x_disease")
 WIN   <- c(`50kb` = 5e4, `200kb` = 2e5)
 
-# Keyed join, not a named vector: `POS[snps]` on 9.9M names rebuilds a hash on
-# every call, which turned a minutes-long pass into an hours-long one.
 BIM <- fread(paste0(LD_REF, ".bim"),
              select = c(2, 4), col.names = c("SNP", "BP"))
 setkey(BIM, SNP)
 pos_of <- function(snps) BIM[.(snps), BP]
 
-# Saved fits are read once and reused: rows are processed exposure-major, so a
-# protein locus paired with forty diseases is loaded once, not forty times.
 cache <- new.env(parent = emptyenv()); cached <- character()
 getfit <- function(p) {
   k <- basename(p)
   if (!is.null(cache[[k]])) return(cache[[k]])
-  # Stop, not NULL: a reported row whose fit is missing or unreadable used to vanish
-  # from the QC table.
   if (!file.exists(p)) stop("missing fit: ", p)
   f <- rekey_susie(readRDS(p))
-  # Positions once per fit, not once per pair: a protein locus is reused across
-  # every disease it was tested against.
   if (!is.null(f)) f$pos <- pos_of(f$snp)
   if (length(cached) >= 400L) { rm(list = cached[1L], envir = cache); cached <<- cached[-1L] }
   assign(k, f, cache); cached <<- c(cached, k); f
 }
-# Exposure and outcome fit of a result row, from the chain specs (functions_coloc.R);
-# everything else is shared. Protein x molecular-QTL chains: protein exposure, the
-# resource's (tissue, ENSG) fit as outcome; the others: X_CHAINS exposure, GWAS outcome.
 if (length(bad <- setdiff(TYPES, COLOC_CHAIN_NAMES))) stop("unknown chain(s): ", paste(bad, collapse = ", "))
 side_of <- function(ty) {
   eq <- sub("^protein_x_", "", ty)
@@ -66,8 +55,6 @@ side_of <- function(ty) {
        o = function(r) disease_susie_path(r$outcome_source, r$outcome_id, lead_or_na(r$o_lead)))
 }
 
-# Fraction of a fit's variants within `w` of its own hit that survive into the
-# shared set. NA when the hit has no reference position or no neighbours.
 covered <- function(f, hit, sh, w) {
   k <- match(hit, f$snp)
   if (is.na(k)) return(NA_real_)
@@ -80,13 +67,11 @@ covered <- function(f, hit, sh, w) {
 
 res <- list()
 for (ty in TYPES) {
-  # The reported rows of the current result (coloc_reported), not every ok ledger row:
-  # the ledger also holds BF1, retired panels and non-primary components.
   rf <- file.path(COLOC_ROOT, ty, "result", paste0("coloc_", ty, ".tsv"))
   if (!file.exists(rf)) stop("missing result: ", rf)
   d <- fread(rf)[coloc_reported(status, primary, PP4)]
   if (!nrow(d)) next
-  if (ty %in% names(X_CHAINS)) {   # outcome_source from the pair list
+  if (ty %in% names(X_CHAINS)) {
     osrc <- unique(fread(file.path(COLOC_ROOT, ty, "info", "coloc_pair.csv"),
                          select = c("outcome_id", "outcome_source")))
     if (anyDuplicated(osrc$outcome_id)) stop("an outcome_id with two outcome_source values")
@@ -96,7 +81,7 @@ for (ty in TYPES) {
   keys <- intersect(c("exposure_id","tissue","ENSG","outcome_id","outcome_source","lead_snp","o_lead","e_hit","o_hit","PP4","n_snps"),
                     names(d))
   d <- unique(d[, ..keys])
-  setorderv(d, intersect(c("exposure_id","lead_snp"), names(d)))   # exposure-major: cache hits
+  setorderv(d, intersect(c("exposure_id","lead_snp"), names(d)))
   side <- side_of(ty)
   t0 <- Sys.time()
   out <- rbindlist(lapply(seq_len(nrow(d)), function(i) {

@@ -1,7 +1,7 @@
 #!/usr/bin/env Rscript
 library(data.table)
 
-source(path.expand("code/lib/common.R"))   # REPO_ROOT, GWAS_BASE
+source(path.expand("code/lib/common.R"))
 repo_root = REPO_ROOT
 
 args = commandArgs(trailingOnly = TRUE)
@@ -19,19 +19,12 @@ fluid_from_tag = function(x) {
 }
 
 annot = fread(annot_file)
-# Fine-mapped credible-set leads, not clump leads. The manuscript reports credible
-# sets, so the replication set has to be the same unit: for cis signals only ~45% of
-# credible-set leads are the clump lead, and a clump can carry several credible sets.
-# hc_p5e8 keeps the canonical 5e-8 discovery threshold.
 leads = fread(lead_file)[cohort == "bf2" & hc_p5e8 == TRUE]
 setnames(leads, c("snp", "chr", "pos", "p", "ensg"),
          c("SNP", "CHR", "BP", "P", "ensembl_gene_id"))
 leads = leads[, .(cohort, protein_assay, SNP, CHR, BP, P, gene, ensembl_gene_id,
                   is_cis, cs_id, cs_size, cs_purity, max_pip)]
 
-# Reconstruct the manuscript discovery set. In CSF, choose the largest-N BF2
-# assay per ENSG among assays with N > 1,000. Plasma Explore HT assay identities
-# are retained (including distinct NPPB and NT-proBNP analytes for the same ENSG).
 bf2_csf = annot[
   cohort == "bf2" & grepl("csf", tag, ignore.case = TRUE) & N > 1000 &
     !is.na(ensembl_gene_id)
@@ -67,10 +60,6 @@ bf1_annot = unique(annot[
 bf1_annot[, fluid := fluid_from_tag(bf1_tag)]
 bf1_annot = bf1_annot[!is.na(fluid)]
 
-# All same-gene/same-fluid assay mappings are considered, then one is selected
-# deterministically. Exact assay identity defines the prespecified primary
-# replication analysis. A greatest-N same-gene fallback is retained only as an
-# explicitly exploratory cross-assay analysis.
 candidates = merge(
   candidates,
   bf1_annot,
@@ -96,21 +85,8 @@ candidates[, replication_id := sprintf("BF1REP%05d", .I)]
 
 candidates[, `:=`(snp_role = "lead", member_pip = max_pip, member_rank = 0L)]
 
-# Proxy pool. When the credible-set lead is absent from the BF1 clean summary
-# statistics the signal is not lost: any other member of the same credible set is
-# in high LD with it, so the highest-PIP member present in BF1 tests the same
-# signal. Members are carried here as extra rows so the extraction step picks them
-# up unchanged; 03 selects at most one row per signal (lead first, then the
-# highest-PIP available member) and flags which signals fell back to a proxy.
-# Always on: the Methods describe this substitution, and the lead-only branch that
-# used to stand here never ran, because the members file is tracked in git. So the
-# file must exist and match this run's credible sets (01a reruns after every fine-mapping
-# run). Sets are keyed by (assay, cs_id): a lead can head credible sets of several windows.
 member_file = file.path(repo_root, "info/bf_protein/finemap_cs_members.csv.gz")
 if (!file.exists(member_file)) stop("missing ", member_file, " -- run 01a_extract_cs_members.sbatch")
-# Without this check a fine-mapping rerun would silently take its proxies from the
-# previous run. Compare content, not mtimes -- git checkout/pull rewrites mtimes. 01a
-# writes one set per (assay, cs_id) of the hc_p5e8 leads, so the key sets must match.
 lead_keys = unique(leads[, paste(bf2_assay, cs_id)])
 mem_keys = unique(fread(member_file, select = c("protein_assay", "cs_id"))[
   , paste(protein_assay, cs_id)])
@@ -119,7 +95,6 @@ if (n_miss || n_extra)
   stop(member_file, " does not match ", lead_file, " (", n_miss, " leads missing, ",
        n_extra, " stale sets) -- re-run 01a_extract_cs_members.sbatch")
 members = fread(member_file)[member_rank > 1L]
-# The candidate's own credible set, by cs_id (not by lead SNP, which several sets share).
 proxies = merge(
   candidates[, .(replication_id, bf2_assay, cs_id)],
   members[, .(bf2_assay = protein_assay, cs_id, member_snp, member_pip, member_rank)],
@@ -132,7 +107,6 @@ proxies = merge(
   by = "replication_id"
 )
 proxies[, snp_role := "proxy"]
-# A member that is itself another signal's lead must not be duplicated inside one assay.
 proxies = proxies[!candidates[, .(bf2_assay, SNP)], on = .(bf2_assay, SNP)]
 candidates = rbindlist(list(candidates, proxies), use.names = TRUE, fill = TRUE)
 setorder(candidates, fluid, bf2_assay, bf2_lead_p, replication_id, member_rank)
@@ -149,9 +123,6 @@ candidates[, `:=`(
   bonferroni_alpha = 0.05 / m_planned
 )]
 
-# BF2 statistics for every candidate, also where BF1 lacks the assay (code review
-# 2026-11-01, C60, kept): the manuscript's attrition check (01a_pqtl_data.R) compares the
-# frequency and P of untested sentinels, the not-measured ones included.
 bf2_requests = unique(candidates[, .(
   cohort = "bf2", assay = bf2_assay,
   clean_path = file.path(bf2_clean_dir, paste0("bf2__", bf2_assay, ".tsv.gz"))
@@ -169,8 +140,6 @@ if (any(!file.exists(requests$clean_path))) {
 }
 
 candidate_file = file.path(out_dir, "bf1_replication_candidates.tsv.gz")
-# An output, not a tmp/ manifest: 02 extracts by it and 03 checks completeness and
-# freshness against it, so it is kept beside the candidates it was built from.
 request_file = file.path(out_dir, "bf1_replication_extract_requests.tsv.gz")
 fwrite(candidates, candidate_file, sep = "\t")
 fwrite(requests, request_file, sep = "\t")

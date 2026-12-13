@@ -9,21 +9,20 @@
 # Usage (repo root): Rscript code/09_statistical_analysis/09g_lrrc25_alleles.R
 suppressPackageStartupMessages(library(data.table))
 OUT_DIR <- "output"
-SNP_ID <- "rs1985157"   # not SNP: that is a column name, and DT[SNP == SNP] matches every row
-SB_MG <- path.expand("~/db/shared_data/gwas/singlebrain/clean/MG/ENSG00000175489.tsv.gz")   # LRRC25
+SNP_ID <- "rs1985157"
+SB_MG <- path.expand("~/db/shared_data/gwas/singlebrain/clean/MG/ENSG00000175489.tsv.gz")
 for (f in c(file.path(OUT_DIR, "09f_lrrc25_tracks.csv.gz"), SB_MG)) if (!file.exists(f)) stop("missing input: ", f)
 
 tr <- fread(file.path(OUT_DIR, "09f_lrrc25_tracks.csv.gz"))
 need <- c("AD GWAS", "CSF pQTL", "Plasma pQTL")
 stopifnot(all(need %in% tr$track))
-tr_lead <- tr[track %in% need, .SD[which.min(P)], by = track]   # the eQTL lead comes from the full file below
+tr_lead <- tr[track %in% need, .SD[which.min(P)], by = track]
 lead_of <- setNames(tr_lead$SNP, tr_lead$track)
 x <- tr[SNP == SNP_ID & track %in% need, .(signal = track, ea = EA, nea = NEA, beta = BETA, se = SE, p = P)]
 mg <- fread(SB_MG)
 mg_lead <- mg$SNP[which.min(mg$P)]
 x <- rbind(x, mg[SNP == SNP_ID, .(signal = "Microglia eQTL", ea = EA, nea = NEA, beta = BETA, se = SE, p = P)])
 stopifnot(nrow(x) == 4, !anyNA(x$beta))
-# Align every signal to the Alzheimer's disease risk allele.
 ad <- x[signal == "AD GWAS"]
 risk <- if (ad$beta > 0) ad$ea else ad$nea
 x[ea != risk, `:=`(beta = -beta, nea = ea, ea = risk)]

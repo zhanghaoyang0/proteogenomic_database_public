@@ -1,9 +1,8 @@
 #!/usr/bin/env Rscript
 # Shared body of x_disease_02_coloc.R, the runner of the chains whose outcome is a
 # fine-mapped GWAS (protein, MetaBrain eQTL and metabolite x disease; protein x metabolite).
-# The per-chain runners it replaced were 77% identical: same loop, same
-# coloc.susie call, same status vocabulary, differing only in where the exposure
-# side comes from and which id columns travel with a row.
+# The chains share the loop, the coloc.susie call and the status vocabulary; they differ
+# only in where the exposure side comes from and which id columns travel with a row.
 #
 # The eQTL chains (coloc_protein_x_qtl.R) keep their own loop: they iterate proteins
 # rather than pairs, prefilter candidates from a (tissue, ENSG) manifest, and append
@@ -28,14 +27,9 @@
 #   id_cols         function(p) -> named list of id columns carried on every row
 #   progress_every  rows between progress lines
 run_coloc_x_disease <- function(cfg) {
-  # Every row is stamped with the job's start; 01_pair redoes a pair whose fine-maps
-  # are newer (db_stale_keys in functions_db.R).
   RUN_STARTED <- as.integer(Sys.time())
   COLOC_DIR <- path.expand(cfg$coloc_dir)
-  # Overridable so a run can be compared against another build without touching
-  # the real chunk directory.
   TMP_DIR   <- Sys.getenv("COLOC_TMP_DIR", file.path(COLOC_DIR, "tmp_chunks"))
-  # COLOC_TODO: this submission's own copy (submit_coloc_chain.sh).
   PAIR_FILE <- Sys.getenv("COLOC_TODO", file.path(COLOC_DIR, "info", "coloc_pair_todo.csv"))
   dir.create(TMP_DIR, showWarnings = FALSE, recursive = TRUE)
 
@@ -47,14 +41,11 @@ run_coloc_x_disease <- function(cfg) {
   msg <- function(...) message(sprintf("[%.1fs] ", proc.time()[[3L]] - t0), ...)
 
   todo <- fread(PAIR_FILE)
-  # A slice past the end used to read NA rows and write a chunk of NA keys.
   if (ROW_START > nrow(todo)) stop("rows ", ROW_START, "-", ROW_END, " are past the ", nrow(todo), " rows of ", PAIR_FILE)
   pair <- cfg$pair_ok(todo[ROW_START:min(ROW_END, nrow(todo))])
   if (!"o_leads" %in% names(pair)) stop(PAIR_FILE, " has no o_leads column; rerun the 01 pair script")
   msg("rows ", ROW_START, "-", ROW_END, " -> ", nrow(pair), " pairs")
 
-  # Disease loci for the most recent outcome; pairs are sorted by outcome_id, so
-  # a one-deep cache is enough.
   oloc_id <- ""; oloc_dat <- NULL
   get_oloc <- function(id, src) {
     if (id == oloc_id) return(oloc_dat)
@@ -81,13 +72,10 @@ run_coloc_x_disease <- function(cfg) {
     for (k in seq_len(nrow(regs))) {
       r     <- regs[k]
       rds_e <- cfg$exposure_rds(p, r$clump_lead_snp)
-      # The locus has credible-set rows, so its SuSiE fit must exist; skipping it
-      # would record the pair as done with no coloc.
       if (!file.exists(rds_e)) stop("finemapped locus without its SuSiE fit: ", rds_e)
       cand <- loci_near(oloc, r)
       if (is.null(cand) || !nrow(cand)) next
 
-      # Exposure fit is constant across the candidate loop -- load once per region.
       fe_k <- rekey_susie(readRDS(rds_e))
       if (is.null(fe_k)) next
 
@@ -114,7 +102,6 @@ run_coloc_x_disease <- function(cfg) {
   }
 
   dt <- rbindlist(results, fill = TRUE)
-  # Named by job, not row range: row ranges of two submissions can coincide.
   jid <- Sys.getenv("SLURM_JOB_ID", "")
   chunk_file <- file.path(TMP_DIR, if (nzchar(jid)) sprintf("chunk_job%s.tsv", jid) else
                             sprintf("chunk_%07d_%07d.tsv", ROW_START, ROW_END))

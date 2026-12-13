@@ -15,7 +15,7 @@
 # Sets from the SAME window are never compared: SuSiE already declared them
 # distinct effects of one model.
 #
-# No distance limit, on purpose (code review 2026-11-01, C33). Of the Olink sets merged
+# No distance limit, on purpose. Of the Olink sets merged
 # into another, 64 have leads more than 1 Mb apart; most sit in known long-range LD
 # (chr3 47-52 Mb at 3p21.31, chr20 across the centromere; in SomaScan also the 8p23
 # inversion and chr11 across the centromere), some with r2 near 0.8 (ENTPD6, 4.9 Mb).
@@ -43,12 +43,7 @@ suppressMessages(library(data.table))
 a <- commandArgs(TRUE)
 here <- tryCatch(dirname(normalizePath(sub("^--file=", "",
          grep("^--file=", commandArgs(FALSE), value = TRUE)[1]))), error = function(e) ".")
-source(file.path(here, "..", "lib", "common.R"))   # LD_REF, GWAS_BASE (the defaults below)
-# "cs_dedup_map", not "cs_signal_map": its signal_group_id is a DEDUPLICATED
-# GROUP of credible sets, a different partition from the discovery signals in
-# info/bf_protein/signals.tsv.gz. Two files both offering a "signal_id" invited a
-# merge() that would join silently wrong, so the file and the column are renamed
-# together -- a stale reader now fails with "file not found" instead.
+source(file.path(here, "..", "lib", "common.R"))
 TYPE <- Sys.getenv("TYPE", "protein")
 if (!TYPE %in% c("protein", "metabolite")) stop("TYPE must be protein or metabolite, got ", TYPE)
 DEF_OUT <- normalizePath(file.path(here, "..", "..", "info", paste0("bf_", TYPE),
@@ -66,7 +61,6 @@ files <- unlist(lapply(DIRS, list.files, pattern = "[.]finemapped[.]tsv[.]gz$", 
 cat(sprintf("traits: %d   r2 threshold: %.2f\n", length(files), R2))
 trait_of <- function(f) sub("[.]finemapped[.]tsv[.]gz$", "", basename(f))
 if (anyDuplicated(trait_of(files))) stop("a trait is fine-mapped in more than one of: ", paste(DIRS, collapse = " "))
-# mtime as a string: a numeric mtime loses its fractional seconds through fwrite/fread.
 cur <- data.table(trait = trait_of(files), mtime = format(file.mtime(files), "%Y-%m-%d %H:%M:%OS6"), r2 = R2,
                   out = normalizePath(OUT, mustWork = FALSE))
 
@@ -85,7 +79,7 @@ tmp <- tempfile("csdedup"); dir.create(tmp)
 
 one <- function(f) {
   fm <- fread(cmd = paste("zcat", shQuote(f)))
-  if (!nrow(fm)) return(NULL)   # fine-mapped, no credible set
+  if (!nrow(fm)) return(NULL)
   trait <- sub("[.]finemapped[.]tsv[.]gz$", "", basename(f))
   cs_snps <- split(as.character(fm$snp), fm$cs_id)
   meta <- unique(fm[, .(cs_id, window = clump_lead_snp, lead_snp)])
@@ -93,21 +87,16 @@ one <- function(f) {
   meta[, size := lengths(cs_snps)[as.character(cs_id)]]
   setorder(meta, lead_p)
 
-  # A trait whose sets all come from one window has nothing to compare, and one
-  # set has nothing to compare against: skip plink entirely for those.
   if (nrow(meta) == 1L || uniqueN(meta$window) == 1L) {
     meta[, `:=`(signal_id = seq_len(.N), is_representative = TRUE,
                 duplicate_of = NA_integer_, max_r2 = NA_real_)]
   } else {
-    # tmp is shared across traits: clear the last trait's plink files, or a
-    # failed run here would silently reuse its LD.
     unlink(list.files(tmp, pattern = "^(sub|ld)[.]", full.names = TRUE))
     uni <- unique(as.character(fm$snp))
     fwrite(data.table(uni), file.path(tmp,"s.txt"), col.names = FALSE)
     system(sprintf("%s --bfile %s --extract %s --make-bed --out %s --silent",
                    PLINK, REF, file.path(tmp,"s.txt"), file.path(tmp,"sub")), ignore.stderr = TRUE)
     bimf <- file.path(tmp,"sub.bim")
-    # Without LD every set would come out representative, so a plink failure must stop.
     if (!file.exists(bimf)) stop(trait, ": plink --make-bed wrote no ", bimf)
     system(sprintf("%s --bfile %s --r2 square spaces --out %s --silent",
                    PLINK, file.path(tmp,"sub"), file.path(tmp,"ld")), ignore.stderr = TRUE)
@@ -149,9 +138,6 @@ out <- rbindlist(res, fill = TRUE)
 if (nrow(out)) {
   setcolorder(out, c("trait","signal_id","cs_id","window","lead_snp","lead_p","size",
                      "is_representative","duplicate_of","max_r2"))
-  # Written-out names differ from the working ones on purpose: `signal_id` here is
-  # a dedup GROUP, and `window` is the clump lead the window was centred on. Both
-  # names clashed with the discovery-signal meaning used by signals.tsv.gz.
   setnames(out, c("signal_id", "window", "duplicate_of"),
                 c("signal_group_id", "clump_lead_snp", "duplicate_of_cs_id"))
 }
@@ -161,7 +147,7 @@ dir.create(dirname(OUT), showWarnings = FALSE, recursive = TRUE)
 fwrite(out, paste0(OUT, ".tmp.gz"), sep = "\t", compress = "gzip")
 if (!file.rename(paste0(OUT, ".tmp.gz"), OUT)) stop("could not write ", OUT)
 dir.create(dirname(STATE), showWarnings = FALSE, recursive = TRUE)
-fwrite(cur, STATE, sep = "\t")   # after OUT: a run killed before here recomputes next time
+fwrite(cur, STATE, sep = "\t")
 unlink(tmp, recursive = TRUE)
 
 s <- out[, .(n_cs = .N, n_signal = uniqueN(signal_group_id)), by = trait]

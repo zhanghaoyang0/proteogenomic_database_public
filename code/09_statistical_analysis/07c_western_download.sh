@@ -23,15 +23,11 @@ mkdir -p "$LOOKUP_DIR"
 fetch_one() {
   set -euo pipefail
   local acc=$1 url=$2 out=$LOOKUP_DIR/$1.tsv.gz
-  # done in this round: present and newer than the rsID list (07c rewrites the list only
-  # when the variants it needs change, so an older file lacks some of them)
   [[ -s $out && $out -nt $RSIDS ]] && return 0
-  # column 10 must be rs_id (GWAS-SSF layout of these files); stop otherwise
   curl -sS --fail --retry 3 --retry-delay 20 "$url" | zcat |
     awk -F'\t' -v acc="$acc" 'NR == FNR { keep[$1]; next }
       FNR == 1 { if ($10 != "rs_id") { print acc ": column 10 is " $10 > "/dev/stderr"; exit 2 }; print; next }
       $10 in keep' "$RSIDS" - | gzip > "$out.part" || return 1
-  # set -e above is off here: fetch_one runs left of || in the xargs call below
   mv "$out.part" "$out"
 }
 export -f fetch_one
@@ -44,7 +40,5 @@ head -n "$n" "$LIST" | xargs -P "$JOBS" -n 2 bash -c 'fetch_one "$1" "$2" || { e
 done_n=$(head -n "$n" "$LIST" | cut -f1 | while read -r a; do [[ -s $LOOKUP_DIR/$a.tsv.gz ]] && echo; done | wc -l)
 echo "$(date) $done_n of $n extracts present"
 [[ $done_n -eq $n ]] || { echo "some extracts are missing" >&2; exit 1; }
-# Record which rsIDs the extracts now cover (07c compares it with what it needs); not
-# after a PILOT run, which fetched only part of the list.
 [[ -n ${PILOT:-} ]] || cp "$RSIDS" "$LOOKUP_DIR/requested_rsids.txt"
 echo "07c_western_download done"

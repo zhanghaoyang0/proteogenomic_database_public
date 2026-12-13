@@ -2,17 +2,15 @@
 # Data for the two locus panels of the redesigned protein-disease figure: one
 # fluid-specific and one shared protein-disease link, drawn as stacked regional tracks
 # (disease GWAS, CSF pQTL, plasma pQTL), each -log10 P coloured by LD with the disease
-# lead and a SuSiE PIP strip below (layout after the GWAS / eQTL locus panels the
-# author pointed to, 2026-10-27).
+# lead and a SuSiE PIP strip below (layout after published GWAS / eQTL locus panels).
 #
 #   CD58 - multiple sclerosis   CSF only: no plasma cis instrument. The plasma GWAS
 #                               still peaks at the same variants (P ~ 3e-5, r2 > 0.8
 #                               with the MS lead): an attenuated, sub-threshold
-#                               effect, not an absent one (found 2026-10-27)
+#                               effect, not an absent one
 #   GRN  - Alzheimer disease    joint support in both fluids, peaks aligned
-#   SERPINF2, EGFR - Alzheimer disease   CSF-only candidates to replace CD58 (author
-#                               request 2026-11-26: CD58's MR direction runs against
-#                               the known biology)
+#   SERPINF2, EGFR - Alzheimer disease   CSF-only alternatives to CD58, whose MR
+#                               direction runs against the known biology
 #
 # The plasma track is drawn even when it has no fine-mapped signal, so the reader sees
 # what the plasma GWAS does at the locus. PIP is NA where a track has no SuSiE fit.
@@ -32,13 +30,12 @@
 
 suppressPackageStartupMessages(library(data.table))
 
-source("code/07_colocalization/functions_coloc.R")  # protein_susie_path, disease_susie_path,
-                                                 # protein_src, coloc_reported
-source("code/lib/locus_plot.R")         # ld_panel_init, ld_r2, gene_bed_init
+source("code/07_colocalization/functions_coloc.R")
+source("code/lib/locus_plot.R")
 
 OUT_DIR <- "output"
-LD_BFILE <- LD_REF                                            # code/lib/common.R,
-GENE_BED <- file.path(COLOC_ROOT, "info/ensembl87_grch37_genes.bed.gz")   # via functions_coloc.R
+LD_BFILE <- LD_REF
+GENE_BED <- file.path(COLOC_ROOT, "info/ensembl87_grch37_genes.bed.gz")
 COLOC_FILE <- file.path(COLOC_ROOT, "protein_x_disease/result/coloc_protein_x_disease.tsv")
 
 CASES <- data.table(
@@ -55,7 +52,6 @@ clean_path <- function(trait, src = NULL) {
   path.expand(file.path(GWAS_BASE, sub, paste0(trait, ".tsv.gz")))
 }
 
-# ---- assays and coloc rows ------------------------------------------------------
 kept <- fread(file.path(OUT_DIR, "00_kept_assays.csv"))[
   platform != "SomaLogic" & gene %in% CASES$gene]
 kept[, exposure_id := paste0("bf2__", protein_assay)]
@@ -68,24 +64,17 @@ cod <- merge(cod, CASES, by = c("gene", "outcome_id"))
 cod <- cod[coloc_reported(status, primary, PP4)]
 setorder(cod, gene, fluid, -PP4)
 best <- cod[, .SD[1], by = .(gene, fluid)]
-# CD58, SERPINF2 and EGFR colocalize in CSF only, GRN in both: anything else means
-# the inputs moved
 stopifnot(setequal(best[, paste(gene, fluid)],
                    c("CD58 CSF", "GRN CSF", "GRN Plasma", "SERPINF2 CSF", "EGFR CSF")),
-          best[, all(PP4 > PP4_STRONG)])   # code/lib/common.R
+          best[, all(PP4 > PP4_STRONG)])
 
-# The coloc result behind each panel; 05g reads disease and disease_lead. The MR
-# columns it once carried had no reader (code review 2026-10-30, R17).
 meta <- merge(best[, .(gene, fluid, outcome_id, exposure_id, pp4 = PP4,
                        protein_lead = lead_snp, disease_lead = o_lead, chr)],
               CASES[, .(gene, disease)], by = "gene")
 
-# ---- tracks ----------------------------------------------------------------------
 ld_panel_init(LD_BFILE)
 gene_bed_init(GENE_BED)
 
-# PIP and credible-set membership from a SuSiE fit, by position (fits carry rsids,
-# the protein sumstats chr:pos:alleles ids, so position is the shared key).
 fit_pip <- function(path, chr) {
   if (!file.exists(path)) stop("Missing SuSiE fit: ", path)
   fit <- readRDS(path)
@@ -100,7 +89,6 @@ track_rows <- function(trait, chr, from, to, label, fit = NULL, src = NULL) {
   ss <- fread(clean_path(trait, src), select = c("CHR", "POS", "SNP", "P"))[
     CHR == chr & POS >= from & POS <= to]
   if (!nrow(ss)) stop("no variants in window for ", trait)
-  # one row per position, the most significant, so the PIP and r2 joins cannot double
   setorder(ss, POS, P)
   d <- unique(ss, by = "POS")[, .(pos = POS, snp = SNP, p = P)]
   if (is.null(fit)) {
@@ -118,7 +106,6 @@ for (i in seq_len(nrow(CASES))) {
   cs <- CASES[i]
   csf <- best[gene == cs$gene & fluid == "CSF"]
   chr <- as.character(csf$chr)
-  # the window is the CSF SuSiE fit's, so every track covers what fine-mapping saw
   pfit <- fit_pip(protein_susie_path(protein_src(csf$exposure_id), csf$exposure_id,
                                      csf$lead_snp), chr)
   from <- min(pfit$pos); to <- max(pfit$pos)
@@ -134,7 +121,6 @@ for (i in seq_len(nrow(CASES))) {
     track_rows(csf$exposure_id, chr, from, to, "CSF", pfit),
     track_rows(pl_assay, chr, from, to, "Plasma", plfit))
 
-  # r2 to the disease lead, the variant every track is read against
   lead_pos <- fread(clean_path(cs$outcome_id, cs$outcome_src), select = c("SNP", "POS"))[
     SNP == csf$o_lead, POS[1]]
   ld <- ld_r2(chr, from, to, csf$o_lead, ref_pos = lead_pos)
@@ -153,7 +139,6 @@ for (i in seq_len(nrow(CASES))) {
 tracks <- rbindlist(tracks)
 setcolorder(tracks, c("gene", "disease", "track", "chr", "pos", "snp", "p", "pip", "in_cs", "r2"))
 tracks[, `:=`(p = signif(p, 4), pip = signif(pip, 4), r2 = signif(r2, 3))]
-# the panels promise CS lines in the disease and CSF tracks of both cases
 stopifnot(tracks[track %in% c("Disease", "CSF"), any(in_cs), by = .(gene, track)][, all(V1)])
 
 fwrite(tracks, file.path(OUT_DIR, "05f_locus_tracks.csv.gz"))

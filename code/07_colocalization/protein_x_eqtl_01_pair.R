@@ -11,16 +11,9 @@ SCRIPT_DIR <- (function() {
   if (is.na(fa)) getwd() else dirname(normalizePath(sub("^--file=", "", fa)))
 })()
 source(file.path(SCRIPT_DIR, "functions_db.R"))
-source(file.path(SCRIPT_DIR, "functions_coloc.R"))   # GWAS_BASE, finemap_path
+source(file.path(SCRIPT_DIR, "functions_coloc.R"))
 
-# Which molecular-QTL chain to build for. The three differ only in where their
-# results live -- the protein selection, the ledger semantics and the todo logic are
-# identical -- so they share one script rather than three 89%-identical copies.
-#   mb   MetaBrain bulk brain eQTL
-#   gtex GTEx multi-tissue eQTL
-#   sb   SingleBrain single-nucleus (cell-type) brain eQTL
-#   bpq  FunGen xQTL brain pQTL (added 2026-11-21)
-CHAIN <- eqtl_chain(commandArgs(trailingOnly = TRUE)[1L])   # ../lib/common.R
+CHAIN <- eqtl_chain(commandArgs(trailingOnly = TRUE)[1L])
 CHAIN_LABEL <- EQTL_LABEL[[CHAIN]]
 
 INFO_DIR    <- path.expand("./info")
@@ -32,14 +25,6 @@ dir.create(OUT_INFO, showWarnings = FALSE, recursive = TRUE)
 
 t0 <- proc.time()[[3L]]
 
-# BF2 is the discovery/exposure cohort for coloc, matching protein_x_disease and
-# the MR arms (docs/project_status.md). BF1 finemapping exists and this script used to
-# pick it up -- the selection was never cohort-filtered -- which put 1,060 BF1
-# exposures into this table. BF1 CSF pQTL have per-variant N of 525-792, an order
-# of magnitude below BF2, so mixing them into one result table forces every
-# downstream count to be reported per cohort. Set COLOC_INCLUDE_BF1=1 to restore.
-# The selection itself is coloc_protein_list() in ../lib/common.R, shared with the eQTL
-# fine-mapping prep so both see the same proteins.
 prot <- coloc_protein_list()
 if (!identical(Sys.getenv("COLOC_INCLUDE_BF1"), "1"))
   msg("BF2-exposure only (COLOC_INCLUDE_BF1=1 to include BF1)")
@@ -50,16 +35,11 @@ out_full <- file.path(OUT_INFO, "protein_list.csv")
 fwrite(prot, out_full)
 msg("wrote -> ", out_full)
 
-# Done = present in the ledger. (Legacy data/ files no longer count as done.)
 done <- db_done_keys(DB_FILE, DB_TABLE, "exposure_id")
 msg("ledger done: ", length(done))
-# Staged but not yet collected counts as done too, as un-imported chunks do in
-# write_coloc_todo: a resubmit after one failed job would otherwise redo the chain.
 staged <- list.files(file.path(COLOC_DIR, "staging"), pattern = "^job_.*\\.tsv$", full.names = TRUE)
 staged_rows <- if (length(staged))
   rbindlist(lapply(staged, fread, select = c("exposure_id", "computed_at"))) else NULL
-# Stale = in the ledger but computed before the protein's fine-map, or the fine-map of
-# one of its cognate genes in any tissue of this resource, changed.
 RESOURCE <- EQTL_RESOURCE[[CHAIN]]
 qtl_files <- list.files(file.path(GWAS_BASE, RESOURCE, "finemapping"),
                         pattern = "\\.finemapped\\.tsv\\.gz$", full.names = TRUE)
@@ -75,7 +55,6 @@ inputs[, input_mtime := pmax(as.numeric(file.mtime(finemap_path(exposure_source,
                              m_qtl, na.rm = TRUE)]
 stale <- db_stale_keys(DB_FILE, DB_TABLE, "exposure_id", inputs[, .(exposure_id, input_mtime)])
 if (!is.null(staged_rows)) {
-  # Staged rows count as done only if not older than their fine-maps (as the ledger).
   s <- merge(staged_rows[, .(computed_at = min(computed_at)), by = exposure_id],
              inputs[, .(exposure_id, input_mtime)], by = "exposure_id", all.x = TRUE)
   ok <- s[is.na(input_mtime) | (!is.na(computed_at) & computed_at >= input_mtime), exposure_id]

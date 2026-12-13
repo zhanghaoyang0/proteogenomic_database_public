@@ -3,8 +3,7 @@
 # For every distinct signal outside the MHC, in its discovery fluid:
 #   protein ~ G + M + G x M + age + sex + pc1-10 + mean_protein
 # with M = Abeta status (CSF Abeta42/40 abnormal), and the SNP effect within Abeta- and
-# Abeta+ separately. (An APOE e4 dose modifier was dropped on 2026-10-29: not reported,
-# author decision 2026-10-27.)
+# Abeta+ separately.
 # APOE-region signals are fitted and flagged; the summaries leave them out, because e4
 # drives both Abeta and many proteins.
 #
@@ -29,12 +28,11 @@ PILOT   <- Sys.getenv("PILOT") == "1"
 OUT_DIR <- if (PILOT) "tmp/proteogenomic_database" else "output"
 PCS     <- paste0("pc", 1:10)
 FDR_MAX <- 0.05
-N_MIN   <- 100     # per Abeta stratum; below this the signal is not tested
-R_MIN   <- 0.95    # GWAS-beta reproduction the run must reach
+N_MIN   <- 100
+R_MIN   <- 0.95
 MODIFIERS <- c(abeta = "amyloid_status")
 dir.create(OUT_DIR, showWarnings = FALSE)
 
-# ---- signals and data -------------------------------------------------------
 sig <- atlas_signals()
 if (PILOT) sig <- rbind(head(sig[fluid == "CSF"], 10), head(sig[fluid == "Plasma"], 10))
 message(sprintf("signals: %d (%d CSF, %d plasma; %d in the APOE region)%s", nrow(sig),
@@ -59,7 +57,6 @@ message(sprintf("analysis table: %d participants; Abeta status known for %d (%d 
                 nrow(dat), sum(!is.na(dat$amyloid_status)), sum(dat$amyloid_status %in% 1),
                 sum(!is.na(dat$apoe_e4_dose))))
 
-# ---- models -----------------------------------------------------------------
 coef_of <- function(fit, term) {
   cf <- summary(fit)$coefficients
   if (!term %in% rownames(cf)) stop("term ", term, " dropped from the model")
@@ -101,20 +98,15 @@ res <- rbindlist(lapply(seq_len(nrow(sig)), function(i) {
 }), fill = TRUE)
 message(sprintf("fitted in %.1f min", as.numeric(difftime(Sys.time(), t0, units = "mins"))))
 
-# ---- checks -----------------------------------------------------------------
 rep_d <- unique(res[, .(cs_key, beta_full, beta_gwas)])
 r_rep <- cor(rep_d$beta_full, rep_d$beta_gwas, use = "complete.obs")
 message(sprintf("GWAS-beta reproduction: r = %.3f, same sign %.1f%% (%d signals)", r_rep,
                 100 * mean(sign(rep_d$beta_full) == sign(rep_d$beta_gwas), na.rm = TRUE), nrow(rep_d)))
 if (!(r_rep > R_MIN)) stop("GWAS betas not reproduced (r = ", round(r_rep, 3), " <= ", R_MIN, ")")
 
-# ---- multiplicity and summaries ---------------------------------------------
-# BH within modifier x fluid, APOE-region signals excluded from the family.
 res[, fdr_int := NA_real_]
 res[apoe_region == FALSE & !is.na(p_int), fdr_int := p.adjust(p_int, "BH"), by = .(modifier, fluid)]
 
-# Abeta- vs Abeta+ agreement, on effects aligned to the GWAS direction so that a
-# shrinking effect in Abeta+ shows as a ratio below 1 rather than cancelling out.
 res[, `:=`(beta_neg_al = sign(beta_gwas) * beta_neg, beta_pos_al = sign(beta_gwas) * beta_pos)]
 lambda <- function(p) median(qchisq(p, 1, lower.tail = FALSE), na.rm = TRUE) / qchisq(0.5, 1)
 summ <- res[apoe_region == FALSE & !is.na(p_int), .(
@@ -123,7 +115,6 @@ summ <- res[apoe_region == FALSE & !is.na(p_int), .(
   n_nominal   = sum(p_int < 0.05),
   lambda_int  = lambda(p_int),
   median_se_int = median(se_int),
-  # smallest interaction detectable at 80% power, nominal and Bonferroni alpha
   mde_nominal = median(se_int) * (qnorm(0.975) + qnorm(0.8)),
   mde_bonf    = median(se_int) * (qnorm(1 - 0.025 / .N) + qnorm(0.8)),
   r_neg_pos   = if (modifier[1] == "abeta") cor(beta_neg, beta_pos) else NA_real_,

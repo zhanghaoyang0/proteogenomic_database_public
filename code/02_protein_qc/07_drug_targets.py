@@ -44,8 +44,6 @@ GENE_INFO = REPO / "info/gene_info.csv"
 OUT_TSV = REPO / "info/bf_protein/drug_targets.tsv.gz"
 OUT_SUMMARY = REPO / "info/bf_protein/drug_targets_summary.tsv"
 
-# Open Targets 26.03 codes maxClinicalStage as a string enum. Every code is
-# mapped here on purpose: an unseen one stops the script instead of becoming NA.
 STAGES = {
     "PRECLINICAL":   (0, "Preclinical"),
     "IND":           (1, "IND"),
@@ -87,22 +85,18 @@ def join_all(values: pd.Series) -> str:
     return "; ".join(sorted({v.strip() for v in values.dropna() if v.strip()}))
 
 
-# Trial registries spell one disease many ways ("alzheimer&#39;s disease",
-# "alzheimer ’ s disease"); unescape and fold apostrophes and case so they collapse.
 def clean_disease(x: str) -> str:
     x = html.unescape(x).lower()
     x = re.sub(r"\s*[’´`]\s*", "'", x)
     return re.sub(r"\s+", " ", x).strip()
 
 
-# BioFINDER genes -------------------------------------------------------------
 genes = pd.read_csv(GENE_INFO, usecols=["ensembl_gene_id", "gene_symbol", "n_bf_assay"])
 genes = genes[genes["n_bf_assay"] > 0][["ensembl_gene_id", "gene_symbol"]]
 assert_unique(genes, ["ensembl_gene_id"], "gene_info")
 if genes.empty:
     die("no gene in gene_info.csv has n_bf_assay > 0")
 
-# Mechanisms: (gene, drug) pairs ----------------------------------------------
 moa = read("drug_mechanism_of_action", ["targets", "chemblIds", "actionType", "mechanismOfAction"])
 moa = moa.explode("targets").explode("chemblIds")
 moa = moa.rename(columns={"targets": "ensembl_gene_id", "chemblIds": "drug_id"})
@@ -114,7 +108,6 @@ assert_unique(pairs, ["ensembl_gene_id", "drug_id"], "mechanism pairs")
 if pairs.empty:
     die("no ChEMBL mechanism targets a BioFINDER gene")
 
-# Clinical records per pair ---------------------------------------------------
 ct = read("clinical_target", ["drugId", "targetId", "diseases", "maxClinicalStage"])
 unmapped = set(ct["maxClinicalStage"].dropna()) - set(STAGES)
 if unmapped:
@@ -135,7 +128,6 @@ out = pairs.merge(ct_pair, on=["ensembl_gene_id", "drug_id"], how="left", valida
 if len(out) != n:
     die(f"clinical join changed rows {n} -> {len(out)}")
 
-# Drug names ------------------------------------------------------------------
 mol = read("drug_molecule", ["id", "name", "drugType"])
 mol = mol.rename(columns={"id": "drug_id", "name": "drug_name", "drugType": "drug_type"})
 assert_unique(mol, ["drug_id"], "drug_molecule")
@@ -158,7 +150,6 @@ out = out.sort_values(["gene_symbol", "max_stage", "drug_name"],
 OUT_TSV.parent.mkdir(parents=True, exist_ok=True)
 out.to_csv(OUT_TSV, sep="\t", index=False)
 
-# Summary ---------------------------------------------------------------------
 n_genes = len(genes)
 n_with = out["ensembl_gene_id"].nunique()
 rows = [

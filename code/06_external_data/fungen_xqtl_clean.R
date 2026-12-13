@@ -28,18 +28,17 @@ path_fx    <- path.expand("~/db/shared_data/gwas/fungen_xqtl")
 path_clean <- file.path(path_fx, "clean")
 dir.create(path_clean, recursive = TRUE, showWarnings = FALSE)
 path_info_repo <- file.path(project_root, "info", "fungen_xqtl")
-path_summary   <- file.path(path_info_repo, "trait_lowest_p")   # per tissue, array-safe
-path_audit     <- file.path(path_info_repo, "egene_audit")      # per gene x entry min P + kept flag
+path_summary   <- file.path(path_info_repo, "trait_lowest_p")
+path_audit     <- file.path(path_info_repo, "egene_audit")
 dir.create(path_summary, recursive = TRUE, showWarnings = FALSE)
 dir.create(path_audit, recursive = TRUE, showWarnings = FALSE)
-path_tmp <- file.path(project_root, "tmp/gwas")                  # entry lists (gitignored)
+path_tmp <- file.path(project_root, "tmp/gwas")
 dir.create(path_tmp, recursive = TRUE, showWarnings = FALSE)
 
 manifest <- fread(file.path(path_info_repo, "datasets.csv"))
 P_EGENE <- P_EGENE_DEFAULT
 CORES   <- as.integer(Sys.getenv("SLURM_CPUS_PER_TASK", "4"))
 
-# --- select tissue -----------------------------------------------------------
 args <- commandArgs(trailingOnly = TRUE)
 slurm_id <- Sys.getenv("SLURM_ARRAY_TASK_ID", "")
 if (length(args) >= 1 && nzchar(args[1])) {
@@ -60,13 +59,8 @@ files <- list.files(in_dir, pattern = paste0("^FunGenADv1\\.", row$cohort, "\\.p
 if (length(files) != 44) stop("expected 44 'all' files (22 chr x snp/indel) for ", row$cohort, ", found ", length(files))
 file_list <- file.path(path_tmp, paste0("fungen_xqtl_files_", tis, ".txt"))
 writeLines(files, file_list)
-# Each parallel worker writes its own part file: workers sharing one stdout interleave
-# lines (pilot 2026-11-21), so the parts are read back after all workers finish.
 parts <- file.path(in_dir, "parts")
 dir.create(parts, showWarnings = FALSE)
-# bash with pipefail: under sh a truncated gzip failed zcat while awk exited 0, so a partial
-# part passed as complete; a part is renamed into place only after its worker succeeded
-# (code review 2026-12-05 GWAS-03).
 run_parts <- function(awk_cmd, tag) {
   unlink(list.files(parts, pattern = paste0("\\.", tag, "(\\.part)?$"), full.names = TRUE))
   cmd <- sprintf("xargs -P %d -I{} bash -c %s < %s", CORES,
@@ -78,7 +72,6 @@ run_parts <- function(awk_cmd, tag) {
   out
 }
 
-# --- pass 1: min P per gene x entry over all files (parallel per file) --------
 awk1 <- paste0("!/^#/ { k = $10 \"\\t\" $11; p = $5 + 0; n[k]++; ",
                "if (!(k in m) || p < m[k]) m[k] = p } ",
                "END { for (k in m) print k, m[k], n[k] }")
@@ -89,7 +82,6 @@ e <- rbindlist(lapply(p1[file.size(p1) > 0], fread, header = FALSE, sep = "\t",
 if (nrow(e) == 0) stop("pass 1 returned nothing for ", tis)
 e <- e[, .(lowest_p = min(lowest_p), n_rows = sum(n_rows)), by = .(GENE, target)]
 
-# one entry per gene (smallest P); audit over ALL entries, written before any filtering
 setorder(e, GENE, lowest_p)
 e[, n_entries := .N, by = GENE]
 e[, chosen := seq_len(.N) == 1L, by = GENE]
@@ -103,7 +95,6 @@ if (nrow(keep) == 0) stop("No eGene for ", tis, " (unexpected)")
 file_keep <- file.path(path_tmp, paste0("fungen_xqtl_keep_", tis, ".txt"))
 writeLines(paste(keep$GENE, keep$target, sep = "\t"), file_keep)
 
-# --- pass 2: all rows of the kept entries, needed fields only ----------------
 awk2 <- paste0("NR == FNR { g[$1 \"\\t\" $2] = 1; next } ",
                "/^#/ { next } ",
                "(($10 \"\\t\" $11) in g) { rs = \"\"; n = \"\"; ",
@@ -131,18 +122,15 @@ if (n_bad_se > 0) {
 if (nrow(df) == 0) stop("No parseable autosomal rows for ", tis)
 df[, `:=`(REGION = tis, ENSG_id = GENE)]
 
-# --- liftover hg38 -> hg19 ---------------------------------------------------
 chain_hg38_to_hg19 <- load_chain_hg38_to_hg19()
 df <- lift_to_hg19(df, chain_hg38_to_hg19)
 if (nrow(df) == 0) stop("Nothing lifted to hg19 for ", tis)
 
-# Per-(gene, chr) lowest P and hg19 range, the manifest prep_eqtl_cis_loci.R reads
 trait_summary <- df[, .(lowest_p = min(P, na.rm = TRUE), start = min(POS), end = max(POS),
                         ENSG_id = .SD[which.min(P), ENSG_id]), by = .(REGION, GENE, CHR)]
 setorder(trait_summary, GENE, CHR)
 fwrite(trait_summary, file.path(path_summary, paste0(tis, ".csv")))
 
-# --- per-gene harmonize + write (reference split by chromosome, as singlebrain) ---
 tis_dir <- file.path(path_clean, tis)
 dir.create(tis_dir, recursive = TRUE, showWarnings = FALSE)
 freq <- fread(path.expand("~/db/shared_data/ref_geno/1kg_v3/EUR.afreq"))
@@ -166,7 +154,6 @@ for (gene in unique(df$GENE)) {
   write_atomic(df_gene, file_out)
 }
 
-# --- fail-loud: assert outputs exist -----------------------------------------
 produced <- list.files(tis_dir, pattern = "^ENSG.*\\.tsv\\.gz$")
 if (length(produced) == 0) stop("No clean files written for ", tis)
 message(sprintf("FunGen xQTL clean done: %s | eGenes=%d, gene files=%d", tis, nrow(keep), length(produced)))

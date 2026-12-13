@@ -57,9 +57,6 @@ def load_rename_map():
             for r in pd.read_csv(RENAME_CSV).itertuples()}
 
 
-# panel_file -> list of tags it covers. CardiovascularIII_o4csf is a separate
-# plate batch but a subset of the Target 96 CVD III 92-plex, so we reuse the
-# same panel CSV for the alias tag.
 PANEL_TAGS = {
     "Olink Target 96 Inflammation.csv":      ["INFLAMMATION_v3004_o1csf", "INFLAMMATION_v3004_o1plasma"],
     "Olink Target 96 Neurology.csv":         ["NEUROLOGY_v8001_o1csf", "NEUROLOGY_v8001_o1plasma"],
@@ -76,16 +73,11 @@ PANEL_TAGS = {
     "olink-explore-ht-assay-list.xlsx":      ["ExploreHT_o6csf", "ExploreHT_o7plasma"],
 }
 
-# nulisa.csv has multi-panel rows (Panel col may list several panels comma-joined);
-# we explode by panel name then route to BF tags.
 NULISA_PANEL_TAGS = {
     "CNS Panel 120":    ["CNS_v1_nulisa_CSF", "CNS_v1_nulisa_Plasma", "CNS_nulisa2_CSF"],
     "Inflammation 250": ["Infl_nulisa_CSF"],
 }
 
-# Custom Olink panels (not in public catalog): genes extracted from feather
-# column headers; UniProt resolved via gene-match against the standard Olink
-# panels + uniprot/rename.csv fallback for Olink display-name variants.
 CUSTOM_PANEL_TAGS = [
     "Microglia_o5csf",
     "Biogen_Alz_Panel_v100010101_o1csf",
@@ -94,26 +86,20 @@ CUSTOM_PANEL_TAGS = [
 
 
 def parse_olink_csv(path: Path) -> pd.DataFrame:
-    # semicolon, UTF-8 BOM, cols: UniProt ID;Gene;Protein name
     df = pd.read_csv(path, sep=";", encoding="utf-8-sig")
     df = df.rename(columns={"UniProt ID": "uniprot_id", "Gene": "gene"})
     return df[["gene", "uniprot_id"]].dropna()
 
 
 def parse_explore_ht(path: Path) -> pd.DataFrame:
-    # header at row 11; cols: OlinkID, UniProt, ProteinName, Gene
     df = pd.read_excel(path, skiprows=10, header=None,
                        names=["olink_id", "uniprot_id", "protein_name", "gene"])
     return df[["gene", "uniprot_id"]].dropna()
 
 
 def parse_nulisa_csv(path: Path) -> pd.DataFrame:
-    # cols: Panel, Uniprot ID, Target List, Hallmarks..., Function
-    # Panel cell may contain comma-joined list (e.g. "CNS Panel 120, Neuro 220 Panel").
-    # Target List uses NULISA common name (e.g. "Abeta38 (ab38)" or "ACHE").
     df = pd.read_csv(path)
     df = df.rename(columns={"Uniprot ID": "uniprot_id", "Target List": "gene", "Panel": "panel"})
-    # Strip "(alias)" suffix like "Abeta38 (ab38)" -> "Abeta38"
     df["gene"] = df["gene"].str.replace(r"\s*\(.*\)\s*$", "", regex=True)
     return df[["panel", "gene", "uniprot_id"]].dropna(subset=["gene", "uniprot_id"])
 
@@ -121,7 +107,6 @@ def parse_nulisa_csv(path: Path) -> pd.DataFrame:
 def parse_soma(path: Path) -> pd.DataFrame:
     df = pd.read_csv(path)
     df = df.rename(columns={"EntrezGeneSymbol": "gene", "UniProt": "uniprot_id"})
-    # Some aptamers have non-human or composite UniProt strings; keep as-is, downstream handles.
     return df[["gene", "uniprot_id"]].dropna()
 
 
@@ -143,7 +128,6 @@ def main():
             rows.append(sub[["tag", "gene", "uniprot_id", "source"]])
         print(f"[ok ] {fname}: {len(df)} entries -> {tags}")
 
-    # NULISA: one csv with multi-panel rows
     nulisa_path = PANEL_DIR / "nulisa.csv"
     if nulisa_path.exists():
         nul = parse_nulisa_csv(nulisa_path)
@@ -156,10 +140,6 @@ def main():
     else:
         print(f"[skip] missing nulisa.csv")
 
-    # Custom Olink panels: pull gene list from feather column headers
-    # ("{gene}__{tag}__NPX"), then resolve each gene to UniProt via the
-    # standard-panel master + uniprot/rename.csv fallback for display-name
-    # variants (e.g. "LDL_receptor" -> "LDLR / P01130").
     if FEATHER.exists() and RENAME_CSV.exists():
         olink_rows = [r for r in rows if r["source"].str.contains("Olink", na=False).any()]
         g2u = dict(zip(pd.concat(olink_rows)["gene"], pd.concat(olink_rows)["uniprot_id"]))
@@ -198,18 +178,10 @@ def main():
     out = pd.concat(rows, ignore_index=True)
     OUT.parent.mkdir(parents=True, exist_ok=True)
 
-    # uniprot/unmatched.csv = rows where the panel source did not provide a
-    # UniProt ID. In practice this is empty for Olink/NULISA; SomaLogic
-    # aptamers occasionally have a missing UniProt field.
     missing_up = out["uniprot_id"].isna() | (out["uniprot_id"].astype(str).str.len() == 0)
     out[missing_up][["tag", "gene", "source"]].drop_duplicates().to_csv(UNMATCHED_OUT, index=False)
     out = out[~missing_up].drop_duplicates(subset=["tag", "gene", "uniprot_id"])
 
-    # This used to also duplicate every ExploreHT row under the tags a downstream
-    # bridged matrix used (olink_explore3072_csf,
-    # olink_exploreHT_csf, olink_exploreHT_plasma), so the merge below would
-    # reach them. 03_annot_ensg.R no longer emits those tags, so the aliases
-    # joined against nothing -- 16,239 rows that could never match.
     out_for_merge = out.copy()
     out_for_merge["protein_assay"] = (
         out_for_merge["gene"].astype(str) + "__" + out_for_merge["tag"]
@@ -221,9 +193,6 @@ def main():
     print(f"\nUnmatched (no uniprot_id): {int(missing_up.sum()):,} -> {UNMATCHED_OUT}")
     print(f"Wrote {len(out_for_merge):,} rows -> {OUT}")
 
-    # Coverage report against the post-QC panel set (one matrix per cohort x panel).
-    # protein/qc/ is the broadest panel list; .phe drops panels with no proteins
-    # passing the N>1000 GWAS filter.
     qc_dir = Path.home() / "db/secure_data/bf/protein/qc"
     qc_tags = sorted({p.stem.split("_", 1)[1].removesuffix("_protein")
                       for p in qc_dir.glob("bf*_*_protein.csv")})
@@ -238,7 +207,6 @@ def main():
     merge_annot(out_for_merge)
 
 
-# One UniProt accession, or several joined by "_" as the panel lists write complexes.
 UNIPROT_ACC = r"(?:[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9](?:[A-Z][A-Z0-9]{2}[0-9]){1,2})"
 UNIPROT_RE = re.compile(rf"{UNIPROT_ACC}(?:_{UNIPROT_ACC})*")
 
@@ -342,8 +310,6 @@ def merge_annot(out_for_merge: pd.DataFrame) -> None:
 
 
 if __name__ == "__main__":
-    # --merge-only rebuilds assay_annot.csv from the committed assay_uniprot.csv,
-    # for machines without the raw panel lists (the cluster).
     if "--merge-only" in sys.argv[1:]:
         lists = pd.read_csv(OUT)
         merge_annot(lists.assign(protein_assay=lists["gene"].astype(str) + "__" + lists["tag"]))

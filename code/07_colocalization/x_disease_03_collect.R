@@ -2,7 +2,6 @@
 # Collect the coloc chunks of one "x disease"-body chain into its SQLite ledger and export the
 # flat result tsv downstream reads, with the component flags (primary) and any extra
 # columns of the chain (X_CHAINS in functions_coloc.R; the work is in collect_chunked.R).
-# (One collector per chain until 2026-12-04.)
 #
 # Usage: Rscript x_disease_03_collect.R <chain>   (submit_coloc_chain.sh)
 # Env:   COLOC_DIR overrides <COLOC_ROOT>/<chain> (tests); KEEP_CHUNKS, ALLOW_PARTIAL
@@ -14,7 +13,7 @@ SCRIPT_DIR <- (function() {
 })()
 source(file.path(SCRIPT_DIR, "functions_db.R"))
 source(file.path(SCRIPT_DIR, "collect_chunked.R"))
-source(file.path(SCRIPT_DIR, "functions_coloc.R"))   # X_CHAINS, add_component_flags
+source(file.path(SCRIPT_DIR, "functions_coloc.R"))
 
 CHAIN <- commandArgs(trailingOnly = TRUE)[1L]
 spec  <- x_chain(CHAIN)

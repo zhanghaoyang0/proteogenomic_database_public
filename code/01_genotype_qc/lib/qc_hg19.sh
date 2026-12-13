@@ -63,9 +63,6 @@ run_preimpute_qc() {
   fi
   cp "${TMP_DEDUP}.log" "${LOG_DIR}/step1_dedup.log"
 
-  # plink2 applies --mind before --geno within one run, so on an array with many
-  # failed probes (ADNI1 610-Quad, overall call rate 0.956) every sample fails
-  # --mind. Drop high-missingness variants in their own pass first.
   echo "==> [${DATASET}] Step 2a: variant missingness (--geno) before sample missingness..."
   plink2 --pfile "${TMP_DEDUP}" \
          --geno "${PREIMPUTE_GENO}" \
@@ -85,7 +82,6 @@ run_preimpute_qc() {
   echo "==> [${DATASET}] Step 3: hg19 build/strand/allele sanity check against 1KG EUR..."
   _allele_build_check "${TMP_QC0}.pvar" "${PREFIX}_allele_check"
 
-  # combine allele mismatches + palindromic AT/CG SNPs into one exclusion list
   exclude_mismatch="${PREFIX}_allele_check.exclude_allele_mismatch.txt"
   exclude_ambiguous="${PREFIX}_allele_check.ambiguous_AT_CG.txt"
   exclude_combined="${PREFIX}_allele_check.exclude_combined.txt"
@@ -156,8 +152,6 @@ run_preimpute_qc() {
            --out "${VCF_DIR}/${DATASET}_chr${chr}.raw"
     mv "${VCF_DIR}/${DATASET}_chr${chr}.raw.log" "${LOG_DIR}/step6_vcf_chr${chr}.log"
 
-    # Always check and fix chromosome naming if needed. Use the header instead
-    # of early-exiting a data stream; with pipefail, gunzip can report SIGPIPE.
     if bcftools view -h "${raw_vcf}" | grep -Eq '^##contig=<ID=([1-9]|1[0-9]|2[0-2])([,>])'; then
       echo "==> [${DATASET}] chr${chr}: renaming numeric to UCSC format..."
       bcftools annotate --rename-chrs <(echo "${chr} chr${chr}") "${raw_vcf}" -Oz -o "${renamed_vcf}"
@@ -172,8 +166,6 @@ run_preimpute_qc() {
       -- -f "${REF_FASTA_HG19}" -m flip -d \
       > "${fixref_log}" 2>&1
 
-    # fixref uses the local UCSC-style hg19 FASTA; TOPMed hg19/GRCh37
-    # upload expects chromosome names without the chr prefix.
     bcftools annotate --rename-chrs <(echo "chr${chr} ${chr}") "${fixed_vcf}" -Oz -o "${final_vcf}"
     _append_fixref_summary "${chr}" "${fixref_log}" "${fixref_summary}"
 
@@ -241,7 +233,6 @@ _allele_build_check() {
     summary_tsv = out_prefix ".summary.tsv"
     mismatch_txt = out_prefix ".exclude_allele_mismatch.txt"
     ambiguous_txt = out_prefix ".ambiguous_AT_CG.txt"
-    # truncate output files so stale runs do not leave old IDs
     printf "" > mismatch_txt; close(mismatch_txt)
     printf "" > ambiguous_txt; close(ambiguous_txt)
   }
@@ -328,8 +319,6 @@ _write_het_outliers() {
     OFS = "\t"
     summary_tsv = out ".summary.tsv"
   }
-  # Columns by header: plink2 leaves out FID when every FID is 0, which moves F
-  # from column 6 to 5 (a fixed $6 then removed nobody, until 2026-11-04).
   NR == 1 {
     for (i = 1; i <= NF; i++) {
       if ($i == "#FID" || $i == "FID") fid_col = i

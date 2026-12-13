@@ -10,8 +10,6 @@ PAIR_COLS <- c("source", "id", "name", "category", "n_lead_snp", "N")
 
 as_side <- function(d, side) setnames(copy(d), PAIR_COLS, paste0(side, "_", PAIR_COLS))[]
 
-# BF2 proteins with >= 1 cis clump lead outside the MHC (cis = the assay's gene +/- 500 kb,
-# code/lib/cis_windows.R); a protein whose gene lies in the MHC is not a trait here.
 bf2_protein_traits <- function(ti) {
   clump_dir <- file.path(GWAS_BASE, "bf2/clump/protein", CLUMP_SUBDIR)
   assert_clump_dirs(clump_dir)
@@ -35,16 +33,12 @@ bf2_protein_traits <- function(ti) {
      .(source, id = trait_id, name = trait_name, category, n_lead_snp, N)]
 }
 
-# BF2 CSF metabolites with >= 1 clump lead outside the MHC (a metabolite has no cis gene,
-# so every such lead is an instrument). Name from metabolite_annot.csv, N = median N of
-# the clean GWAS (clean/metabolite_qc).
 bf2_metabolite_traits <- function(info_dir) {
   clump_dir <- file.path(GWAS_BASE, "bf2/clump/metabolite", CLUMP_SUBDIR)
   assert_clump_dirs(clump_dir)
   files <- list.files(clump_dir, pattern = "\\.clumped$", full.names = TRUE)
   lead <- rbindlist(lapply(files, function(f) {
     if (file.size(f) == 0) return(NULL)
-    # Stop on a read error: dropping the metabolite would make the collect delete its results.
     cl <- tryCatch(fread(f, select = c("CHR", "BP")),
                    error = function(e) stop("cannot read ", f, ": ", conditionMessage(e)))
     if (!nrow(cl)) return(NULL)
@@ -74,7 +68,6 @@ bf2_metabolite_traits <- function(info_dir) {
         n_lead_snp = n_lead, N = n_median)]
 }
 
-# FinnGen + Other disease GWAS with >= 1 clump lead.
 disease_traits <- function(ti) {
   fg <- file.path(GWAS_BASE, "finngen/clump", CLUMP_SUBDIR)
   ot <- file.path(GWAS_BASE, "other/clump", CLUMP_SUBDIR)
@@ -85,8 +78,6 @@ disease_traits <- function(ti) {
      .(source, id = trait_id, name = trait_name, category, n_lead_snp, N)]
 }
 
-# Cross-join exposures x outcomes into the pair table, sorted by outcome so chunks share
-# outcome reads (03_run.R caches one outcome at a time).
 cross_pairs <- function(expo, outc, direction) {
   e <- as_side(expo, "exposure"); o <- as_side(outc, "outcome")
   e[, k := 1L]; o[, k := 1L]

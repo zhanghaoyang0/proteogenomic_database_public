@@ -11,8 +11,8 @@
 # known, unresolved, C, and "secondary" for cis signals that are not their protein's primary
 # association.
 #
-# Every CSF signal is written, not only the candidates; that served the local
-# regressions (09b, archived 2026-10-31). 09d and 09e read only the candidates.
+# Every CSF signal is written, not only the candidates; 09d and 09e read only the
+# candidates.
 #
 # CSF only: plasma tier A is mostly trans signals UKB-PPP (34x our N) did not call,
 # which the novelty plan reads as likely false positives, not discoveries.
@@ -38,8 +38,6 @@ if (!"novelty" %in% names(s1)) stop("S1 has no novelty column -- run 07b_novelty
 lead <- s1[is_cs_lead == TRUE & fluid == "CSF"]
 if (anyDuplicated(lead$cs_key)) stop("more than one lead per credible set")
 
-# S1 releases every credible set; overlapping fine-mapping windows resolve one
-# signal more than once, so keep the representative set only.
 n0 <- nrow(lead)
 lead <- distinct_signals(lead)
 message("CSF credible-set leads: ", n0, " -> ", nrow(lead), " distinct signals")
@@ -47,9 +45,6 @@ message("CSF credible-set leads: ", n0, " -> ", nrow(lead), " distinct signals")
 mhc <- fread(MHC, header = FALSE, col.names = c("chr", "start", "end", "label"))
 lead[, in_mhc := chr == mhc$chr[1] & pos >= mhc$start[1] & pos <= mhc$end[1]]
 
-# protein_assay is "<protein>__<panel tag>" and is itself the column name in the
-# GWAS .phe; the tag names that file (bf2_<tag>.phe) and the mean_protein_<tag>
-# covariate the local scripts need.
 lead[, panel_tag := sub("^.*__", "", protein_assay)]
 if (lead[panel_tag == protein_assay, .N] > 0)
   stop("protein_assay not of the form <protein>__<panel>")
@@ -58,8 +53,7 @@ if (!all(c("novelty_primary_cis", "western_cs_min_p") %in% names(s1)))
   stop("S1 lacks novelty_primary_cis / western_cs_min_p -- run 07b and 07c")
 lead[, assoc_class := fcase(
   !is_cis, sub(":.*", "", novelty),
-  is.na(novelty_primary_cis) | novelty_primary_cis == "", "secondary",   # fread reads S1 NA as ""
-  # every unmatched primary (A and B, as Methods says; before 2026-12-03 B only)
+  is.na(novelty_primary_cis) | novelty_primary_cis == "", "secondary",
   substr(novelty_primary_cis, 1, 1) %in% c("A", "B") & (western_cs_min_p < P_GWS) %in% TRUE,
     paste0(substr(novelty_primary_cis, 1, 1), ", detected in Western"),
   default = sub(":.*", "", novelty_primary_cis))]

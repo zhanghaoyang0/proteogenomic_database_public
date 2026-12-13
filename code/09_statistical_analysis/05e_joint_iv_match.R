@@ -25,14 +25,14 @@ suppressPackageStartupMessages({
   library(data.table)
   library(parallel)
 })
-source("code/08_mendelian_randomization/functions_mr.R")                       # harmonize
-source("code/09_statistical_analysis/lib/common.R")     # COLOC_PP4, coloc_reported, FM_WINDOW_BP
+source("code/08_mendelian_randomization/functions_mr.R")
+source("code/09_statistical_analysis/lib/common.R")
 
 PAIR     <- "output/05a_disease_pair_evidence.csv.gz"
 OUT      <- "output/05e_joint_iv_match.csv"
 IV_FILE  <- file.path(MR_ROOT, "protein2disease/info/mr_iv.tsv.gz")
 OC_DIR_FG <- file.path(GWAS_BASE, "finngen/clean")
-OC_DIR_OT <- file.path(GWAS_BASE, "other/clean")        # ad_uffelmann_2026
+OC_DIR_OT <- file.path(GWAS_BASE, "other/clean")
 COLOC    <- file.path(COLOC_ROOT, "protein_x_disease/result/coloc_protein_x_disease.tsv")
 LEAD     <- "info/bf_protein/clump_lead_pqtl.csv.gz"
 CORES    <- as.integer(Sys.getenv("SLURM_CPUS_PER_TASK", "1"))
@@ -46,7 +46,6 @@ pair <- unique(pair[joint_sig %in% TRUE, ..need][, joint_sig := NULL])
 if (anyDuplicated(pair, by = c("exposure_id", "outcome_id"))) stop("a joint pair appears twice")
 message("joint pairs: ", nrow(pair), " (", uniqueN(pair$outcome_id), " outcomes)")
 
-# Colocalizing loci: the rows 05a counts as strong (reported, PP4 > COLOC_PP4).
 coloc <- fread(COLOC, select = c("exposure_id", "outcome_id", "status", "primary", "PP4", "lead_snp"))
 coloc <- unique(coloc[coloc_reported(status, primary, PP4) & PP4 > COLOC_PP4,
                       .(exposure_id, outcome_id, lead_snp)])
@@ -58,7 +57,7 @@ lead <- unique(fread(LEAD, select = c("cohort", "protein_assay", "SNP", "CHR", "
                by = c("protein_assay", "SNP"))
 
 iv_all <- fread(IV_FILE, colClasses = c(SNP = "character", EA_e = "character", NEA_e = "character"),
-                na.strings = c("", "NA"))   # fwrite writes the no-IV row's NA SNP as ""
+                na.strings = c("", "NA"))
 iv_all <- split(iv_all[!is.na(SNP) & exposure_id %in% pair$exposure_id], by = "exposure_id", keep.by = FALSE)
 
 by_outcome <- split(pair, by = "outcome_id")
@@ -82,7 +81,7 @@ res <- mclapply(names(by_outcome), function(oid) {
     if (anyNA(ivs$BP) || anyNA(cl$BP)) stop(p$exposure_id[i], " x ", oid, ": a lead has no position in ", LEAD)
     d <- CJ(iv = seq_len(nrow(ivs)), lc = seq_len(nrow(cl)))
     d[, kb := fifelse(ivs$CHR[iv] == cl$CHR[lc], abs(ivs$BP[iv] - cl$BP[lc]) / 1e3, Inf)]
-    top_iv <- hm$SNP[which.max((hm$BETA_e / hm$SE_o)^2)]   # largest IVW weight
+    top_iv <- hm$SNP[which.max((hm$BETA_e / hm$SE_o)^2)]
     data.table(
       exposure_id = p$exposure_id[i], outcome_id = oid,
       iv_match = fcase(any(cl$SNP %chin% hm$SNP), "instrument",

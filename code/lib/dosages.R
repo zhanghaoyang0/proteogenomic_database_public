@@ -5,14 +5,8 @@
 #   source("code/lib/dosages.R")   # from the repo root
 #   d <- signal_dosages(sig, "name", pfile = PFILE, work_dir = WORK_DIR, max_missing = 0.01)
 
-source("code/lib/ids.R")  # norm_iid
+source("code/lib/ids.R")
 
-# The pfile ID of each requested SNP, named by the SNP. The pfile names most variants by
-# rsID but some by position (chr:pos:ref:alt; 564,207 of 7.69M variants in the BF2 GWAS of
-# the 2026-12-05 rebuild, 211k of them A/T or C/G), while the GWAS clean step names every
-# variant it can by rsID, so such a lead was "missing from the export" (handoff r060: two
-# BF2 C/G leads). When `snps` carries chr and pos, an rsID that is not a pfile ID is looked
-# up at its position: the one variant there with `ea` as an allele.
 pfile_ids <- function(snps, pfile) {
   ids <- setNames(snps$snp, snps$snp)
   if (!all(c("chr", "pos") %in% names(snps))) return(ids)
@@ -26,7 +20,7 @@ pfile_ids <- function(snps, pfile) {
   pv[, chr := sub("^chr", "", chr)]
   hit <- pv[absent, on = c("chr", "pos"), nomatch = NULL,
             .(snp = i.snp, id = x.id, ok = i.ea == x.ref | i.ea == x.alt)][ok == TRUE]
-  hit <- hit[, if (.N == 1L) .(id = id), by = snp]   # one candidate only
+  hit <- hit[, if (.N == 1L) .(id = id), by = snp]
   if (nrow(hit)) {
     ids[hit$snp] <- hit$id
     message(sprintf("dosages: %d of %d SNPs found by position, not by rsID: %s", nrow(hit),
@@ -35,13 +29,6 @@ pfile_ids <- function(snps, pfile) {
   ids
 }
 
-# Dosage of a counted allele per SNP, keyed by normalized IID, one column per SNP.
-# `snps` is data.table(snp, ea[, chr, pos]) with one row per SNP (chr and pos let
-# pfile_ids() find a lead the pfile names by position); a caller that needs another
-# allele for the same SNP flips it (2 - dosage). Files go to work_dir, never the repo.
-# max_missing: the share of SNPs allowed to be absent from the export (the pfile was
-# re-imputed after the GWAS, so a lead can be gone); they are listed and left out of
-# the returned table. Above it, or at the default 0, a missing SNP stops the run.
 export_dosages <- function(snps, name, pfile, work_dir, max_missing = 0) {
   plink2 <- Sys.which("plink2")
   if (plink2 == "") stop("plink2 not on PATH")
@@ -72,11 +59,6 @@ export_dosages <- function(snps, name, pfile, work_dir, max_missing = 0) {
   dose
 }
 
-# Lead dosages for a signal table (one row per signal, columns snp and ea, and chr and pos
-# where the table has them): one counted
-# allele per SNP, flip = TRUE where a signal's ea is the other allele (use 2 - dosage).
-# Signals whose lead is missing from the export are dropped (export_dosages lists them).
-# Returns list(sig, dose).
 signal_dosages <- function(sig, name, pfile, work_dir, max_missing) {
   snps <- unique(sig[, intersect(c("snp", "ea", "chr", "pos"), names(sig)), with = FALSE], by = "snp")
   dose <- export_dosages(snps, name, pfile = pfile, work_dir = work_dir, max_missing = max_missing)

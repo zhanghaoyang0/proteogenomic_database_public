@@ -14,8 +14,6 @@ if [[ -f "$OUT" ]]; then
 fi
 module load GCC/11.3.0
 module load VEP/107
-# One consequence per variant: MANE Select first, then canonical, APPRIS, TSL, biotype,
-# consequence rank and transcript length (--pick_order).
 vep --cache --offline --dir_cache $HOME/db/shared_data/ref_geno/vep \
   --species homo_sapiens --assembly GRCh37 \
   --force_overwrite --no_stats \

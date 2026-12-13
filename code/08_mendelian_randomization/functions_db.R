@@ -26,8 +26,6 @@ db_open <- function(db_file, create = TRUE) {
   if (!create && !file.exists(db_file)) return(NULL)
   dir.create(dirname(db_file), showWarnings = FALSE, recursive = TRUE)
   con <- dbConnect(SQLite(), db_file)
-  # DELETE, not MEMORY: a collect killed mid-transaction then rolls back instead of
-  # corrupting mr.db; like MEMORY it writes no WAL side files on GPFS.
   dbExecute(con, "PRAGMA journal_mode = DELETE")
   dbExecute(con, "CREATE TABLE IF NOT EXISTS outcome_dict (
                     outcome_id TEXT PRIMARY KEY, idx INTEGER NOT NULL)")
@@ -36,7 +34,6 @@ db_open <- function(db_file, create = TRUE) {
   con
 }
 
-# Assign an idx to any outcome_id not yet in the dictionary. Existing ids keep theirs.
 dict_sync <- function(con, outcome_ids) {
   d <- as.data.table(dbGetQuery(con, "SELECT outcome_id, idx FROM outcome_dict"))
   new <- setdiff(unique(as.character(outcome_ids)), d$outcome_id)
@@ -56,16 +53,12 @@ dict_read <- function(con) {
   d
 }
 
-# Trailing bits an older (shorter) bitmap never had are read as FALSE, not NA.
 bits_unpack <- function(raw, n) {
   v <- as.logical(rawToBits(raw))
   length(v) <- n
   !is.na(v) & v
 }
 
-# done_lookup: TRUE/FALSE per row of `pair` (needs exposure_id, outcome_id).
-# Builds an n_exposure x n_outcome logical matrix -- 10.8M cells is ~43 MB, versus
-# ~1.5 GB for the pasted-key vector the old scan-the-result-file approach allocated.
 done_lookup <- function(con, pair) {
   dict <- dict_read(con)
   if (!nrow(dict)) return(rep(FALSE, nrow(pair)))
@@ -89,9 +82,6 @@ done_lookup <- function(con, pair) {
   out
 }
 
-# done_record: OR the (exposure_id, outcome_id) pairs in `dt` into the ledger.
-# replace = TRUE makes the ledger exactly `dt`: 04 passes the whole current result, so
-# pairs dropped from mr_pair.csv.gz stop counting as done (they would never be rerun).
 done_record <- function(con, dt, replace = FALSE) {
   dt <- unique(as.data.table(dt)[, .(exposure_id = as.character(exposure_id),
                                      outcome_id  = as.character(outcome_id))])
@@ -105,10 +95,7 @@ done_record <- function(con, dt, replace = FALSE) {
   old <- old[exposure_id %in% unique(dt$exposure_id)]
 
   agg <- dt[, .(idx = list(idx)), by = exposure_id]
-  # Row in `old` carrying this exposure's previous bitmap, or NA when it is new.
   pi <- if (nrow(old)) match(agg$exposure_id, old$exposure_id) else rep(NA_integer_, nrow(agg))
-  # Kept out of the data.table: a one-row list column gets simplified back to a bare
-  # raw vector, which RSQLite then refuses to bind.
   bl <- lapply(seq_len(nrow(agg)), function(i) {
     v <- logical(ceiling(n_out / 8) * 8)
     if (!is.na(pi[i])) v[seq_len(n_out)] <- bits_unpack(old$bits[[pi[i]]], n_out)
@@ -131,10 +118,6 @@ done_record <- function(con, dt, replace = FALSE) {
   invisible(nrow(agg))
 }
 
-# fwrite(compress = "gzip") leaves the gzip stream unterminated when the table has no
-# data rows: fread still reads it, but zcat/gunzip -t report "unexpected end of file",
-# which aborts the submit scripts under `set -o pipefail`. Write the header through a
-# gz connection in that case so the file is always a valid archive.
 fwrite_gz <- function(dt, path) {
   if (nrow(dt)) {
     fwrite(dt, path, compress = "gzip")
@@ -150,8 +133,6 @@ db_done_n <- function(con) {
   as.integer(dbGetQuery(con, "SELECT COUNT(*) n FROM done_expo")$n)
 }
 
-# A clumped file with >= 2 lines has at least one lead SNP (line 1 is the header).
-# Used by 01_pair.R.
 clump_has_lead <- function(dir) {
   files <- list.files(dir, pattern = "\\.clumped$", full.names = TRUE)
   ids   <- sub("\\.clumped$", "", basename(files))
@@ -159,19 +140,6 @@ clump_has_lead <- function(dir) {
   ids[keep]
 }
 
-# Write the not-yet-done pair list, and return its path. Used by 01_pair.R.
-#
-# Two reasons done comes from the ledger rather than from files:
-#  - tmp_chunks/ alone is not enough: 04_collect deletes it on success, so a finished
-#    run would report its entire pair list as todo and a resubmit would recompute all
-#    ~10.8M pairs. The ledger survives that cleanup.
-#  - the result tables are not enough either: deriving done from them meant pasting
-#    ~1.5M string keys. The ledger answers the same question from an indexed table;
-#    the result files are re-read only once, by 04_collect, to seed an empty ledger.
-# Chunks are still unioned in, to cover a run that finished but was not collected yet.
-#
-# `pair` gets a temporary `done` column, dropped again before returning (data.table
-# updates by reference, so the caller's `pair` is left with its original columns).
 write_pair_todo <- function(pair, db_file, tmp_dir, info_dir) {
   con <- db_open(db_file)
   pair[, done := done_lookup(con, pair)]
@@ -194,4 +162,4 @@ write_pair_todo <- function(pair, db_file, tmp_dir, info_dir) {
   invisible(out_todo)
 }
 
-source(path.expand("code/lib/common.R"))   # msg, assert_clump_dirs, GWAS_BASE, CLUMP_SUBDIR
+source(path.expand("code/lib/common.R"))

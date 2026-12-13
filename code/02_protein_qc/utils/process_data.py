@@ -105,7 +105,6 @@ def qc_olink(
         protein_olink = protein_olink.loc[protein_olink[npx_cols].notna().any(axis=1)].copy()
     _record("Raw data", protein_olink)
 
-    # Step 1: LOD-based detection rate (≥ 70%) - PROTEIN-LEVEL FILTER on original data
     keep_proteins = []
     for col in protein_olink.columns:
         if col.endswith("__NPX"):
@@ -115,13 +114,11 @@ def qc_olink(
 
             detect_rate = None
 
-            # Prefer numeric LOD when available
             if lod_col in protein_olink.columns:
                 detect_rate = (
                     protein_olink[col].ge(protein_olink[lod_col]).sum()
                     / len(protein_olink)
                 )
-            # Fallback: use LOD_Flag when no numeric LOD is present
             elif flag_col in protein_olink.columns:
                 flag_series = protein_olink[flag_col]
                 valid_mask = flag_series.notna()
@@ -137,10 +134,6 @@ def qc_olink(
     ].copy()
     _record("LOD detectability ≥70%", protein_olink)
 
-    # No 0 → NA for Olink: exact 0.0 is a real value on the signed NPX log scale.
-    # (Applied only in qc_nulisa.) See issues/resolved/protein_qc_0na/KNOWN_ISSUES.md #1.
-
-    # Step 2: set NPX to NA where Assay_Warning or QC_Warning is bad (sample-level)
     npx_cols_before = [col for col in protein_olink.columns if col.endswith("__NPX")]
     na_before = sum(protein_olink[col].isna().sum() for col in npx_cols_before)
     for col in protein_olink.columns:
@@ -157,7 +150,6 @@ def qc_olink(
     na_after = sum(protein_olink[col].isna().sum() for col in npx_cols_before)
     _record("Warning/Failed → NA", protein_olink, na_count=int(na_after - na_before))
 
-    # Step 3: high-confidence proteins (detection ≥ 90%) → INT-based mean_protein
     npx_cols = [col for col in protein_olink.columns if col.endswith("__NPX")]
     high_conf_prefix = []
     for col in npx_cols:
@@ -216,23 +208,19 @@ def format_proteins_for_plink(df_qc, protein_cols, inverse_normal=True):
     """
     df_plink = df_qc.copy()
 
-    # Check required columns exist
     if 'FID' not in df_plink.columns or 'IID' not in df_plink.columns:
         raise ValueError("FID and IID columns are missing! Check that ID mapping was applied.")
     if 'mean_protein' not in df_plink.columns:
         raise ValueError("mean_protein column is missing! Check QC function output.")
 
-    # Normalize FID and IID
     df_plink['FID'] = norm_id(df_plink['FID'])
     df_plink['IID'] = norm_id(df_plink['IID'])
 
     if inverse_normal:
         df_plink = inverse_normal_transform_columns(df_plink, protein_cols)
 
-    # Create proteins dataframe: FID IID mean_protein prot1 prot2 ...
     proteins_df = df_plink[['FID', 'IID', 'mean_protein'] + protein_cols].copy()
 
-    # Remove __NPX suffix from column names
     rename_dict = {col: col.removesuffix('__NPX') for col in protein_cols}
     proteins_df = proteins_df.rename(columns=rename_dict)
 
@@ -258,21 +246,14 @@ def format_covariates_for_plink(df_mean_protein, df_pca=None, df_covar=None):
     """
     df_plink = df_mean_protein.copy()
     
-    # Normalize IID
     df_plink['IID'] = norm_id(df_plink['IID'])
-    # One row per IID on every side, checked here and not repaired: a duplicate means
-    # the sid -> IID mapping upstream is wrong, and keep='first' (as before) picked one
-    # covariate row without saying which. A left merge on a duplicated key adds rows.
     _assert_unique_iid(df_plink, 'mean_protein')
     n_rows = df_plink.shape[0]
     
-    # Merge PCA data
     if df_pca is not None:
-        # Normalize IID before merge
-        df_pca = df_pca.copy()   # a caller's slice: no SettingWithCopyWarning, no side effect
+        df_pca = df_pca.copy()
         df_pca['IID'] = norm_id(df_pca['IID'])
         _assert_unique_iid(df_pca, 'PCA')
-        # Merge on IID
         df_plink = df_plink.merge(
             df_pca[['IID'] + [f'pc{i}' for i in range(1, 11)]],
             on='IID',
@@ -283,7 +264,6 @@ def format_covariates_for_plink(df_mean_protein, df_pca=None, df_covar=None):
         if pc_matched < df_plink.shape[0] * 0.9:
             print(f"WARNING: Only {pc_matched}/{df_plink.shape[0]} samples have PCA data!")
 
-    # Merge covariates (age, sex, visit)
     if df_covar is not None:
         df_covar = df_covar.copy()
         df_covar['IID'] = norm_id(df_covar['IID'])
@@ -301,7 +281,6 @@ def format_covariates_for_plink(df_mean_protein, df_pca=None, df_covar=None):
         df_plink['age'] = pd.NA
         df_plink['sex'] = pd.NA
 
-    # Convert sex to integer
     if 'sex' in df_plink.columns:
         df_plink['sex'] = pd.to_numeric(df_plink['sex'], errors='coerce').astype('Int64')
 
@@ -338,7 +317,6 @@ def map_covar_to_genotype_iid(df_covar, id_map, clinical_id_col, genotype_id_col
         right_on=clinical_id_col,
         how='inner'
     )
-    # Extract FID, IID, age, sex
     df_mapped = df_mapped[['FID', genotype_id_col, 'age', 'sex']].copy()
     df_mapped = df_mapped.rename(columns={genotype_id_col: 'IID'})
 
@@ -396,9 +374,6 @@ def qc_nulisa(protein_nulisa, sid, bad_flags=None):
         _prev['s'], _prev['p'] = n_s, n_p
 
     if bad_flags is None:
-        # CNS_v1 panel uses {"PASS","WARN"}; CNS_nulisa2_CSF uses {"passed","warning"}
-        # (different case AND different word form). Cover both with a superset, then
-        # match case-insensitively via bad_flags_lc.
         bad_flags = {"WARN", "FAIL", "WARNING", "FAILED"}
     bad_flags_lc = {f.lower() for f in bad_flags}
 
@@ -409,7 +384,7 @@ def qc_nulisa(protein_nulisa, sid, bad_flags=None):
     _record("Raw data", protein_nulisa, na_count=None)
 
     def _lod_col(npq_col, cols):
-        prefix = npq_col[:-4]  # strip '_NPQ'
+        prefix = npq_col[:-4]
         c1 = prefix + '_LOD'
         if c1 in cols:
             return c1
@@ -423,7 +398,6 @@ def qc_nulisa(protein_nulisa, sid, bad_flags=None):
         c = prefix + '_SampleQC'
         return c if c in cols else None
 
-    # Step 1: set NPQ → NA where SampleQC is bad (CNS panels; Infl has no SampleQC)
     npq_cols = [c for c in protein_nulisa.columns if c.endswith('_NPQ') and '__' in c]
     n_sampleqc_na = 0
     for npq_col in npq_cols:
@@ -435,11 +409,6 @@ def qc_nulisa(protein_nulisa, sid, bad_flags=None):
             protein_nulisa.loc[mask, npq_col] = np.nan
     _record("SampleQC → NA", protein_nulisa, na_count=n_sampleqc_na)
 
-    # Step 2: replace exact 0.0 with NA in _NPQ columns.
-    # NuLISA is the ONLY platform doing this: NPQ is strictly positive with a 2.39%
-    # spike at exactly 0.0 then a gap to ~0.0248 — a below-detection placeholder, not
-    # a measurement. Olink (signed log, 0 is real) and SomaLogic (no zeros) skip it.
-    # See issues/resolved/protein_qc_0na/KNOWN_ISSUES.md #1.
     npq_cols = [c for c in protein_nulisa.columns if c.endswith('_NPQ') and '__' in c]
     n_zeros = int(sum((protein_nulisa[c] == 0.0).sum() for c in npq_cols))
     for npq_col in npq_cols:
@@ -447,14 +416,8 @@ def qc_nulisa(protein_nulisa, sid, bad_flags=None):
         protein_nulisa.loc[mask_zero, npq_col] = np.nan
     _record("0 → NA", protein_nulisa, na_count=n_zeros)
 
-    # Step 3: LOD detection rate >= 70% (computed after masking)
     npq_cols = [c for c in protein_nulisa.columns if c.endswith('_NPQ') and '__' in c]
     keep_npq = []
-    # LOD columns of the kept proteins. The Infl panel names its LOD columns with
-    # a single underscore ({assay}_{tag}_LOD), so they do not start with the
-    # '{assay}__{tag}' prefix and the subsetting below would drop them -- leaving
-    # Step 4 unable to resolve any LOD and silently returning an all-NaN
-    # mean_protein. Collect them here, while the LOD is already resolved.
     keep_lod = set()
     no_lod_count = 0
     for npq_col in npq_cols:
@@ -465,7 +428,7 @@ def qc_nulisa(protein_nulisa, sid, bad_flags=None):
                 keep_npq.append(npq_col)
                 keep_lod.add(lod)
         else:
-            keep_npq.append(npq_col)  # no LOD available, keep
+            keep_npq.append(npq_col)
             no_lod_count += 1
     if no_lod_count:
         _steps.append((f'note: {no_lod_count} proteins no LOD', '', '', '', '', None))
@@ -478,24 +441,15 @@ def qc_nulisa(protein_nulisa, sid, bad_flags=None):
     ].copy()
     _record("LOD detectability ≥70%", protein_nulisa, na_count=None)
 
-    # Step 4: INT-based mean_protein from high-confidence proteins (LOD detection >= 90%)
-    # Proteins without a LOD (e.g. Ab42, pTau217) are excluded from mean_protein,
-    # matching qc_olink (which only admits proteins with a __LOD_Flag). They still
-    # pass through as individual GWAS phenotypes via Step 3; mean_protein membership
-    # is independent of that. See protein_qc notes.
     npq_cols = [c for c in protein_nulisa.columns if c.endswith('_NPQ') and '__' in c]
     high_conf = []
     for npq_col in npq_cols:
         lod = _lod_col(npq_col, protein_nulisa.columns)
         if lod is None:
-            continue  # no LOD → not high-confidence; exclude from mean_protein
+            continue
         rate = protein_nulisa[npq_col].ge(protein_nulisa[lod]).sum() / len(protein_nulisa)
         if rate >= 0.9:
             high_conf.append(npq_col)
-    # Fail loudly: an all-NaN mean_protein is a valid covariate column as far as
-    # every downstream check is concerned, so it propagates silently into
-    # covar.phe and then drops every sample at --glm time. If any protein here
-    # carries a LOD at all, some of them must clear 90%.
     if not high_conf and any(_lod_col(c, protein_nulisa.columns) for c in npq_cols):
         raise ValueError(
             "mean_protein would be all-NaN: LOD columns are present but no protein "
@@ -529,31 +483,24 @@ def qc_somalogic(protein_soma, sid, meta_df):
         _steps.append((label, n_s, n_p, ds, dp, na_count))
         _prev['s'], _prev['p'] = n_s, n_p
 
-    # Step 0: filter aptamers by metadata
     colcheck_cols = [c for c in meta_df.columns if c.startswith('ColCheck')]
     approved_seqids = meta_df[
         (meta_df['Type'] == 'Protein') &
         (meta_df['Organism'] == 'Human') &
         meta_df[colcheck_cols].eq('PASS').all(axis=1)
     ]['SeqId']
-    # SeqId format: '10000-28' -> column key: 'seq.10000.28'
     approved_keys = {'seq.' + s.replace('-', '.') for s in approved_seqids}
     approved_cols = [c for c in protein_soma.columns
                      if c.endswith('__ANML') and c.split('__')[1] in approved_keys]
     protein_soma = protein_soma[['sid'] + approved_cols].copy()
     _steps.append(('aptamer filter', '', len(approved_cols), '', '', None))
 
-    # Subset to cohort
     protein_soma = protein_soma[protein_soma['sid'].isin(set(sid))].copy()
     anml_cols = [c for c in protein_soma.columns if c.endswith('__ANML')]
     if anml_cols:
         protein_soma = protein_soma.loc[protein_soma[anml_cols].notna().any(axis=1)].copy()
     _record("Raw data", protein_soma, na_count=None)
 
-    # No 0 → NA for SomaLogic: ANML has no zeros, and 0 → NA is applied only in
-    # qc_nulisa. See issues/resolved/protein_qc_0na/KNOWN_ISSUES.md #1.
-
-    # Step 1: INT-based mean_protein from aptamers with non-missing rate >= 90%
     anml_cols = [c for c in protein_soma.columns if c.endswith('__ANML')]
     high_conf = [c for c in anml_cols if protein_soma[c].notna().mean() >= 0.9]
     protein_soma['mean_protein'] = mean_inverse_normalized_columns(protein_soma, high_conf)

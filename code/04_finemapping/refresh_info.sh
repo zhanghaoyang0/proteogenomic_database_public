@@ -1,7 +1,5 @@
 #!/bin/bash
 # Refresh the derived info/bf_protein tables after clean/clump/finemap changes.
-# (It used to submit LDSC h2 for bf2 protein too; LDSC is pheno-only now -- see
-# code/postgwas/ldsc/README.md -- so that job could only fail.)
 #
 # This is the entry point for the refresh; there is no other wrapper. Analyses that
 # consume these tables are run separately (docs/pipeline_deps.md).
@@ -42,8 +40,6 @@ done
 
 log() { echo "[$(date '+%H:%M:%S')] $*"; }
 
-# R can exit 0 having written nothing, so every step is checked against the file
-# it is supposed to produce rather than against its exit status alone.
 assert_file() {
   if [[ ! -s "$1" ]]; then
     echo "ERROR: expected output is missing or empty: $1" >&2

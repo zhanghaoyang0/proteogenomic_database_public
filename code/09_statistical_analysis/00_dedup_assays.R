@@ -12,7 +12,7 @@
 # Output: output/00_kept_assays.csv
 
 suppressPackageStartupMessages(library(data.table))
-source("code/09_statistical_analysis/lib/common.R")   # assay_platform, assay_fluid, CHR_LEN_HG19
+source("code/09_statistical_analysis/lib/common.R")
 
 ENSG_CSV <- "info/bf_protein/ensg/assay_ensg.csv"
 OUT_CSV  <- "output/00_kept_assays.csv"

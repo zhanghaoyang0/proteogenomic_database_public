@@ -9,8 +9,6 @@ need_cmd() {
 }
 
 setup_rscript() {
-  # Resolve to an absolute Rscript binary. Never use `conda run` — it silently
-  # swallows heredoc stdin and returns 0, masking total R failure.
   local candidates=(
     "${RSCRIPT_BIN}"
     "$HOME/mambaforge/envs/gwas/bin/Rscript"
@@ -29,7 +27,6 @@ setup_rscript() {
 }
 
 assert_file() {
-  # assert_file <path> <human-readable message about what produced it>
   if [[ ! -s "$1" ]]; then
     echo "ERROR: expected non-empty file missing: $1" >&2
     echo "       producer: $2" >&2
@@ -42,10 +39,6 @@ ensure_dirs() {
 }
 
 strip_iid_zeros_in_file() {
-  # In-place strip leading zeros from purely-numeric IIDs in a tab-delimited file
-  # with a header containing #IID or IID. TOPMed VCFs zero-pad numeric IIDs (e.g.
-  # BF2: "0NNNNNNN") which breaks joins to source key/phenotype tables ("NNNNNNN").
-  # No-op for non-numeric IIDs.
   local file="$1"
   [[ -f "${file}" ]] || return 0
   local tmp="${file}.iid_strip.tmp"

@@ -7,8 +7,8 @@
 #   UKB-PPP      (Nature 2023,   PMID 37794186)   - Olink 3k,    plasma, N=54,219
 #   Hansson CSF  (EMBO Mol Med 2023, PMID 36504281) - Olink Proseek, CSF, N=1,591 (BioFINDER-1)
 #   Yi CSF       (Sci Data 2024, PMID 38627416)   - SomaScan 1.3k, CSF, N=816
-# The last two were added on 2026-12-08 (co-author round 1208-C12, handoff r068): the
-# published CSF studies that report a cis-pQTL for proteins we had called unreported.
+# The last two are published CSF studies that report a cis-pQTL for proteins without one
+# in the other references.
 #
 # Two products per reference:
 #   *_panel.csv      - every protein the reference assayed. Defines tier C (a protein
@@ -43,9 +43,9 @@ WO_GCST   <- file.path(WO_DIR, "gwas_catalog_studies.csv")
 GC_API    <- "https://www.ebi.ac.uk/gwas/rest/api/v2/studies?pubmed_id=42054495&size=200&page="
 HA_DIR    <- file.path(REF_DIR, "hansson_csf")
 HA_URL    <- "https://static-content.springer.com/esm/art%3A10.15252%2Femmm.202216359/MediaObjects/"
-HA_EV1    <- file.path(HA_DIR, "44321_2022_BFEMMM202216359_MOESM5_ESM.xls")   # Dataset EV1
-HA_EV2    <- file.path(HA_DIR, "44321_2022_BFEMMM202216359_MOESM6_ESM.xls")   # Dataset EV2
-HA_P      <- 1.253e-10   # Hansson's significance threshold (Bonferroni, cis and trans)
+HA_EV1    <- file.path(HA_DIR, "44321_2022_BFEMMM202216359_MOESM5_ESM.xls")
+HA_EV2    <- file.path(HA_DIR, "44321_2022_BFEMMM202216359_MOESM6_ESM.xls")
+HA_P      <- 1.253e-10
 YI_DIR    <- file.path(REF_DIR, "yi_csf")
 YI_T2     <- file.path(YI_DIR, "pQTL-hg38 Uploaded Tables.xlsx")
 YI_T2_URL <- "https://zenodo.org/api/records/10011473/files/pQTL-hg38%20Uploaded%20Tables.xlsx/content"
@@ -76,9 +76,6 @@ read_sheet <- function(xlsx, sheet, skip) {
     read_excel(xlsx, sheet = sheet, skip = skip, .name_repair = "minimal")))
 }
 
-# ---- UKB-PPP plasma ---------------------------------------------------------
-# ST3 = the Olink Explore 3k panel; ST9 = the 14,287 significant discovery pQTLs
-# (p < 1.7e-11), with the hg19 position embedded in the variant ID.
 uk_panel <- read_sheet(UK_XLSX, "ST3", skip = 1)
 setnames(uk_panel,
          c("UniProt", "Gene symbol", "Olink ID", "Gene CHROM", "Gene start", "Gene end"),
@@ -90,9 +87,6 @@ setnames(uk_sent,
          c("Variant ID (CHROM:GENPOS (hg37):A0:A1:imp:v1)", "Target UniProt", "rsID",
            "cis/trans", "log10(p) (discovery)", "BETA (discovery, wrt. A1)"),
          c("variant_id", "uniprot_id", "rsid", "cis_trans", "log10p", "beta"))
-# 167 associations sit on X, written as "X:" in the variant ID and 23 in CHROM;
-# keep them as 23 so nothing is silently dropped (our data are autosomal, so they
-# simply never match).
 uk_sent[, chr := as.integer(sub("^X$", "23", tstrsplit(variant_id, ":", keep = 1)[[1]]))]
 uk_sent[, pos_hg19 := as.integer(tstrsplit(variant_id, ":", keep = 2)[[1]])]
 uk_sent <- uk_sent[, .(uniprot_id, rsid, chr, pos_hg19,
@@ -102,14 +96,11 @@ if (nrow(uk_sent) != 14287)
   stop("UKB-PPP ST9 should hold 14,287 associations, got ", nrow(uk_sent))
 if (anyNA(uk_sent$pos_hg19)) stop("unparsed hg19 position in UKB-PPP ST9")
 
-# ST9 keeps only the most significant association per locus, so on its own it makes any
-# secondary signal of ours look unreported. ST16 carries their 29,420 independent
-# (SuSiE) signals; both are used, so "unreported" means unreported in either.
 uk_ind <- read_sheet(UK_XLSX, "ST16", skip = 3)
 setnames(uk_ind, seq_len(12),
          c("protein_id", "variant_id", "rsid", "pip", "log10bf", "beta", "se",
            "log10p", "alt_freq", "cis_trans", "test_region", "ld_other_signals"))
-uk_ind <- uk_ind[variant_id != "Variant ID"]   # ST16 repeats its header once
+uk_ind <- uk_ind[variant_id != "Variant ID"]
 if (nrow(uk_ind) != 29420)
   stop("UKB-PPP ST16 should hold 29,420 independent signals, got ", nrow(uk_ind))
 uk_ind[, uniprot_id := tstrsplit(protein_id, ":", keep = 2)[[1]]]
@@ -124,12 +115,6 @@ message("UKB-PPP sentinels: ", nrow(uk_sent), " primary + ", nrow(uk_ind),
         " independent")
 uk_sent <- unique(rbind(uk_sent, uk_ind))
 
-# ---- Cruchaga CSF -----------------------------------------------------------
-# ST1 = SomaScan 7k annotation; aptamers with a non-empty "Step Removed" were dropped
-# before their GWAS, so the analysed panel is the 7,008 with no removal reason.
-# ST8 = the 3,885 conditionally significant associations (the paper's headline count,
-# a superset of the ST2 index pQTLs). ST8 has no rsID, ST2 does - used below to audit
-# the lift.
 cr_annot <- read_sheet(CR_XLSX, "Supplementary Table 1", skip = 1)
 setnames(cr_annot, c("Analytes", "UniProt", "EntrezGeneSymbol", "Step Removed"),
          c("aptamer", "uniprot_id", "gene", "step_removed"))
@@ -153,11 +138,6 @@ cr_sent <- merge(cr_sent, cr_panel[, .(aptamer, uniprot_id, gene)], by = "aptame
 message("Cruchaga sentinels with no UniProt from the panel annotation: ",
         cr_sent[is.na(uniprot_id) | uniprot_id == "", .N], " of ", nrow(cr_sent))
 
-# ---- lift GRCh38 sentinels to hg19 ------------------------------------------
-# Cruchaga and Western 2026 are GRCh38. lift_hg19() adds pos_hg19 and, from the LD panel
-# we will compute r2 in, the rsID at that position with the same alleles: a sentinel
-# that is not in the panel cannot be LD-matched anyway, so panel membership is the
-# useful definition of "found". audit_lift() then checks the rsIDs against the study's own.
 lift_bin <- Sys.which("liftOver")
 if (lift_bin == "") lift_bin <- path.expand("~/miniforge3/envs/gwas/bin/liftOver")
 if (!file.exists(lift_bin)) stop("liftOver binary not found")
@@ -165,7 +145,7 @@ bim <- fread(BIM, header = FALSE, select = c(1, 2, 4, 5, 6),
              col.names = c("chr", "rsid", "pos_hg19", "a1", "a2"))
 bim[, `:=`(al1 = pmin(a1, a2), al2 = pmax(a1, a2))]
 
-lift_hg19 <- function(d, label) {   # d: chr, pos_hg38, variant_id, ref, alt
+lift_hg19 <- function(d, label) {
   tmpd <- tempfile("liftover"); dir.create(tmpd)
   bed_in  <- file.path(tmpd, "in.bed")
   bed_out <- file.path(tmpd, "out.bed")
@@ -179,12 +159,12 @@ lift_hg19 <- function(d, label) {   # d: chr, pos_hg38, variant_id, ref, alt
                 col.names = c("lift_chr", "start", "pos_hg19", "variant_id"))
   lift[, lift_chr := sub("^chr", "", lift_chr)]
   d <- merge(d, lift[, .(variant_id, lift_chr, pos_hg19)], by = "variant_id", all.x = TRUE)
-  d[lift_chr != as.character(chr), pos_hg19 := NA_integer_]  # cross-chromosome lift
+  d[lift_chr != as.character(chr), pos_hg19 := NA_integer_]
   message(label, " sentinels lifted to hg19: ", d[!is.na(pos_hg19), .N], " of ", nrow(d))
   panel_rsid(d, label)
 }
 
-panel_rsid <- function(d, label) {   # d: chr, pos_hg19, ref, alt
+panel_rsid <- function(d, label) {
   d[, `:=`(al1 = pmin(ref, alt), al2 = pmax(ref, alt))]
   d <- merge(d, bim[, .(chr, pos_hg19, al1, al2, rsid)],
              by = c("chr", "pos_hg19", "al1", "al2"), all.x = TRUE)
@@ -194,7 +174,6 @@ panel_rsid <- function(d, label) {   # d: chr, pos_hg19, ref, alt
   d
 }
 
-# rsid_paper: variant_id -> the rsID the study itself reports.
 audit_lift <- function(d, rsid_paper, label) {
   audit <- unique(merge(d[!is.na(rsid), .(variant_id, rsid)], rsid_paper, by = "variant_id"))
   message(label, " lift audit vs their own rsIDs: ", audit[rsid == rsid_paper, .N], " agree / ",
@@ -204,7 +183,6 @@ audit_lift <- function(d, rsid_paper, label) {
 }
 
 cr_sent <- lift_hg19(cr_sent, "Cruchaga")
-# audit against ST2, the index pQTLs with the rsIDs Cruchaga report (ST8 has none)
 cr_idx <- read_sheet(CR_XLSX, "Supplementary Table 2", skip = 1)
 audit_lift(cr_sent, unique(cr_idx[, .(variant_id = ID, rsid_paper = rsID)])[!is.na(rsid_paper)],
            "Cruchaga")
@@ -213,21 +191,10 @@ setcolorder(cr_sent, c("aptamer", "uniprot_id", "gene", "chr", "pos_hg19", "pos_
                        "rsid", "variant_id", "ref", "alt", "cis_trans", "log10p",
                        "beta", "source"))
 
-# ---- Western CSF Olink ------------------------------------------------------
-# Olink Explore HT, the platform family of our CSF, so a CSF protein that SomaScan did
-# not show can still be reported here. The supplement is an .xlsb behind the journal's
-# paywall, saved by hand to WO_DIR (2026-10-30); readxl has no .xlsb reader, so tables S4
-# (5,420 analytes) and S5 (1,062 index pQTLs; no conditional signals) were exported beside
-# it to CSV, unchanged, with pandas + pyxlsb.
 for (f in c(WO_S4, WO_S5)) if (!file.exists(f)) stop("missing Western 2026 table: ", f)
 wo_annot <- fread(WO_S4)
 if (nrow(wo_annot) != 5420) stop("Western S4 should hold 5,420 analytes, got ", nrow(wo_annot))
 
-# Analysed panel: S4 flags LOD and CV but does not say which analytes were analysed. The
-# GWAS Catalog holds one study per analysed analyte, traits named "Cerebrospinal fluid
-# protein <gene> levels", so the panel is the S4 analytes with a study (all but 90, every
-# one of which fails LOD). The list is fetched once to WO_GCST; one study has no trait in
-# the API and takes it from its metadata file.
 if (!file.exists(WO_GCST)) {
   message("fetching the Western 2026 study list from the GWAS Catalog (~10 min)")
   get_page <- function(p) {
@@ -258,14 +225,10 @@ gc <- fread(WO_GCST)
 if (nrow(gc) != 5330) stop("expected 5,330 Western 2026 GWAS Catalog studies, got ", nrow(gc))
 if (!all(gc$gene %in% wo_annot$Assay))
   stop("GWAS Catalog studies with no S4 analyte: ", paste(setdiff(gc$gene, wo_annot$Assay), collapse = ", "))
-# GBP1 and MAP2K1 are three analytes each, with three studies each, so matching on the
-# name keeps all of them.
 wo_panel <- wo_annot[Assay %in% gc$gene,
                      .(olink_id = OlinkID, uniprot_id = gsub("_", "|", UniProt), gene = Assay)]
 if (nrow(wo_panel) != nrow(gc)) stop("Western analysed panel: ", nrow(wo_panel), " analytes for ", nrow(gc), " studies")
 
-# Sentinels. type is per gene of the assay ("cis,trans" for a two-gene complex); 07b reads
-# any "cis" as a cis-pQTL of the protein.
 wo_sent <- fread(WO_S5)
 if (nrow(wo_sent) != 1062) stop("Western S5 should hold 1,062 index pQTLs, got ", nrow(wo_sent))
 setnames(wo_sent, c("CHROM", "POS", "ID", "REF", "ALT", "rsID", "OlinkID", "type", "LOG10_P", "BETA"),
@@ -283,13 +246,6 @@ setcolorder(wo_sent, c("olink_id", "uniprot_id", "gene", "chr", "pos_hg19", "pos
                        "rsid", "variant_id", "ref", "alt", "cis_trans", "log10p",
                        "beta", "source"))
 
-# ---- Hansson CSF (BioFINDER-1) ----------------------------------------------
-# Dataset EV1 = the 398 CSF biomarkers measured (Olink Proseek CVD-III, INF-I, NEU-I and
-# NEU-EXP, plus MSD, ELISA, immunoturbidimetry and mass-spectrometry assays). Dataset EV2 =
-# the top variant of each pQTL locus at P < 5e-8, plasma and CSF, hg19; index only, like
-# Western 2026. The paper's significance is Bonferroni P < HA_P, so only those rows count
-# as reported (decided 2026-12-08). tissue is "csf" for the Olink rows and "CSF" for the
-# other assays. EV2 names proteins differently from EV1, so the two join on the Entrez ID.
 ha_ev1 <- as.data.table(read_excel(HA_EV1, sheet = "Dataset EV1"))
 if (nrow(ha_ev1) != 398) stop("Hansson EV1 should hold 398 biomarkers, got ", nrow(ha_ev1))
 ha_panel <- unique(ha_ev1[, .(entrez = as.character(Entrez_ID), uniprot_id = `Uniprot Entry`, gene = Gene)])
@@ -301,7 +257,6 @@ ha_sent <- ha_sent[, .(entrez = as.character(Study_Gene_Entrez_ID), gene_ev2 = S
                        variant_id = rsId, ref = REF, alt = ALT, cis_trans = tolower(`CIS/Trans`),
                        log10p = -log10(P), beta = BETA, source = "EV2 index")]
 ha_sent <- merge(ha_sent, ha_panel[, .(entrez, uniprot_id, gene)], by = "entrez", all.x = TRUE)
-# Three EV2 proteins are not in EV1; their accessions, from the other reference panels:
 ha_extra <- data.table(gene_ev2 = c("GPC5", "IL12A", "TPD52L3"),
                        uniprot_x = c("P78333", "P29459", "Q96J77"))
 ha_sent <- merge(ha_sent, ha_extra, by = "gene_ev2", all.x = TRUE)
@@ -313,16 +268,8 @@ ha_sent <- panel_rsid(ha_sent, "Hansson")
 ha_sent <- ha_sent[, .(uniprot_id, gene, chr, pos_hg19, pos_hg38 = NA_integer_, rsid, variant_id,
                        ref, alt, cis_trans, log10p, beta, source)]
 
-# ---- Yi CSF (Knight ADRC) ---------------------------------------------------
-# Supplementary Table 3 = the 1,305 SomaScan 1.3k aptamers, the panel. Which 869 of them
-# were analysed in CSF is not public, so the whole panel counts as assayed; 1.3k is almost
-# a subset of the 7k, so this barely moves tier C. "Uploaded Table 2" (Zenodo) = every
-# significant CSF variant (cis P < 5e-8, trans P < 2.19e-10), hg38, with no lead flag. Its
-# leads are taken per aptamer: the lowest P, then the lowest P more than 1 Mb from every
-# lead kept (decided 2026-12-08). So it is index-like, as Western 2026. UniProt lists mix
-# spaces and commas; they are rejoined with "|".
 fix_ids <- function(x) vapply(strsplit(trimws(x), "[,;| ]+"), paste, "", collapse = "|")
-yi_panel <- as.data.table(read_excel(YI_S3, sheet = "S3", skip = 2))[!is.na(SomaSeqID)]   # a blank first row
+yi_panel <- as.data.table(read_excel(YI_S3, sheet = "S3", skip = 2))[!is.na(SomaSeqID)]
 if (nrow(yi_panel) != 1305) stop("Yi S3 should hold 1,305 aptamers, got ", nrow(yi_panel))
 yi_panel <- yi_panel[, .(aptamer = SomaSeqID, uniprot_id = fix_ids(`UniProt ID`), gene = `Entrez gene symbol`)]
 yi_all <- as.data.table(read_excel(YI_T2, sheet = "Table 2", skip = 3, col_types = "text"))[!is.na(`SOMA ID`)]
@@ -333,7 +280,7 @@ yi_all <- yi_all[, .(aptamer = `SOMA ID`, uniprot_id = fix_ids(UniProt), gene = 
 yi_all[, c("chr", "pos_hg38", "ref", "alt") := tstrsplit(variant_id, ":", fixed = TRUE)]
 yi_all[, `:=`(chr = as.integer(sub("^chr", "", chr)), pos_hg38 = as.integer(pos_hg38))]
 if (yi_all[is.na(chr) | is.na(pos_hg38) | is.na(p), .N]) stop("Yi Table 2: unparsed variant or P")
-lead_1mb <- function(d) {   # d: one aptamer's rows
+lead_1mb <- function(d) {
   d <- d[order(p)]
   keep <- logical(nrow(d))
   for (i in seq_len(nrow(d)))
@@ -349,7 +296,6 @@ audit_lift(yi_sent, unique(yi_sent[grepl("^rs", rsid_paper), .(variant_id, rsid_
 yi_sent <- yi_sent[, .(aptamer, uniprot_id, gene, chr, pos_hg19, pos_hg38, rsid, variant_id,
                        ref, alt, cis_trans, log10p, beta, source)]
 
-# ---- write ------------------------------------------------------------------
 fwrite(uk_panel, file.path(OUT_DIR, "ukbppp_panel.csv"))
 fwrite(uk_sent,  file.path(OUT_DIR, "ukbppp_sentinels.csv"))
 fwrite(cr_panel, file.path(OUT_DIR, "cruchaga_panel.csv"))

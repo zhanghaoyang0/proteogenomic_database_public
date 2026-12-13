@@ -1,7 +1,7 @@
 #!/usr/bin/env Rscript
-# Do the paired-class calls of 10a survive the two caveats of the comparison (review
-# 1121-N8)? Reads the default 10a output (BF2, INT) and the sensitivity runs of
-# local/10a (SCALE=npx / COHORT=bf1, handoff r037-r038):
+# Do the paired-class calls of 10a survive the two caveats of the comparison? Reads the
+# default 10a output (BF2, INT) and the sensitivity runs of local/10a (SCALE=npx /
+# COHORT=bf1):
 #   bf2_npx  same signals and participants, NPX instead of INT: extra noise in one fluid
 #            widens its SE but does not shrink its beta
 #   bf1_int  the same BF2 signals in BioFINDER-1, an independent cohort with Explore HT in
@@ -23,7 +23,7 @@
 # Usage (repo root): Rscript code/09_statistical_analysis/10f_paired_sensitivity.R
 
 suppressPackageStartupMessages(library(data.table))
-source("code/09_statistical_analysis/lib/common.R")   # paired_word
+source("code/09_statistical_analysis/lib/common.R")
 OUT_DIR <- "output"
 RUNS <- c("bf2_npx", "bf1_int", "bf1_npx")
 files <- c(default = file.path(OUT_DIR, "10a_fluid_heterogeneity.csv"),

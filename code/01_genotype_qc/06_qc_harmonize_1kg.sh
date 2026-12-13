@@ -45,9 +45,6 @@ APOE_OUT="${APOE_OUT:-$HOME/db/secure_data/bf/pheno/clean/apoe}"
 RSCRIPT_BIN="${RSCRIPT_BIN:-}"
 
 RAW_DIR="${OUT_DIR}/raw"
-# Scratch, cleaned by 05_cleanup.sh (which keeps only log/). Deliberately not
-# hidden: a dot-prefixed dir is skipped by `ls` and `du -sh *`, which is how the
-# previous .qc_tmp/ reached 142 GB without anyone noticing.
 QC_TMP_DIR="${OUT_DIR}/tmp/02_qc_harmonize"
 TMP_DIR="${QC_TMP_DIR}/tmp"
 SAMPLE_QC_DIR="${QC_TMP_DIR}/sample_qc"
@@ -142,10 +139,6 @@ liftover_to_hg19() {
 
   echo "==> Step 1: lift hg38 positions to hg19..."
 
-  # BED6 with strand: liftOver reports "-" for a variant in a region whose orientation
-  # differs between the builds. Its alleles are then on the other strand in hg19, which
-  # build_manifest must know: an A/T or C/G SNP looks the same on both strands, so its
-  # letters cannot show it (code review 2026-12-05 GWAS-01; issues/gwas_full_rerun R1).
   awk 'BEGIN{OFS="\t"} !/^#/ {
     c=$1; sub(/^chr/,"",c);
     print "chr" c, $2 - 1, $2, $3, 0, "+"
@@ -168,8 +161,6 @@ liftover_to_hg19() {
     echo "ERROR: liftOver output has no strand column: ${TMP_DIR}/topmed_hg19.bed" >&2
     exit 1
   }
-  # Thousands of variants map to the reverse strand; none means the strand was lost, and
-  # the A/T and C/G SNPs among them would be mis-oriented again.
   local n_rev
   n_rev=$(wc -l < "${TMP_DIR}/topmed_hg19.reverse_strand.ids")
   echo "    lifted to the reverse strand: ${n_rev} variants"
@@ -240,16 +231,12 @@ tgt <- tgt[, .(
 )]
 tgt[, target_key_hg19 := paste(CHR, POS, TOPMED_REF, TOPMED_ALT, sep = ":")]
 tgt[, topmed_allele_pair := allele_pair(TOPMED_REF, TOPMED_ALT)]
-# A SNP lifted to the reverse strand has its hg19 letters complemented; matched on the
-# hg38 letters an A/T or C/G one was taken as same or swapped and kept the hg38 letter
-# (GWAS-01). Indels keep their letters: complementing does not give their hg19 form.
 rev_ids <- readLines(rev_file)
 tgt[, reverse_strand := TOPMED_ID %in% rev_ids & nchar(TOPMED_REF) == 1L & nchar(TOPMED_ALT) == 1L]
 tgt[, `:=`(REF19 = fifelse(reverse_strand, comp(TOPMED_REF), TOPMED_REF),
            ALT19 = fifelse(reverse_strand, comp(TOPMED_ALT), TOPMED_ALT))]
 message("SNPs lifted to the reverse strand: ", sum(tgt$reverse_strand), " (", sum(tgt$reverse_strand & tgt$topmed_allele_pair %in% c("A/T", "C/G")), " A/T or C/G)")
 tgt[, palindromic := topmed_allele_pair %in% c("A/T", "C/G")]
-# Drop only when MAF is known and high; unknown MAF → keep (conservative for ADNI / odd INFO)
 tgt[, palindromic_high_maf := palindromic & !is.na(TOPMED_MAF) & TOPMED_MAF > pal_maf_max]
 
 ref <- fread(ref_bim, col.names = c("CHR", "RSID", "CM", "POS", "KG_A1", "KG_A2"))
@@ -266,7 +253,6 @@ ref[, ref_pos_n := .N, by = .(CHR, POS)]
 
 m <- merge(tgt, ref, by = c("CHR", "POS"), all.x = TRUE, allow.cartesian = TRUE)
 
-# Matched on the hg19-strand letters (REF19/ALT19); status names are relative to them.
 m[, allele_status := fcase(
   is.na(RSID), "not_in_1kg",
   REF19 == KG_A1 & ALT19 == KG_A2, "same",
@@ -298,7 +284,6 @@ m[, drop_reason := fcase(
   default = allele_status
 )]
 
-# Final REF/ALT after strand-flip + REF-align for safe variants
 aligned <- c("same", "swapped", "strand_flip_same", "strand_flip_swapped")
 m[, new_REF := fifelse(allele_status %in% aligned, KG_A1, TOPMED_REF)]
 m[, new_ALT := fifelse(allele_status %in% aligned, KG_A2, TOPMED_ALT)]
@@ -318,9 +303,6 @@ fwrite(m[keep_for_prs_mr == TRUE, .(TOPMED_ID)], file.path(raw_report_dir, "02_k
 fwrite(m[keep_for_prs_mr == TRUE & !is.na(RSID) & duplicate_rsid == FALSE, .(target_key_hg19, RSID)], file.path(raw_report_dir, "02_update_name_to_1kg_rsid.txt"), sep = "\t", col.names = FALSE)
 fwrite(m[keep_for_prs_mr == FALSE], file.path(raw_report_dir, "02_no_safe_1kg_rsid_mapping.tsv"), sep = "\t")
 
-# plink2 --update-alleles file: complement the pgen's letters (still the hg38 ones) where
-# they are not on the 1KG strand: a reverse-strand SNP matched as same/swapped, or a
-# forward one matched as a strand flip (both: already on the 1KG strand).
 m[, needs_comp := xor(reverse_strand, allele_status %in% c("strand_flip_same", "strand_flip_swapped"))]
 flip_rows <- unique(
   m[keep_for_prs_mr == TRUE & allele_status %in% aligned & needs_comp == TRUE],
@@ -333,7 +315,6 @@ fwrite(
   file.path(raw_report_dir, "02_update_alleles.txt"), sep = "\t", col.names = FALSE
 )
 
-# plink2 --ref-allele file: set REF=KG_A1 for swapped + strand_flip_swapped
 ref_rows <- unique(
   m[keep_for_prs_mr == TRUE & allele_status %in% c("swapped", "strand_flip_swapped")],
   by = "target_key_hg19"
@@ -343,10 +324,6 @@ fwrite(
   file.path(raw_report_dir, "02_ref_allele.txt"), sep = "\t", col.names = FALSE
 )
 
-# Frequency check where the letters cannot show a strand error: kept A/T and C/G SNPs with
-# 1KG EUR MAF 0.1-0.4. After alignment BF's frequency of KG_A2 must be near 1KG's, not near
-# 1 - it (GWAS-01: rs28451380, 1KG C 0.38, BF2 "C" 0.627). Stops if more than 1% of the
-# reverse-strand ones still look flipped.
 kgf <- fread(ref_afreq)
 setnames(kgf, sub("^#", "", names(kgf)))
 kgf <- kgf[, .(CHR = canon_chr(CHROM), POS = as.integer(POS), KG_REF = toupper(REF), KG_ALT = toupper(ALT),
@@ -379,11 +356,8 @@ message("Variants with safe 1KG rsID mapping: ", nrow(m[keep_for_prs_mr == TRUE]
 message("Variants without safe 1KG rsID mapping, retained with original IDs downstream: ", nrow(m[keep_for_prs_mr == FALSE]))
 RSCRIPT
 
-  # Fail loudly if R silently did nothing (e.g. conda run swallowed heredoc)
   assert_file "${RAW_REPORT_DIR}/02_variant_manifest.tsv" "build_manifest R script"
   assert_file "${RAW_REPORT_DIR}/02_update_name_to_1kg_rsid.txt" "build_manifest R script"
-  # 02_ref_allele.txt / 02_update_alleles.txt may legitimately be empty if no
-  # swapped / strand-flip variants exist, so we only check the manifest pair.
 }
 
 write_harmonized_target() {
@@ -466,12 +440,10 @@ run_key_filter() {
   fi
 
   echo "==> Step 4: key filter BF2 samples..."
-  # No fallback key: an old IID list would silently re-apply an outdated sample set.
   if [[ ! -s "${KEY_CSV}" ]]; then
     echo "ERROR: missing BF2 genetic key: ${KEY_CSV} (build it with ${MAKE_KEY_SCRIPT})" >&2
     exit 1
   fi
-  # The key is sid,FID,IID: take the IID column by its header, not by position.
   awk -F',' '
     NR == 1 {
       for (i = 1; i <= NF; i++) { gsub(/\r/, "", $i); if ($i == "IID") col = i }
@@ -489,11 +461,6 @@ run_key_filter() {
     }' "${KEY_CSV}" | sort -u > "${SAMPLE_QC_DIR}/bf2_key_iid.txt"
   echo "    key: ${KEY_CSV} ($(($(wc -l < "${KEY_CSV}") - 1)) rows)"
 
-  # Genetic vs reported sex mismatches (05_array_sex_check.sh) leave here, so no
-  # downstream file carries them. An empty list means none; a missing one is an error.
-  # Samples whose sid is not in the phenotype table (03_make_genetic_key.R) leave
-  # here too: they have no phenotype, and kept they only compete in het/KING.
-  # So do flagged samples (03_make_genetic_key.R).
   if [[ ! -f "${SEX_EXCLUDE}" ]]; then
     echo "ERROR: missing ${SEX_EXCLUDE} (run ${SCRIPT_DIR}/05_array_sex_check.sh)" >&2
     exit 1
@@ -505,8 +472,6 @@ run_key_filter() {
       exit 1
     fi
   done
-  # FILENAME, not NR == FNR: with both lists empty, NR == FNR would read the key as
-  # the drop list.
   awk 'FILENAME == ARGV[1] { x = $1; sub(/^0+/, "", x); if (x != "") drop[x] = 1; next }
        { y = $1; sub(/^0+/, "", y); if (!(y in drop)) print }' \
     <(cat "${SEX_EXCLUDE}" "${NO_PHENO_EXCLUDE}" "${FLAGGED_EXCLUDE}") "${SAMPLE_QC_DIR}/bf2_key_iid.txt" > "${SAMPLE_QC_DIR}/bf2_key_iid.nosex.txt"
@@ -544,9 +509,6 @@ run_key_filter() {
     echo "ERROR: key filter matched zero samples. Check VCF/psam IID format vs ${KEY_CSV}." >&2
     exit 1
   fi
-  # Every imputed sample comes from the raw array, so every one is in the key: only
-  # the exclusion lists may take samples out here. More dropped than they hold means
-  # IIDs that do not match the key (e.g. changed at TOPMed or on import).
   local n_psam n_kept n_excl
   n_psam=$(awk 'NR > 1 {n++} END {print n + 0}' "${RAW_HARMONIZED_PREFIX}.psam")
   n_kept=$(wc -l < "${SAMPLE_QC_DIR}/bf2_key_keep.txt" | tr -d ' ')
@@ -775,8 +737,6 @@ export_apoe() {
 }
 
 assign_rsid_final() {
-  # build_manifest is required upstream, so the mapping file must exist by now.
-  # Treat a missing file as a hard error rather than silently keeping chr:pos:ref:alt IDs.
   assert_file "${RAW_REPORT_DIR}/02_update_name_to_1kg_rsid.txt" "build_manifest R script (Step 2)"
 
   echo "==> Step 8: assign rsIDs from 1KG..."
@@ -796,7 +756,6 @@ assign_rsid_final() {
 }
 
 strip_iid_leading_zeros() {
-  # pgen indexes samples by row position, so editing psam in place is safe.
   echo "==> Step 10: strip leading zeros from numeric IIDs..."
   strip_iid_zeros_in_file "${OUT_PREFIX}.psam"
   strip_iid_zeros_in_file "${OUT_PREFIX}_pca.eigenvec"

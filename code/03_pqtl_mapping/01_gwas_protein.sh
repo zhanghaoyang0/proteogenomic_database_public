@@ -40,9 +40,6 @@ join_by_comma() {
 }
 
 has_glm_zst() {
-    # Treat protein as already-run if either a non-empty zst output OR a sibling .done
-    # sentinel exists. The sentinel lets us delete the (large) zst after it
-    # has been archived elsewhere while preserving the skip logic.
     local out_dir=$1 out_tag=$2 protein_col=$3
     [ -s "$out_dir/${out_tag}.${protein_col}.glm.linear.zst" ] \
         || [ -e "$out_dir/${out_tag}.${protein_col}.glm.linear.zst.done" ]
@@ -58,11 +55,9 @@ run_panel() {
     local out_dir="$GWAS_DIR/$cohort/raw/protein"
     mkdir -p "$out_dir"
 
-    # Every listed panel needs its inputs (01 writes a .phe for each one it lists).
     if [ ! -f "$pheno" ]; then echo "ERROR: $cohort $tag: missing $pheno"; FAILED=1; return; fi
     if [ ! -f "$covar" ]; then echo "ERROR: $cohort $tag: missing $covar"; FAILED=1; return; fi
 
-    # Protein columns = .phe header minus FID, IID.
     local proteins=()
     while IFS= read -r p; do proteins+=("$p"); done < <(
         head -1 "$pheno" | tr '\t' '\n' | tail -n +3
@@ -70,12 +65,9 @@ run_panel() {
     local n=${#proteins[@]}
     [ "$n" -eq 0 ] && { echo "ERROR: $cohort $tag: no protein columns in $pheno"; FAILED=1; return; }
 
-    # Covariate names: age, sex, pc1..pc10, plus mean_protein_{tag} when present.
     local covar_names="age,sex,pc1,pc2,pc3,pc4,pc5,pc6,pc7,pc8,pc9,pc10"
     if [ "$NO_MEAN_PROTEIN" != "1" ]; then
         if head -1 "$covar" | tr '\t' '\n' | grep -qx "mean_protein_${tag}"; then
-            # A present-but-empty covariate column passes every existence check and
-            # then silently drops every sample at --glm time. Count real values.
             local mp_n
             mp_n=$(awk -F'\t' -v col="mean_protein_${tag}" '
                 NR==1 { for (i = 1; i <= NF; i++) if ($i == col) k = i; next }
@@ -101,10 +93,6 @@ run_panel() {
     echo "covar_names=$covar_names"
     echo "=============================="
 
-    # plink2 writes into a fresh hidden staging dir of this run (push_raw_gwas.sh skips
-    # hidden entries); a protein is published only when plink2 exited 0 and its output is
-    # non-empty, so a failed or partial attempt never counts as done on a retry (code
-    # review 2026-12-05 PROT-01).
     local stage
     stage=$(mktemp -d "$out_dir/.stage_${tag}_XXXXXX") || {
         echo "ERROR: $cohort $tag: cannot create a staging dir in $out_dir"; FAILED=1; return 1; }
@@ -130,11 +118,6 @@ run_panel() {
         local last_idx=$((${#chunk[@]} - 1))
         echo "  Chunk $chunk_n: ${#chunk[@]} proteins (${chunk[0]} ... ${chunk[$last_idx]})"
 
-        # INT (rank-based inverse-normal) all panel phenotypes via plink2, so
-        # every platform (Olink, NULISA, SomaLogic) is on a common scale.
-        # --no-input-missing-phenotype: plink2 otherwise reads -9 as missing,
-        # and log-scale protein values can be exactly -9. Missing is written as
-        # NA by 01/02 (na_rep='NA'), so nothing relies on the -9 code.
         plink2 --pfile "$pfile" \
                --no-input-missing-phenotype \
                --pheno "$pheno" \
@@ -156,10 +139,9 @@ run_panel() {
         if [ "$status" -ne 0 ]; then
             echo "  plink2 failed (status=$status): $code_log"
             FAILED=1
-            rm -f "$stage"/*   # nothing of a failed chunk is published
+            rm -f "$stage"/*
             continue
         fi
-        # plink2 can exit 0 and still skip a phenotype: every requested output must exist.
         local p f
         for p in "${chunk[@]}"; do
             f="$stage/${tag}.${p}.glm.linear.zst"
@@ -217,7 +199,6 @@ with open(summary_path, newline="") as fh:
             print(f"{row['cohort']}\t{row['panel']}\t{n_samples}\t{n_proteins}")
 PY
     )
-    # A failed parse lists nothing, which would otherwise end as a clean exit 0.
     if [ "$n_listed" -eq 0 ]; then
         echo "ERROR: no GWAS panel listed from $QC_SUMMARY"
         FAILED=1

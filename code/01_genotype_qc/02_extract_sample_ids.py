@@ -31,7 +31,6 @@ ID_COLS = [
     "age", "gender_baseline_variable", "apoe_genotype_baseline_variable", "excluded", "reason_missing",
     "blood_sample_date", "csf_date", "proc_mri_date", "proc_flutemetamol_pet_date",
 ]
-# ids that may be shared by several sids of one person (checked, not assumed)
 LINK_COLS = ["aid", "mid", "subject_id", "OBARCODE", "blood_sample_id", "csf_sample_id"]
 
 
@@ -60,8 +59,6 @@ def main():
     for c in df.columns:
         df[c] = df[c].str.strip()
         df[c] = df[c].mask(df[c].isin(["", "nan", "NA"]))
-    # Rows without a sid exist in the export (614 in haoyang__20260227_112046,
-    # 2026-10-13); kept and described, since an id column may still name them.
     no_sid = df["sid"].isna()
     if no_sid.any():
         print(f"rows without a sid: {int(no_sid.sum())}; their filled cells per column:",
