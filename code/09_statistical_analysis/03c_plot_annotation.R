@@ -2,7 +2,8 @@
 # Plotting only, from paired effects, variant annotation and exported tissue/locus summaries.
 #
 #   03_variant_annotation        integrated cross-fluid effects and regulatory contexts
-#     a  paired CSF against plasma effects (data prepared by lib/paired_panels.R)
+#     a  paired CSF against plasma effects (data prepared by lib/paired_panels.R), with the
+#        class key and short definitions above it
 #     b  CSF and plasma effects of all divergent signals by pattern (CSF effect only, plasma
 #        effect only, opposite directions), aligned, as split violins (CSF left, plasma right)
 #     c  brain pQTL direction agreement by fluid and class (04d summary)
@@ -95,17 +96,11 @@ f4a <- ggplot(fh[display_class != "Undetermined"], aes(beta_plasma, beta_csf)) +
   geom_vline(xintercept = 0, colour = "grey88", linewidth = .25) +
   geom_abline(slope = 1, intercept = 0, colour = "grey45", linetype = "dashed", linewidth = .3) +
   geom_point(aes(colour = display_class), size = .65, alpha = .6, stroke = 0) +
-  scale_colour_manual(values = scatter_col, breaks = c("Divergent", "Concordant", "Shared (both fluids)"),
-                      labels = c("Divergent", "Concordant", "Both fluids"), name = NULL) +
-  guides(colour = guide_legend(ncol = 1, override.aes = list(alpha = 1, size = 1.4))) +
+  scale_colour_manual(values = scatter_col, guide = "none") +
   coord_cartesian(xlim = c(-lim, lim), ylim = c(-lim, lim), expand = FALSE) +
   scale_x_continuous(breaks = -2:2) + scale_y_continuous(breaks = -2:2) +
-  labs(tag = "a", title = NULL, x = "Plasma pQTL effect (β)", y = "CSF pQTL effect (β)") +
+  labs(tag = NULL, title = NULL, x = "Plasma pQTL effect (β)", y = "CSF pQTL effect (β)") +
   theme(aspect.ratio = 1)
-a_key <- theme(legend.position = "inside", legend.position.inside = c(.99, .01),
-               legend.justification.inside = c(1, 0), legend.text = element_text(size = 5.8),
-               legend.key.size = unit(6, "pt"),
-               legend.background = element_rect(fill = alpha("white", .85), colour = NA))
 
 vep_supp <- pa + theme_compact() +
   scale_fill_manual(values = GRP_COL, breaks = GRP_LV, name = NULL) +
@@ -222,15 +217,30 @@ f4e <- reg$heat + theme_compact() +
         legend.text = element_text(size = 6), legend.key.size = unit(6, "pt"),
         legend.box.spacing = unit(3, "pt"))
 
+SCH_H <- 9; SCH_FS <- 6
+key4 <- data.table(y = c(7.5, 4.5, 1.5), lab = c("Both fluids", "Concordant", "Divergent"),
+                   def = c("Credible sets overlap", "Same direction, P < 0.05", "Effects differ, FDR < 0.05"),
+                   col = scatter_col[c("Shared (both fluids)", "Concordant", "Divergent")])
+stopifnot(!anyNA(key4$col))
+f4s <- ggplot(key4) +
+  geom_point(aes(1, y, colour = col), size = 1.4) +
+  geom_text(aes(2.5, y, label = lab), hjust = 0, size = SCH_FS / .pt, colour = "grey20") +
+  geom_text(aes(17, y, label = def), hjust = 0, size = SCH_FS / .pt, colour = "grey20") +
+  scale_colour_identity() +
+  coord_cartesian(xlim = c(0, 46), ylim = c(0, SCH_H), expand = FALSE) +
+  labs(tag = "a") + theme_void()
+f4s <- font_layers(f4s)
+
 row_th <- theme(plot.tag = element_text(size = 8, face = "bold", family = FONT),
                 plot.tag.position = c(0.02, 1), plot.tag.location = "plot",
                 plot.margin = margin(2, 3, 3, 3))
 cd <- wrap_elements(full = (f4c + row_th) / (f4d + row_th) + plot_layout(heights = c(1.15, 1)))
-row1 <- (f4a + row_th + a_key) + (f4b + row_th) + cd + plot_layout(widths = c(1, .9, 1.25))
+acol <- wrap_elements(full = (f4s + row_th) / (f4a + row_th) + plot_layout(heights = c(SCH_H, 50)))
+row1 <- acol + (f4b + row_th) + cd + plot_layout(widths = c(1, .9, 1.25))
 fig4 <- wrap_plots(wrap_elements(full = row1),
                    wrap_elements(full = f4e + row_th + theme(plot.margin = margin(4, 4, 3, 3))),
-                   ncol = 1, heights = c(68, 44))
-save_fig(fig4, file.path(OUT_DIR, "figures"), "03_variant_annotation", 112, dpi = 350, raster_device = "ragg")
+                   ncol = 1, heights = c(68 + SCH_H - 4, 44))
+save_fig(fig4, file.path(OUT_DIR, "figures"), "03_variant_annotation", 112 + SCH_H - 4, dpi = 350, raster_device = "ragg")
 
 BOX_LV <- c(present = "Concordant", `effect-specific` = "Divergent")
 rr_u <- fh[class %in% c("shared", names(BOX_LV)),

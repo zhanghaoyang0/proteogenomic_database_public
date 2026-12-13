@@ -62,7 +62,7 @@ One folder per analysis step. Each folder has a README that lists its scripts.
 
 ## Figures and tables
 
-Supplementary Tables 1, 2, 11 and 19 are assembled in the manuscript source from the
+Supplementary Tables 1, 2, 11 and 20 are assembled in the manuscript source from the
 outputs of the scripts listed.
 
 | Item | Content | Script that writes it |
@@ -95,11 +95,12 @@ outputs of the scripts listed.
 | Supplementary Table 13 | Clinical summary per protein | [`12b_fluid_clinical_summary.R`](code/09_statistical_analysis/12b_fluid_clinical_summary.R), [`12f_pathology_proteins.R`](code/09_statistical_analysis/12f_pathology_proteins.R) |
 | Supplementary Table 14 | Between-fluid differences in clinical associations by A/T stage | [`12f_pathology_proteins.R`](code/09_statistical_analysis/12f_pathology_proteins.R) |
 | Supplementary Table 15 | Subcortical volumes of the representative proteins | [`12e_plot_clinical_overview.R`](code/09_statistical_analysis/12e_plot_clinical_overview.R) |
-| Supplementary Table 16 | GWAS sample size and genomic inflation | [`00b_gwas_qc.R`](code/09_statistical_analysis/00b_gwas_qc.R) |
-| Supplementary Table 17 | Panels and GWAS sample sizes per cohort | [`00b_gwas_qc.R`](code/09_statistical_analysis/00b_gwas_qc.R) |
-| Supplementary Table 18 | All credible sets, replication and novelty | [`06_supplementary_tables.R`](code/09_statistical_analysis/06_supplementary_tables.R) (novelty from [`07b_novelty_scan.R`](code/09_statistical_analysis/07b_novelty_scan.R), Western replication from [`07c_western_replication.R`](code/09_statistical_analysis/07c_western_replication.R)) |
-| Supplementary Table 19 | External resources | [`collect_trait_info.R`](code/06_external_data/collect_trait_info.R), [`metabrain_clean.R`](code/06_external_data/metabrain_clean.R) |
-| Supplementary Table 20 | Clinical sample | [`local/12d_clinical_sample.R`](code/09_statistical_analysis/local/12d_clinical_sample.R) |
+| Supplementary Table 16 | Clinical associations of the representative proteins | [`local/11c_snp_clinical.R`](code/09_statistical_analysis/local/11c_snp_clinical.R) |
+| Supplementary Table 17 | GWAS sample size and genomic inflation | [`00b_gwas_qc.R`](code/09_statistical_analysis/00b_gwas_qc.R) |
+| Supplementary Table 18 | Panels and GWAS sample sizes per cohort | [`00b_gwas_qc.R`](code/09_statistical_analysis/00b_gwas_qc.R) |
+| Supplementary Table 19 | All credible sets, replication and novelty | [`06_supplementary_tables.R`](code/09_statistical_analysis/06_supplementary_tables.R) (novelty from [`07b_novelty_scan.R`](code/09_statistical_analysis/07b_novelty_scan.R), Western replication from [`07c_western_replication.R`](code/09_statistical_analysis/07c_western_replication.R)) |
+| Supplementary Table 20 | External resources | [`collect_trait_info.R`](code/06_external_data/collect_trait_info.R), [`metabrain_clean.R`](code/06_external_data/metabrain_clean.R) |
+| Supplementary Table 21 | Clinical sample | [`local/12d_clinical_sample.R`](code/09_statistical_analysis/local/12d_clinical_sample.R) |
 
 ## Running the code
 

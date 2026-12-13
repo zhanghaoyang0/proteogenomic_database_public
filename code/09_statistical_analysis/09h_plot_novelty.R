@@ -26,8 +26,8 @@ source("code/09_statistical_analysis/lib/repl_panel.R")
 FONT <- FIG_FAMILY
 WINE <- NOVEL_COL[["novel"]]
 MATCH <- NOVELTY_CLS_COL[["known"]]
-L_REP <- "Previously reported signal"; L_FIRST <- "First cis-pQTL for protein"
-L_NEW <- "New signal for known pQTL protein"; L_UND <- "Undetermined"
+L_REP <- "Previously reported"; L_FIRST <- "Protein without reported cis-pQTL"
+L_NEW <- "Protein with other reported cis-pQTL"; L_UND <- "Undetermined"
 CLS <- data.table(
   assoc_class = c("known", "A", "B", "A, detected in Western", "B, detected in Western", "unresolved", "C"),
   label = c(L_REP, L_FIRST, L_NEW, rep(L_UND, 4)))
