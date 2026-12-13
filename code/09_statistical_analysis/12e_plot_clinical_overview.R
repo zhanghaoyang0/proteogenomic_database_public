@@ -187,17 +187,18 @@ pb <- ggplot(bd, aes(median_s, yy)) +
   facet_grid(. ~ col, labeller = as_labeller(strip_lab)) +
   scale_y_continuous(breaks = a_brk, labels = NULL, limits = c(1.1, 11.5), expand = c(0, 0)) +
   scale_x_continuous(breaks = c(0, 2, 4), labels = function(x) sub("-", "−", x)) +
-  labs(x = "← Plasma stronger | CSF stronger →", y = NULL,
+  labs(x = "*s* = |*z*<sub>CSF</sub>| − |*z*<sub>plasma</sub>|<br>← Plasma stronger | CSF stronger →", y = NULL,
        title = "Fluid with the stronger clinical association") + base +
   theme(panel.grid.major.y = element_blank(), panel.grid.minor = element_blank(), axis.ticks.y = element_blank(),
         strip.background = element_blank(), strip.text.x = ggtext::element_markdown(size = 6, margin = margin(b = 1)),
+        axis.title.x = ggtext::element_markdown(lineheight = 1.3),
         panel.spacing.x = unit(4, "pt"), plot.title = TITLE_TH)
 pb <- font_layers(pb)
 bracket <- function(x1, x2, y, tick = .25, stem = .2)
   data.table(x = c(x1, x2, x1, (x1 + x2) / 2), xend = c(x1, x2, x2, (x1 + x2) / 2),
              y = c(y + tick, y + tick, y, y), yend = c(y, y, y, y - stem))
-br <- rbind(bracket(1.4, 3.6, 2.5), bracket(6.4, 8.6, 2.5), bracket(2.5, 7.5, 1.4))
-SCHEM_Y <- c(.4, 4.05)
+br <- rbind(bracket(1.4, 3.6, 2.5), bracket(6.4, 8.6, 2.5), bracket(2.5, 7.5, 1.1))
+SCHEM_Y <- c(.35, 4.05)
 sa <- ggplot() +
   annotate("text", x = c(2.5, 7.5), y = 3.75, label = c("Lead pQTL", "Joint clinical model"),
            size = TXT, colour = "grey20") +
@@ -205,31 +206,33 @@ sa <- ggplot() +
            label = c("'β'[CSF]", "'β'[plasma]", "'θ'[CSF]", "'θ'[plasma]"),
            colour = FLUID_COL[c("CSF", "Plasma", "CSF", "Plasma")]) +
   geom_segment(data = br, aes(x, y, xend = xend, yend = yend), linewidth = .3, colour = "grey40") +
-  annotate("text", x = c(2.5, 7.5), y = 2, parse = TRUE, size = TXT, colour = "grey20",
+  annotate("text", x = c(2.5, 7.5), y = 2.02, parse = TRUE, size = TXT, colour = "grey20",
            label = c("italic(G)", "'|'*italic(z)[italic(k)]*'|'")) +
-  annotate("text", x = 5, y = .85, label = "Spearman correlation across proteins", size = TXT,
+  annotate("text", x = c(2.5, 7.5), y = 1.6, label = c("genetic difference", "clinical difference"),
+           size = 5.5 / .pt, colour = "grey35") +
+  annotate("text", x = 5, y = .6, label = "Spearman correlation across proteins", size = TXT,
            colour = "grey20") +
   coord_cartesian(xlim = c(0, 10), ylim = SCHEM_Y, expand = FALSE) + theme_void()
 sa <- font_layers(sa)
-stg <- data.table(x = c(1, 3, 5), lab = c("A−T−", "A+T−", "A+T+"),
+stg <- data.table(x = c(3, 5, 7), lab = c("A−T−", "A+T−", "A+T+"),
                   fill = c("grey95", "grey88", "grey80"))
 ps <- ggplot() +
   geom_tile(data = stg, aes(x, 2.4, fill = fill), width = 1.2, height = .7, colour = NA) +
   scale_fill_identity() +
   geom_text(data = stg, aes(x, 2.4, label = lab), size = TXT, colour = "grey20") +
-  annotate("segment", x = c(1.65, 3.65), xend = c(2.35, 4.35), y = 2.4, yend = 2.4,
+  annotate("segment", x = c(3.65, 5.65), xend = c(4.35, 6.35), y = 2.4, yend = 2.4,
            colour = STAGE_COL[c("Early", "Late")],
            linewidth = .3, arrow = arrow(length = unit(3, "pt"), type = "closed")) +
-  annotate("text", x = c(2, 4), y = 3.05, label = c("Early", "Late"),
+  annotate("text", x = c(4, 6), y = 3.05, label = c("Early", "Late"),
            size = TXT, colour = STAGE_COL[c("Early", "Late")]) +
-  annotate("segment", x = c(2, 4, 2), xend = c(2, 4, 4), y = c(1.95, 1.95, 1.7),
+  annotate("segment", x = c(4, 6, 4), xend = c(4, 6, 6), y = c(1.95, 1.95, 1.7),
            yend = c(1.7, 1.7, 1.7), colour = STAGE_COL[["Core"]], linewidth = .3) +
-  annotate("text", x = 3, y = 1.3, label = "Core (both)", size = TXT, colour = STAGE_COL[["Core"]]) +
-  annotate("point", x = 7.2, y = c(2.7, 2.1), shape = 21, size = 1.2, stroke = .4,
-           colour = c("grey60", "grey30"), fill = c("grey60", "grey30")) +
-  annotate("text", x = 7.45, y = c(2.7, 2.1), hjust = 0, size = 5.5 / .pt, colour = "grey20",
-           label = c("Other proteins", "P < 0.05 vs. Other")) +
-  coord_cartesian(xlim = c(-1.5, 10.5), ylim = SCHEM_Y, expand = FALSE) + theme_void()
+  annotate("text", x = 5, y = 1.3, label = "Core (both)", size = TXT, colour = STAGE_COL[["Core"]]) +
+  annotate("point", x = 8.7, y = c(2.9, 2.4, 1.9), shape = 21, size = 1.2, stroke = .4,
+           colour = c("grey60", "grey30", "grey30"), fill = c("grey60", "grey30", "white")) +
+  annotate("text", x = 8.9, y = c(2.9, 2.4, 1.9), hjust = 0, size = 5.5 / .pt, colour = "grey20",
+           label = c("Other proteins", "P < 0.05 vs. Other", "P ≥ 0.05 vs. Other")) +
+  coord_cartesian(xlim = c(-1.5, 11.5), ylim = SCHEM_Y, expand = FALSE) + theme_void()
 ps <- font_layers(ps)
 
 theme_maps <- theme_pgd() + theme(plot.title = element_text(size = 7, face = "plain", hjust = .5,
@@ -319,9 +322,9 @@ sa <- sa + labs(tag = "a", title = "Correlation of genetic and clinical differen
 ps <- ps + labs(tag = "b", title = "Fluid with the stronger clinical association") +
   theme(plot.title = TITLE_TH)
 top <- free(sa) + free(ps) + pg + pb +
-  plot_layout(design = "AB\nCD", widths = c(.42, 1.27), heights = c(.32, 1))
+  plot_layout(design = "AB\nCD", widths = c(.42, 1.27), heights = c(.36, 1))
 save_fig(top & theme_pgd() & theme(plot.tag = element_text(size = 8, face = "bold")),
-         FIG_DIR, "12_clinical_differences", 100)
+         FIG_DIR, "12_clinical_differences", 96)
 cor_row_tag <- function(i, tag = NULL) {
   m <- lapply(cor_l[[i]], function(p) p + guides(fill = "none", linetype = "none"))
   if (!is.null(tag)) m[[1]] <- m[[1]] + labs(tag = tag) +

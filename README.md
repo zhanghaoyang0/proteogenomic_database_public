@@ -126,8 +126,8 @@ pipeline.
   scripts in `06_external_data`. All other steps run on summary-level results.
 - **Cluster.** Genome-wide steps were run as Slurm array jobs; the job wrappers are not
   included.
-- **Comments.** Some comments cite the authors' internal notes (`docs/*.md`) or review
-  numbers; these notes are not part of this repository.
+- **Comments.** Some comments cite the authors' internal notes (`docs/*.md`); these notes
+  are not part of this repository.
 
 ## Software
 

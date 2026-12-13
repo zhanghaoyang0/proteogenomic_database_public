@@ -75,7 +75,7 @@ NOVELTY_CLS_COL <- c(known = CLASS_COL[["present"]], detected = "#7B8FCB", unres
                      B = BRAIN_COL[["any"]], A = NOVEL_COL[["novel"]], C = "#E8B04B")
 NEW_SIGNAL_COL <- "#1B9E77"
 PROT_COL <- c(NPTX2 = "#7B3294", NCAM1 = "#1B7837")
-STAGE_COL <- c(Early = "#E9A17F", Core = "#CD6859", Late = "#B94B42")
+STAGE_COL <- c(Early = "#F4A582", Core = "#D6604D", Late = "#8E1B2B")
 VEP_COL <- c("Protein-altering" = "#b2182b", "Splice region" = "#e6550d", "5' UTR" = "#fdae6b",
              "3' UTR" = "#fdd0a2", "Synonymous" = "#969696", "Non-coding exon" = "#d9d9d9",
              "Up/downstream" = "#c6dbef", "Intronic" = "#6baed6", "Intergenic" = "#08519c")
