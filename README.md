@@ -73,7 +73,6 @@ outputs of the scripts listed.
 | Fig. 4 | Cross-fluid effects and regulatory context | [`03c_plot_annotation.R`](code/09_statistical_analysis/03c_plot_annotation.R) |
 | Fig. 5 | Protein–disease associations | [`05c_plot.R`](code/09_statistical_analysis/05c_plot.R) |
 | Fig. 6 | Genetic and clinical differences between CSF and plasma | [`12e_plot_clinical_overview.R`](code/09_statistical_analysis/12e_plot_clinical_overview.R) |
-| Fig. 7 | Representative proteins across fluids | [`12e_plot_clinical_overview.R`](code/09_statistical_analysis/12e_plot_clinical_overview.R) |
 | Supplementary Fig. 1 | Replication across cohorts, studies and amyloid status | [`09h_plot_novelty.R`](code/09_statistical_analysis/09h_plot_novelty.R) |
 | Supplementary Fig. 2 | Protein features | [`02_protein_features.R`](code/09_statistical_analysis/02_protein_features.R) |
 | Supplementary Fig. 3 | Cross-fluid effects of the *trans*-pQTL hotspots | [`14b_plot_trans_hotspot_effects.R`](code/09_statistical_analysis/14b_plot_trans_hotspot_effects.R) (data from [`14a_trans_hotspot_effects.R`](code/09_statistical_analysis/14a_trans_hotspot_effects.R)) |
