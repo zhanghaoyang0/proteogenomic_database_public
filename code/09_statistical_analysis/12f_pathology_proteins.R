@@ -16,7 +16,7 @@
 # median s, 95% percentile bootstrap CI (2,000 resamples of proteins), share with s > 0, and
 # each group against Other (Wilcoxon, two-sided; with BH FDR over the 24 comparisons)
 #   -> 12f_outcome_direction.csv.
-# Example proteins (Fig. 7): among the A/T-stage proteins, one per lead-signal group
+# Example proteins (Fig. 6c): among the A/T-stage proteins, one per lead-signal group
 # (divergent with the signal detected in CSF, divergent detected in plasma, shared), the one
 # with the largest |z| for cognitive decline (mPACC) or progression (AD-CI).
 # Writes output/12f_pathology_proteins.csv, 12f_tests.csv, 12f_outcome_tests.csv,

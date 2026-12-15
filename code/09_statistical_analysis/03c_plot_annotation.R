@@ -217,15 +217,15 @@ f4e <- reg$heat + theme_compact() +
         legend.text = element_text(size = 6), legend.key.size = unit(6, "pt"),
         legend.box.spacing = unit(3, "pt"))
 
-SCH_H <- 9; SCH_FS <- 6
-key4 <- data.table(y = c(7.5, 4.5, 1.5), lab = c("Both fluids", "Concordant", "Divergent"),
-                   def = c("Credible sets overlap", "Same direction, P < 0.05", "Effects differ, FDR < 0.05"),
+SCH_H <- 11; SCH_FS <- 6
+key4 <- data.table(y = c(9.5, 6.5, 3.5), lab = c("Both fluids", "Concordant", "Divergent"),
+                   def = c("Credible sets overlap", "Same direction, P < 0.05", "Effects differ (FDR < 0.05),\nno same-direction effect"),
                    col = scatter_col[c("Shared (both fluids)", "Concordant", "Divergent")])
 stopifnot(!anyNA(key4$col))
 f4s <- ggplot(key4) +
   geom_point(aes(1, y, colour = col), size = 1.4) +
   geom_text(aes(2.5, y, label = lab), hjust = 0, size = SCH_FS / .pt, colour = "grey20") +
-  geom_text(aes(17, y, label = def), hjust = 0, size = SCH_FS / .pt, colour = "grey20") +
+  geom_text(aes(17, y, label = def), hjust = 0, vjust = 1, nudge_y = 1, lineheight = .9, size = SCH_FS / .pt, colour = "grey20") +
   scale_colour_identity() +
   coord_cartesian(xlim = c(0, 46), ylim = c(0, SCH_H), expand = FALSE) +
   labs(tag = "a") + theme_void()

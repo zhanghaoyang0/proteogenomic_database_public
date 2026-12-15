@@ -10,12 +10,12 @@
 #         (12f_outcome_direction.csv)
 #   above a and b, schematics: what a correlates (G from the lead-pQTL effects, |z_k| from the
 #         joint clinical model; no causal arrows) and how b's stages are defined
-# Fig. 7, 12_clinical_examples.png: the three example proteins of 12f (pQTL detected
-#   in CSF, in plasma, in both) in columns, CSF and plasma within each: a, lead pQTL effect in
-#   each fluid (10a); b, baseline subcortical volume (coronal view, 8 of 32 regions; FDR < 0.05
-#   outlined); c, mPACC trajectories; d, progression
+#   c: the three example proteins of 12f (pQTL detected
+#   in CSF, in plasma, in both) in columns: c, lead-pQTL effect (10a), mPACC change and
+#   progression (single-fluid models, 11c) in CSF and plasma, estimates with 95% CI, above their baseline
+#   subcortical volume (coronal view, 8 of 32 regions; FDR < 0.05 outlined)
 #   12e_subcortical_regions.csv: all 32 subcortical regions of the three proteins (beta, SE,
-#         P, FDR as outlined in Fig. 7b), the Supplementary Table
+#         P, FDR as outlined in Fig. 6c), the Supplementary Table
 suppressPackageStartupMessages({
   library(data.table); library(ggplot2); library(patchwork)
   library(ggrepel); library(sf); library(ggseg)
@@ -27,8 +27,6 @@ FIG_DIR <- Sys.getenv("PGD_FIG_DIR", file.path(out_dir, "figures"))
 rd <- function(f) fread(file.path(out_dir, f))
 ba <- rd("11a_protein_brain_assoc.csv")
 ct <- rd("11c_protein_clinical_assoc.csv")
-tj <- rd("11c_protein_clinical_traj.csv")
-sv <- rd("11c_protein_clinical_surv.csv")[outcome == "AD-CI"]
 pt <- rd("12f_tests.csv")
 t12 <- rd("12b_tests.csv")
 ex <- rd("12f_examples.csv")
@@ -42,16 +40,12 @@ GROUP_LAB <- c(`Divergent, CSF signal` = "pQTL detected in CSF", `Divergent, pla
                Shared = "pQTL detected in both")
 stopifnot(all(ex$example_group %in% names(GROUP_LAB)))
 stopifnot(all(genes %in% sub("__.*", "", ba$snp)), all(genes %in% sub("__.*", "", ct$snp)))
-for (d in list(ba, ct, tj, sv)) {
+for (d in list(ba, ct)) {
   d[, gene := sub("__.*", "", snp)]
   d[, fluid := factor(fifelse(grepl("csf", snp, ignore.case = TRUE), "CSF", "Plasma"),
                       levels = c("CSF", "Plasma"))]
 }
-cols <- LEVEL_COL
-ter <- c(`0` = "Low", `1` = "Middle", `2` = "High")
-for (d in list(tj, sv)) d[, level := factor(ter[as.character(genotype)], levels = names(cols))]
 TXT <- 6 / .pt
-D_GAP <- 5
 PROT_GAP <- .07
 base <- theme_bw(base_size = 7) + theme(panel.grid.minor = element_blank(),
   strip.background = element_blank(), strip.text = element_text(size = 7),
@@ -60,51 +54,9 @@ base <- theme_bw(base_size = 7) + theme(panel.grid.minor = element_blank(),
   plot.title = element_text(size = 7, face = "plain", hjust = .5), legend.position = "bottom",
   plot.tag = element_text(size = 8, face = "bold"))
 
-mpacc_lim <- tj[gene %in% genes & years <= 5, range(c(fit - 1.96 * se, fit + 1.96 * se))]
-surv_floor <- floor(sv[gene %in% genes, min(surv)] * 10) / 10
-curve <- function(g, progression = FALSE, show_y = TRUE) {
-  if (progression) {
-    d <- sv[gene == g]
-    lab <- ct[gene == g & model == "Cox AD-CI, CU" & term == "g",
-      .(fluid, l1 = sprintf('HR=="%.2f"', est))]
-    p <- ggplot(d, aes(years, surv, colour = level, fill = level)) +
-      geom_ribbon(aes(ymin = lower, ymax = upper), alpha = .13, colour = NA) +
-      geom_step(linewidth = .45) + coord_cartesian(xlim = c(0,6), ylim = c(surv_floor, 1)) +
-      labs(y = "Free of Aβ+\nMCI or dementia")
-  } else {
-    d <- tj[gene == g]
-    lab <- ct[gene == g & model == "mPACC, CU" & term == "years:g",
-      .(fluid, l1 = sprintf('"\u03b2"[int]=="%s"', sub("-", "\u2212", sprintf("%.3f", est))))]
-    p <- ggplot(d, aes(years, fit, colour = level, fill = level)) +
-      geom_ribbon(aes(ymin = fit - 1.96*se, ymax = fit + 1.96*se), alpha = .15, colour = NA) +
-      geom_line(linewidth = .45) + coord_cartesian(xlim = c(0,6), ylim = mpacc_lim) + labs(y = "mPACC")
-  }
-  stopifnot(nrow(lab) == 2, uniqueN(d$fluid) == 2)
-  yl <- if (progression) c(surv_floor, 1) else mpacc_lim
-  lab[, `:=`(x = 0, y1 = yl[1] - .035 * diff(yl))]
-  p <- p +
-    geom_text(data = lab, aes(x, y1, label = l1), parse = TRUE, hjust = 0, vjust = 0,
-              size = 5.5 / .pt, colour = "grey20", inherit.aes = FALSE) +
-    facet_wrap(~ fluid, nrow = 1, axes = "all", axis.labels = "margins") +
-    scale_colour_manual(values = cols, name = "Protein level") +
-    scale_fill_manual(values = cols, guide = "none") +
-    labs(x = "Years from baseline") + base +
-    theme(panel.spacing.x = unit(D_GAP, "pt"))
-  p <- p + scale_x_continuous(breaks = RISK_T, expand = expansion(add = RISK_PAD))
-  p <- p + theme(strip.text.x = element_blank(), strip.background = element_blank(),
-                 panel.border = element_blank(), axis.line = element_line(colour = "grey30", linewidth = .3),
-                 panel.grid.major.x = element_blank(),
-                 panel.grid.major.y = element_line(colour = "grey93", linewidth = .25),
-                 axis.title.y = element_text(vjust = .5))
-  p <- p + theme(plot.margin = if (progression) margin(1, 5.5, 0, 5.5) else margin(5.5, 5.5, 1, 5.5))
-  if (!progression) p <- p + theme(axis.text.x = element_blank(), axis.title.x = element_blank())
-  if (!show_y) p <- p + theme(axis.title.y = element_blank(), axis.text.y = element_blank(),
-                              axis.ticks.y = element_blank())
-  font_layers(p)
-}
 FLUID_X <- c(.245, .755)
 header <- function(g, fluids = TRUE) {
-  y <- if (fluids) c(.88, .64, .45) else c(.8, .38, .04)
+  y <- if (fluids) c(.88, .64, .45) else c(.86, .42, .04)
   p <- ggplot() +
     annotate("text", x = .5, y = y[1], label = g, size = 7 / .pt, fontface = "bold") +
     annotate("text", x = .5, y = y[2], label = GROUP_LAB[[ex[gene == g, example_group]]], size = 6 / .pt,
@@ -113,7 +65,6 @@ header <- function(g, fluids = TRUE) {
   if (fluids) p <- p + annotate("text", x = FLUID_X, y = .18, label = c("CSF", "Plasma"), size = 7 / .pt)
   font_layers(p + coord_cartesian(xlim = c(0, 1), ylim = c(0, 1), expand = FALSE, clip = "off") + theme_void())
 }
-RISK_T <- c(0, 2, 4, 6); RISK_PAD <- .5
 TITLE_TH <- element_text(size = 6, face = "plain", hjust = .5, margin = margin(b = 1))
 OUT_LAB <- c(HV = "Hippocampal volume", LV = "Lateral ventricle volume", ct_adsign_surfwt_lr = "AD-signature thickness",
              mPACC = "mPACC", `AD-CI` = "Aβ+ MCI or dementia")
@@ -278,30 +229,40 @@ fwrite(hm[, .(gene, fluid, region = structure, freesurfer_region = region, n, st
               p, fdr)], file.path(out_dir, "12e_subcortical_regions.csv"))
 pq <- rbind(fh[, .(gene, fluid = "CSF", beta = beta_csf, se = se_csf)],
             fh[, .(gene, fluid = "Plasma", beta = beta_plasma, se = se_plasma)])
-pq[, fluid := factor(fluid, levels = c("CSF", "Plasma"))]
-pq_lim <- pq[, range(c(0, beta - 1.96 * se, beta + 1.96 * se))]
-pqtl_row <- function(g, show_y = TRUE) {
-  v <- fh[gene == g]
-  p <- ggplot(pq[gene == g], aes(fluid, beta, colour = fluid)) +
-    geom_hline(yintercept = 0, linewidth = .3, colour = "grey50") +
-    geom_pointrange(aes(ymin = beta - 1.96 * se, ymax = beta + 1.96 * se), size = .25, linewidth = .4) +
-    scale_colour_manual(values = FLUID_COL, guide = "none") +
-    coord_flip(ylim = pq_lim) + scale_x_discrete(limits = c("Plasma", "CSF")) +
-    labs(x = NULL, y = "pQTL \u03b2", title = sprintf("%s-%s", v$snp, v$ea)) + base +
+cl <- ct[gene %in% genes & ((model == "mPACC, CU" & term == "years:g") | (model == "Cox AD-CI, CU" & term == "g"))]
+stopifnot(nrow(cl) == 12, !anyDuplicated(cl[, .(gene, fluid, model)]))
+cl[, measure := fifelse(model == "Cox AD-CI, CU", "hr", "mpacc")]
+cl[, `:=`(lo = fifelse(measure == "hr", est * exp(-1.96 * se), est - 1.96 * se),
+          hi = fifelse(measure == "hr", est * exp(1.96 * se), est + 1.96 * se))]
+fr <- rbind(pq[, .(gene, fluid, measure = "pqtl", est = beta, lo = beta - 1.96 * se, hi = beta + 1.96 * se)],
+            cl[, .(gene, fluid = as.character(fluid), measure, est, lo, hi)])
+fr[, fluid := factor(fluid, levels = c("CSF", "Plasma"))]
+stopifnot(nrow(fr) == 18, !anyNA(fr))
+REF <- c(pqtl = 0, mpacc = 0, hr = 1)
+X_LAB <- c(pqtl = "pQTL\n(\u03b2)", mpacc = "mPACC change\n(\u03b2)", hr = "Progression\n(HR)")
+forest <- function(g, m, show_y = TRUE) {
+  d <- fr[gene == g & measure == m]
+  lim <- fr[measure == m, range(c(REF[[m]], lo, hi))]
+  ttl <- if (m == "pqtl") fh[gene == g, sprintf("%s-%s", snp, ea)] else NULL
+  p <- ggplot(d, aes(est, fluid, colour = fluid)) +
+    geom_vline(xintercept = REF[[m]], linewidth = .3, colour = "grey60", linetype = "dashed") +
+    geom_pointrange(aes(xmin = lo, xmax = hi), size = .25, linewidth = .4) +
+    scale_colour_manual(values = FLUID_COL, guide = "none") + scale_y_discrete(limits = c("Plasma", "CSF")) +
+    labs(x = X_LAB[[m]], y = NULL, title = ttl) + base +
     theme(plot.title = element_text(size = 6, margin = margin(b = 1)), axis.title.x = element_text(size = 6),
+          axis.text = element_text(size = 5.5),
           panel.border = element_blank(), axis.line = element_line(colour = "grey30", linewidth = .3),
-          panel.grid.major.y = element_blank(),
-          panel.grid.major.x = element_line(colour = "grey93", linewidth = .25))
+          panel.grid.major = element_blank(),
+          plot.margin = margin(2, 4, 2, 2))
+  p <- if (m == "hr") p + scale_x_log10(limits = lim, breaks = c(.5, 1, 2, 5, 10), labels = c("0.5", "1", "2", "5", "10")) else
+    p + scale_x_continuous(limits = lim, breaks = if (m == "pqtl") c(-.3, 0, .3) else c(-.1, 0))
   if (!show_y) p <- p + theme(axis.text.y = element_blank(), axis.ticks.y = element_blank())
   font_layers(p)
 }
-MAP_GAP <- .05
-ROW_TTL_MM <- 15
-cor_row2 <- function(i) {
-  m <- lapply(cor_l[[i]], function(p) p + guides(fill = "none", linetype = "none"))
-  if (i == 1) m[[1]] <- m[[1]] + annotation_custom(grid::textGrob("Baseline subcortical volume", rot = 90,
-    x = unit(0, "npc") - unit(ROW_TTL_MM, "mm"), gp = grid::gpar(fontsize = 7, fontfamily = FIG_FAMILY)))
-  wrap_plots(m[[1]], plot_spacer(), m[[2]], nrow = 1, widths = c(1, MAP_GAP, 1))
+forest_row <- function(i, tag = NULL) {
+  ps <- lapply(c("pqtl", "mpacc", "hr"), function(m) forest(genes[i], m, show_y = i == 1 && m == "pqtl"))
+  if (!is.null(tag)) ps[[1]] <- ps[[1]] + labs(tag = tag)
+  wrap_plots(ps, nrow = 1, widths = c(1, 1, 1.2))
 }
 pg <- pg + labs(title = NULL) + theme(plot.margin = margin(5.5, 10, 5.5, 0))
 pb <- pb + labs(title = NULL)
@@ -311,8 +272,9 @@ ps <- ps + labs(tag = "b", title = "Clinical association differences by patholog
   theme(plot.title = TITLE_TH)
 top <- free(sa) + free(ps) + pg + pb +
   plot_layout(design = "A#B\nC#D", widths = c(.5, .06, 1.13), heights = c(.344, 1))
-save_fig(top & theme_pgd() & theme(plot.tag = element_text(size = 8, face = "bold")),
-         FIG_DIR, "12_clinical_differences", 96)
+top <- top & theme_pgd() & theme(plot.tag = element_text(size = 8, face = "bold"))
+MAP_GAP <- .05
+ROW_TTL_MM <- 15
 cor_row_tag <- function(i, tag = NULL) {
   m <- lapply(cor_l[[i]], function(p) p + guides(fill = "none", linetype = "none"))
   if (!is.null(tag)) m[[1]] <- m[[1]] + labs(tag = tag) +
@@ -324,19 +286,10 @@ cor_row_tag <- function(i, tag = NULL) {
 LEFT_ROOM <- theme(axis.title.y = element_text(angle = 0, colour = NA, size = 7, margin = margin(r = 2.8)))
 examples <- list(header(genes[1], FALSE) + labs(y = "At risk (all)") + LEFT_ROOM,
                  header(genes[2], FALSE), header(genes[3], FALSE),
-                 pqtl_row(genes[1]) + labs(tag = "a"), pqtl_row(genes[2], FALSE), pqtl_row(genes[3], FALSE),
-                 cor_row_tag(1, "b"), cor_row_tag(2), cor_row_tag(3), wrap_elements(full = cor_key),
-                 curve(genes[1]) + labs(tag = "c"), curve(genes[2], show_y = FALSE), curve(genes[3], show_y = FALSE),
-                 curve(genes[1], progression = TRUE) + labs(tag = "d"),
-                 curve(genes[2], progression = TRUE, show_y = FALSE),
-                 curve(genes[3], progression = TRUE, show_y = FALSE),
-                 NULL)
-examples <- Filter(Negate(is.null), examples)
-fig7 <- wrap_plots(examples, design = "A#B#C\nD#E#F\nG#H#I\nJJJJJ\nK#L#M\nN#O#P",
-                   widths = c(1, PROT_GAP, 1, PROT_GAP, 1),
-                   heights = c(.2, .36, .61, .08, .525, .46),
-                   guides = "collect", axis_titles = "collect") &
-  theme(legend.position = "bottom", legend.justification = "right", legend.box.spacing = unit(0, "pt"),
-        legend.margin = margin(t = -7, r = 0, b = 0, l = 0),
-        plot.tag = element_text(size = 8, face = "bold"))
-save_fig(fig7 & theme_pgd(), FIG_DIR, "12_clinical_examples", 118)
+                 forest_row(1, "c"), forest_row(2), forest_row(3),
+                 cor_row_tag(1), cor_row_tag(2), cor_row_tag(3), wrap_elements(full = cor_key))
+fig7 <- wrap_plots(examples, design = "A#B#C\nD#E#F\nG#H#I\nJJJJJ",
+                   widths = c(1, PROT_GAP, 1, PROT_GAP, 1), heights = c(.19, .29, .61, .08)) &
+  theme_pgd() & theme(plot.tag = element_text(size = 8, face = "bold"))
+save_fig(wrap_elements(full = top) / wrap_elements(full = fig7) + plot_layout(heights = c(96, 68)),
+         FIG_DIR, "12_clinical_differences", 164)
