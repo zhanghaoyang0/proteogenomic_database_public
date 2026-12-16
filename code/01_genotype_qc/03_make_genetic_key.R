@@ -24,7 +24,8 @@ library(readxl)
 
 genome_dir <- path.expand(Sys.getenv("BF_ROOT", "~/db/secure_data/bf"))
 pheno_clean_dir <- file.path(genome_dir, "pheno/clean")
-dir.create(pheno_clean_dir, showWarnings = FALSE, recursive = TRUE)
+key_out_dir <- path.expand(Sys.getenv("KEY_OUT_DIR", pheno_clean_dir))
+dir.create(key_out_dir, showWarnings = FALSE, recursive = TRUE)
 MIN_IMPUTED_OVERLAP <- 0.9
 
 clean_key_id <- function(x) {
@@ -43,12 +44,8 @@ zstrip <- function(x) sub("^0+(?=.)", "", x, perl = TRUE)
 
 skey <- function(x) sub("^MLDSMIX", "MLDSMI", toupper(gsub("[-_[:space:]]", "", x)))
 
-pheno_main <- file.path(genome_dir, "pheno/raw/haoyang__20260227_112046_PET/haoyang__20260227_112046_x.csv")
-pheno_ids <- file.path(genome_dir, "pheno/clean/haoyang__20260227_112046_PET_ids.csv")
-for (f in c(pheno_main, pheno_ids)) if (!file.exists(f)) stop("missing ", f)
-if (file.mtime(pheno_main) > file.mtime(pheno_ids)) {
-  stop(pheno_ids, " is older than the PET export -- rerun code/01_genotype_qc/02_extract_sample_ids.py")
-}
+pheno_ids <- file.path(genome_dir, "pheno/clean/bf_pheno_ids.csv")
+if (!file.exists(pheno_ids)) stop("missing ", pheno_ids, " -- run code/01_genotype_qc/02_extract_sample_ids.py")
 SAMPLE_ID_COLS <- c("OBARCODE", "blood_sample_id")
 pet <- fread(pheno_ids, select = c("sid", "aid", SAMPLE_ID_COLS), colClasses = "character")
 if (!all(c("sid", "aid", SAMPLE_ID_COLS) %in% names(pet))) {
@@ -198,7 +195,7 @@ build_key("BF1",
           sid_rx       = "Clinical_ID|^sid",
           raw_samples  = file.path(genome_dir, "array/bf1/raw/BioFINDER1RAWDATA/GSP_2018-054-biofinder.fam"),
           imputed_psam = file.path(genome_dir, "array/bf1/for_impute/bf1_hg19.psam"),
-          out          = file.path(pheno_clean_dir, "bf1_sid_iid.csv"),
+          out          = file.path(key_out_dir, "bf1_sid_iid.csv"),
           flagged      = file.path(genome_dir, "docs/error_sample_bf1.txt"))
 
 build_key("BF2",
@@ -206,7 +203,7 @@ build_key("BF2",
           sid_rx       = "^sid",
           raw_samples  = file.path(genome_dir, "array/bf2/raw/UB-2844_240229_PLINK_PCF_PLUS/1_BF-2_Genetic_Data.fam"),
           imputed_psam = file.path(genome_dir, "array/bf2/imputed_qc/bf2_hg19_minimalqc.psam"),
-          out          = file.path(pheno_clean_dir, "bf2_sid_iid.csv"),
+          out          = file.path(key_out_dir, "bf2_sid_iid.csv"),
           flagged      = file.path(genome_dir, "docs/error_sample_bf2.txt"))
 
 message("\n✓ Complete: bf1_sid_iid.csv and bf2_sid_iid.csv generated")

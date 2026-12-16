@@ -1,10 +1,10 @@
 # Individual-level BF2 outcomes shared by code/09_statistical_analysis/local/11a, 11c and 12, so the three use
 # the same MRI and clinical definitions (Lu et al.'s rs5848 manuscript, BF2 part).
-# Individual-level data only; source after lib/local_data.R (PET_X, norm_id, parse_date). Nothing here is
+# Individual-level data only; source after lib/local_data.R (bf_read_pheno, norm_id, parse_date). Nothing here is
 # written to disk.
 
 load_mri_cu <- function() {
-  hdr <- names(fread(PET_X, nrows = 0))
+  hdr <- bf_pheno_columns()
   SUB <- c("Lateral_Ventricle", "Inf_Lat_Vent", "Thalamus_Proper", "Caudate", "Putamen",
            "Pallidum", "Hippocampus", "Amygdala", "Accumbens_area", "VentralDC")
   SUB <- c(SUB, "Cerebellum_Cortex", "Cerebellum_White_Matter")
@@ -17,11 +17,9 @@ load_mri_cu <- function() {
   message("thickness composites: ", if (length(comp_cols)) paste(comp_cols, collapse = ", ") else "none found")
   need <- c("sid", "Study", "excluded", "cognitive_status_baseline_variable", "apoe_genotype_baseline_variable",
             "proc_mri_date", "icv_mm3", sub_cols, gv_cols, ct_cols, comp_cols)
-  miss <- setdiff(need, hdr)
-  if (length(miss)) stop("PET export is missing: ", paste(head(miss, 10), collapse = ", "))
   if (length(gv_cols) != 68 || length(ct_cols) != 68) stop("expected 68 Desikan regions per measure")
 
-  mri <- fread(PET_X, select = need, colClasses = list(character = c("sid", "proc_mri_date")), showProgress = FALSE)
+  mri <- bf_read_pheno(need, as_str = "proc_mri_date")[, need, with = FALSE]
   mri[, sid := norm_id(sid)]
   mri <- mri[Study == "BF2" & !excluded %in% 1]
   cu_sid <- unique(mri[trimws(cognitive_status_baseline_variable) %in% c("Normal", "SCD"), sid])
@@ -64,10 +62,7 @@ load_clinical <- function() {
             mci_last = "last_visit_date_MCI_nonconverted_baseline_variable",
             dem_dich = "converted_dementia_dich_baseline_variable", dem_date = "converted_dementia_date_baseline_variable",
             dem_last = "last_visit_date_dementia_nonconverted_baseline_variable")
-  hdr <- names(fread(PET_X, nrows = 0))
-  miss <- setdiff(COLS, hdr)
-  if (length(miss)) stop("PET export is missing: ", paste(miss, collapse = ", "))
-  cl <- fread(PET_X, select = unname(COLS), colClasses = "character", showProgress = FALSE)
+  cl <- bf_read_pheno(unname(COLS), as_str = TRUE)[, unname(COLS), with = FALSE]
   setnames(cl, unname(COLS), names(COLS))
   cl[, sid := norm_id(sid)]
   cl <- cl[Study == "BF2" & !excluded %in% "1"]

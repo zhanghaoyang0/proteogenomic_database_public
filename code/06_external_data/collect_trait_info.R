@@ -382,52 +382,16 @@ if (any(!is_bf_protein))
 msg("n_lead_snp summary: min=", min(tab$n_lead_snp, na.rm = TRUE), " max=", max(tab$n_lead_snp, na.rm = TRUE),
     " median=", median(tab$n_lead_snp, na.rm = TRUE), " NA (BF1 protein)=", sum(is.na(tab$n_lead_snp)))
 
-msg("reading N: bf from lookup, Other=max variant N, finngen=constant N ...")
-bf_protein_n <- fread(file.path(BF_N_INFO_DIR, "bf_protein/ensg/assay_ensg.csv"),
-                      select = c("cohort", "protein_assay", "N"))
-bf_protein_n <- unique(bf_protein_n, by = c("cohort", "protein_assay"))
-
-GWAS_COHORTS     <- c("bf1", "bf2")
-NON_GWAS_COHORTS <- c("bf1_bf2_olink_ht")
-extra_cohorts <- setdiff(unique(bf_protein_n$cohort), c(GWAS_COHORTS, NON_GWAS_COHORTS))
-if (length(extra_cohorts)) {
-  stop("assay_ensg.csv has unexpected cohort(s): ", paste(extra_cohorts, collapse = ", "),
-       " -- add to GWAS_COHORTS if it has GWAS, or to NON_GWAS_COHORTS if not. ",
-       "The fifelse below is binary and would silently label it BioFINDER2.")
-}
-n_dropped <- nrow(bf_protein_n[!cohort %in% GWAS_COHORTS])
-if (n_dropped) msg("dropping ", n_dropped, " assay_ensg rows from non-GWAS cohort(s): ",
-                   paste(intersect(unique(bf_protein_n$cohort), NON_GWAS_COHORTS), collapse = ", "))
-bf_protein_n <- bf_protein_n[cohort %in% GWAS_COHORTS]
-
-bf_var_n     <- fread(file.path(BF_N_INFO_DIR, "bf_pheno/bf_var_n.csv"))
-bf_n_lut <- rbindlist(list(
-  bf_protein_n[, .(source = fifelse(cohort == "bf1", "BioFINDER1", "BioFINDER2"), raw_trait_id = protein_assay, N = as.integer(N))],
-  bf_var_n[,     .(source = fifelse(source == "bf1", "BioFINDER1", "BioFINDER2"), raw_trait_id = var, N = as.integer(n))]
-))
-tab <- merge(tab, bf_n_lut, by = c("source", "raw_trait_id"), all.x = TRUE)
-
-if (anyDuplicated(tab$trait_id)) {
-  dup_ids <- unique(tab$trait_id[duplicated(tab$trait_id)])
-  stop("trait_id is not unique after the N merge: ", length(dup_ids), " duplicated id(s), e.g. ",
-       paste(utils::head(dup_ids, 3), collapse = ", "),
-       ". Check for another cohort or source collapsing onto an existing key.")
-}
-
-is_bf <- tab$source %in% c("BioFINDER1", "BioFINDER2")
-n_bf_miss <- sum(is_bf & is.na(tab$N))
-if (n_bf_miss) msg("bf lookup miss for ", n_bf_miss, " traits; will read N from gwas file")
-
-need_n_idx <- which(!is_bf | is.na(tab$N))
-msg("reading N from gwas file for ", length(need_n_idx), " traits (non-bf + bf with no lookup) ...")
-gp <- tab$gwas_path
-for (i in need_n_idx) {
-  tab$N[i] <- if (tab$source[i] == "Other") {
-    max_n_from_gwas(gp[i])
+msg("reading N from the clean files: Other = max variant N, the rest = first variant ...")
+n <- integer(nrow(tab))
+for (i in seq_len(nrow(tab))) {
+  n[i] <- if (tab$source[i] == "Other") {
+    max_n_from_gwas(tab$gwas_path[i])
   } else {
-    first_n_from_gwas(gp[i])
+    first_n_from_gwas(tab$gwas_path[i])
   }
 }
+tab[, N := n]
 na_n <- sum(is.na(tab$N))
 if (na_n) msg("warning: N is NA for ", na_n, " traits")
 tab[source %in% c("BioFINDER1", "BioFINDER2") & clump_type == "protein",

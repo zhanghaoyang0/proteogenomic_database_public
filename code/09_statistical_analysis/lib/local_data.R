@@ -12,9 +12,8 @@ source("code/09_statistical_analysis/lib/cs_signals.R")
 SECURE <- path.expand("~/db/secure_data")
 if (!dir.exists(SECURE)) stop("no ", SECURE, " -- code/09_statistical_analysis/local/ runs on the machine with the individual-level data")
 
-PET_DIR    <- file.path(SECURE, "bf/pheno/raw/haoyang__20260227_112046_PET")
-PET_X      <- file.path(PET_DIR, "haoyang__20260227_112046_x.csv")
-TAU_QC     <- file.path(PET_DIR, "v2_tauPET_QC_for_database_June2023.xlsx")
+source("code/lib/bf_pheno.R")
+TAU_QC     <- file.path(bf_pheno_export_dir("tauPET"), "v2_tauPET_QC_for_database_June2023.xlsx")
 SID_IID    <- file.path(SECURE, "bf/pheno/clean/bf2_sid_iid.csv")
 PROT_DIR   <- file.path(SECURE, "bf/array/gwas_input/protein")
 COVAR_OF   <- function(cohort) file.path(PROT_DIR, paste0(cohort, "_covar.phe"))
@@ -23,7 +22,7 @@ COVAR      <- COVAR_OF("bf2")
 PFILE      <- PFILE_OF("bf2")
 WORK_DIR   <- file.path(SECURE, "projects/proteogenomic_database")
 
-for (f in c(PET_X, TAU_QC, SID_IID, COVAR, paste0(PFILE, ".pgen")))
+for (f in c(TAU_QC, SID_IID, COVAR, paste0(PFILE, ".pgen")))
   if (!file.exists(f)) stop("missing input: ", f)
 dir.create(WORK_DIR, recursive = TRUE, showWarnings = FALSE)
 
@@ -58,11 +57,7 @@ PET_COLS <- c(
 )
 
 load_pheno <- function() {
-  hdr <- names(fread(PET_X, nrows = 0))
-  miss <- setdiff(PET_COLS, hdr)
-  if (length(miss)) stop("PET export is missing: ", paste(miss, collapse = ", "))
-  pet <- fread(PET_X, select = unname(PET_COLS), colClasses = list(character = "sid"),
-               showProgress = FALSE)
+  pet <- bf_read_pheno(unname(PET_COLS))[, unname(PET_COLS), with = FALSE]
   setnames(pet, unname(PET_COLS), names(PET_COLS))
   pet[, sid := norm_id(sid)]
   if (!"BF2" %in% pet$Study) stop("no Study == 'BF2' rows -- label renamed?")

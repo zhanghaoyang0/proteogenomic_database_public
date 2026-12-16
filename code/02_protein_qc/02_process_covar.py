@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 Process covariates for PLINK: age, sex, PCs, mean_protein.
-All proteins are baseline (Visit==0) only, so age/sex come from the PET export
-(a superset of the main export) at Visit==0
+All proteins are baseline (Visit==0) only, so age/sex come from the phenotype
+domain exports (code/02_protein_qc/utils/bf_pheno.py) at Visit==0
 and no per-protein measurement-visit column is emitted.
 """
 import sys
@@ -17,6 +17,7 @@ if code_dir not in sys.path:
 
 print("Starting 02_process_covar.py...")
 print("Importing utility functions...")
+from utils.bf_pheno import read_pheno
 from utils.process_data import (
     norm_id,
     format_covariates_for_plink,
@@ -59,8 +60,7 @@ print("\n" + "="*60)
 print("Loading covariates...")
 print("="*60)
 
-df_main = pd.read_csv(expanduser("~/db/secure_data/bf/pheno/raw/haoyang__20260227_112046_PET/haoyang__20260227_112046_x.csv"),
-                      low_memory=False, usecols=['sid', 'Visit', 'age', 'gender_baseline_variable'])
+df_main = read_pheno(['age', 'gender_baseline_variable'])
 print(f"Loaded df_main: {df_main.shape[0]} rows")
 
 df_covar_main = df_main[['sid', 'Visit', 'age', 'gender_baseline_variable']].copy()

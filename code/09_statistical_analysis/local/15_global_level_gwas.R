@@ -72,13 +72,11 @@ cov[, csf_global := NA_real_]
 cov[ok, csf_global := rowMeans(scale(m[ok, ]))]
 cov[, plasma_global := get(PLASMA_COL)]
 
-if (!QALB_COL %in% names(fread(PET_X, nrows = 0))) stop(PET_X, " has no column ", QALB_COL)
-q <- fread(PET_X, select = c("sid", "Study", "Visit", "excluded", QALB_COL),
-           colClasses = list(character = "sid"), showProgress = FALSE)
+q <- bf_read_pheno(c("excluded", QALB_COL))
 setnames(q, QALB_COL, "qalb")
 q[, sid := norm_id(sid)]
 q <- q[Study == "BF2" & !excluded %in% 1 & as.numeric(Visit) == 0]
-if (anyDuplicated(q$sid)) stop("several BF2 baseline rows per sid in ", PET_X)
+if (anyDuplicated(q$sid)) stop("several BF2 baseline rows per sid")
 q[, qalb := suppressWarnings(as.numeric(qalb))]
 q <- q[qalb > 0]
 map <- fread(SID_IID, colClasses = "character")[, .(sid = norm_id(sid), iid_n = norm_iid(IID))]

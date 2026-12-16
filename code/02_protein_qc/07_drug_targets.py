@@ -21,8 +21,10 @@ drug_targets.tsv.gz columns:
                      clinical_target.maxClinicalStage for THIS drug-target pair;
                      empty when Open Targets has no clinical record for the pair
     stage_label      display text for max_stage ("Not available" when empty)
-    indications      clinical_target diseaseFromSource names for the pair,
-                     sorted unique, "; "-joined
+    indications      Open Targets disease names (disease index) of the pair's
+                     clinical_target diseaseIds, sorted unique, "; "-joined.
+                     A record with no diseaseId is dropped: its diseaseFromSource
+                     is registry free text (trial titles, populations, doses).
 
 max_stage is deliberately never filled from drug_molecule.maximumClinicalStage:
 that is the drug's stage across all its targets, so a drug approved through
@@ -30,8 +32,6 @@ target A would make target B look approved.
 """
 
 from __future__ import annotations
-import html
-import re
 import sys
 from pathlib import Path
 
@@ -85,12 +85,6 @@ def join_all(values: pd.Series) -> str:
     return "; ".join(sorted({v.strip() for v in values.dropna() if v.strip()}))
 
 
-def clean_disease(x: str) -> str:
-    x = html.unescape(x).lower()
-    x = re.sub(r"\s*[’´`]\s*", "'", x)
-    return re.sub(r"\s+", " ", x).strip()
-
-
 genes = pd.read_csv(GENE_INFO, usecols=["ensembl_gene_id", "gene_symbol", "n_bf_assay"])
 genes = genes[genes["n_bf_assay"] > 0][["ensembl_gene_id", "gene_symbol"]]
 assert_unique(genes, ["ensembl_gene_id"], "gene_info")
@@ -109,13 +103,23 @@ if pairs.empty:
     die("no ChEMBL mechanism targets a BioFINDER gene")
 
 ct = read("clinical_target", ["drugId", "targetId", "diseases", "maxClinicalStage"])
+dis = read("disease", ["id", "name"])
+assert_unique(dis, ["id"], "disease")
+DISEASE_NAME = dict(zip(dis["id"], dis["name"]))
 unmapped = set(ct["maxClinicalStage"].dropna()) - set(STAGES)
 if unmapped:
     die(f"clinical_target has unmapped stage codes {sorted(unmapped)}; add them to STAGES")
 ct["max_stage"] = ct["maxClinicalStage"].map(lambda s: STAGES[s][0] if s in STAGES else None)
 ct["max_stage"] = pd.to_numeric(ct["max_stage"])
+ct_ids = {x["diseaseId"] for d in ct["diseases"].dropna() for x in d if x and x.get("diseaseId")}
+missing = ct_ids - set(DISEASE_NAME)
+if missing:
+    die(f"{len(missing)} clinical_target diseaseIds are not in the disease index, e.g. {sorted(missing)[:5]}")
+clash = sorted(i for i in ct_ids if "; " in DISEASE_NAME[i])
+if clash:
+    die(f"disease names used by clinical_target contain '; ', the indications separator: {clash[:5]}")
 ct["disease"] = ct["diseases"].map(
-    lambda d: [clean_disease(x["diseaseFromSource"]) for x in d if x and x.get("diseaseFromSource")] if d is not None else [])
+    lambda d: [DISEASE_NAME[x["diseaseId"]] for x in d if x and x.get("diseaseId")] if d is not None else [])
 ct = ct.rename(columns={"targetId": "ensembl_gene_id", "drugId": "drug_id"})
 ct_stage = ct.groupby(["ensembl_gene_id", "drug_id"], as_index=False)["max_stage"].max()
 ct_ind = (ct.explode("disease").groupby(["ensembl_gene_id", "drug_id"], as_index=False)
@@ -158,6 +162,7 @@ rows = [
     ("pct_biofinder_genes_with_drugs", round(100 * n_with / n_genes, 1)),
     ("n_unique_drugs", out["drug_id"].nunique()),
     ("n_drug_target_pairs", len(out)),
+    ("n_drug_target_pairs_with_indications", int((out["indications"] != "").sum())),
 ]
 order = [label for _, label in sorted(STAGES.values(), key=lambda x: -1 if x[0] is None else x[0],
                                       reverse=True)]

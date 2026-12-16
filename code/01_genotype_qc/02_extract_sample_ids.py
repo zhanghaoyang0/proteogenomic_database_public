@@ -1,30 +1,37 @@
 #!/usr/bin/env python3
-"""Extract the identity columns of a BF phenotype export into a small table.
+"""Extract the identity columns of the BF phenotype exports into a small table.
 
-Writes ~/db/secure_data/bf/pheno/clean/<export_dir_name>_ids.csv: one row per
-export row (sid x Visit), only the id, study, visit, age/sex/APOE and main date
-columns (ID_COLS). ID and sample-identity checks (sid aliases, sample ids,
-WGS/array keys) read this instead of the 1.5 GB export. Regenerable; rerun when
-a new export arrives or the export is corrected.
+Writes ~/db/secure_data/bf/pheno/clean/bf_pheno_ids.csv: one row per Study x sid
+x Visit, only the id, study, visit, age/sex/APOE and main date columns (ID_COLS),
+read from the domain exports through code/02_protein_qc/utils/bf_pheno.py (as text, so sample
+ids keep their exact form). ID and sample-identity checks (sid aliases, sample ids,
+WGS/array keys) read this instead of the exports. Regenerable; rerun when an
+export is added or replaced (utils/bf_pheno.py EXPORTS).
+
+Rows without Study, sid or Visit are not in it (read_pheno leaves them out); they carry
+no linking id, only uid, data_index, subject_id and imaging dates.
 
 The log carries counts only: rows, sids, filled cells per column, and for the
 cross-person ids (aid, mid, subject_id) how many values are shared by more than
 one sid -- the sign that a column links sids of one person.
 
 Usage:
-  python3 code/01_genotype_qc/02_extract_sample_ids.py > code/process_pheno/log/00_extract_ids.log 2>&1
-  (--export-dir ~/db/secure_data/bf/pheno/raw/<other_export>)
+  python3 code/01_genotype_qc/02_extract_sample_ids.py > log/00_extract_ids.log 2>&1
+  (--out-dir DIR to write elsewhere, e.g. to compare with the current table)
 """
 import argparse
-import glob
 import os
 import sys
 from os.path import expanduser
 
-import pandas as pd
+code_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "02_protein_qc"))
+if code_dir not in sys.path:
+    sys.path.insert(0, code_dir)
 
-DEFAULT_EXPORT_DIR = expanduser("~/db/secure_data/bf/pheno/raw/haoyang__20260227_112046_PET")
-OUT_DIR = expanduser("~/db/secure_data/bf/pheno/clean")
+from utils.bf_pheno import read_pheno
+
+OUT_DIR = "~/db/secure_data/bf/pheno/clean"
+OUT_NAME = "bf_pheno_ids.csv"
 ID_COLS = [
     "uid", "Study", "MetaStudy", "sid", "Visit", "visit_date", "data_index",
     "aid", "mid", "subject_id", "OBARCODE", "blood_sample_id", "blood_sample_id_pc", "csf_sample_id",
@@ -34,35 +41,12 @@ ID_COLS = [
 LINK_COLS = ["aid", "mid", "subject_id", "OBARCODE", "blood_sample_id", "csf_sample_id"]
 
 
-def find_one(pattern, exclude=None):
-    hits = [p for p in glob.glob(pattern) if exclude is None or exclude not in p]
-    if len(hits) != 1:
-        sys.exit(f"ERROR: expected exactly one match for {pattern}, got {len(hits)}")
-    return hits[0]
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--export-dir", default=DEFAULT_EXPORT_DIR)
     parser.add_argument("--out-dir", default=OUT_DIR)
     args = parser.parse_args()
 
-    export_dir = expanduser(args.export_dir.rstrip("/"))
-    data_path = find_one(os.path.join(export_dir, "*_x.csv"))
-    header = pd.read_csv(data_path, nrows=0).columns.tolist()
-    missing = [c for c in ID_COLS if c not in header]
-    if missing:
-        sys.exit(f"ERROR: export lacks columns: {missing}")
-
-    print(f"export: {data_path} ({len(header)} columns)", flush=True)
-    df = pd.read_csv(data_path, usecols=ID_COLS, dtype=str)[ID_COLS]
-    for c in df.columns:
-        df[c] = df[c].str.strip()
-        df[c] = df[c].mask(df[c].isin(["", "nan", "NA"]))
-    no_sid = df["sid"].isna()
-    if no_sid.any():
-        print(f"rows without a sid: {int(no_sid.sum())}; their filled cells per column:",
-              {c: int(df.loc[no_sid, c].notna().sum()) for c in ID_COLS if df.loc[no_sid, c].notna().any()})
+    df = read_pheno(ID_COLS, as_str=True)[ID_COLS]
 
     print(f"rows {len(df)}; sids {df['sid'].nunique()}; "
           f"sids per Study: {df.groupby('Study', dropna=False)['sid'].nunique().to_dict()}")
@@ -74,9 +58,12 @@ def main():
         print(f"  {c:<16} distinct values {len(per):>6}; on >1 sid {int((per > 1).sum()):>5}; "
               f"max sids per value {int(per.max()) if len(per) else 0}")
 
-    os.makedirs(args.out_dir, exist_ok=True)
-    out_path = os.path.join(args.out_dir, f"{os.path.basename(export_dir)}_ids.csv")
+    out_dir = expanduser(args.out_dir)
+    os.makedirs(out_dir, exist_ok=True)
+    out_path = os.path.join(out_dir, OUT_NAME)
     df.to_csv(out_path, index=False)
+    if not os.path.exists(out_path):
+        sys.exit(f"ERROR: {out_path} not written")
     print(f"written: {out_path} ({len(df)} rows x {df.shape[1]} columns, "
           f"{os.path.getsize(out_path) / 1e6:.1f} MB)")
 

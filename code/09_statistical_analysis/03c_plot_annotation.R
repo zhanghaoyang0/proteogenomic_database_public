@@ -6,8 +6,8 @@
 #        class key and short definitions above it
 #     b  CSF and plasma effects of all divergent signals by pattern (CSF effect only, plasma
 #        effect only, opposite directions), aligned, as split violins (CSF left, plasma right)
-#     c  brain pQTL direction agreement by fluid and class (04d summary)
-#     d  conditional GTEx support by protein-level detection class
+#     c  conditional GTEx support by protein-level detection class
+#     d  brain pQTL direction agreement by fluid and class (04d summary)
 #     e  brain-region/cell-type colocalization matrix on the common protein set
 # Row 1: a | b | c over d. Row 2: e at full width.
 #   03_supp_single_fluid          shared and single-fluid signals (supplement)
@@ -171,7 +171,7 @@ bq[, c("est", "lo", "hi") := {
 bq[, `:=`(cls = BQ_CLS[group], lab = fifelse(group == "shared", "Both fluids", group))]
 bq[, lab := factor(lab, rev(c("CSF divergent", "Plasma divergent", "CSF concordant",
                               "Plasma concordant", "Both fluids")))]
-f4c <- ggplot(bq, aes(est, lab, colour = cls)) +
+f4d <- ggplot(bq, aes(est, lab, colour = cls)) +
   geom_vline(xintercept = 50, colour = "grey60", linetype = "dashed", linewidth = .3) +
   geom_errorbar(aes(xmin = lo, xmax = hi), width = .2, linewidth = .35, orientation = "y") +
   geom_point(size = 1.4) +
@@ -183,7 +183,7 @@ f4c <- ggplot(bq, aes(est, lab, colour = cls)) +
   scale_x_continuous(limits = c(0, 125), breaks = seq(0, 100, 25), expand = c(0, 0)) +
   scale_y_discrete(expand = expansion(add = c(.5, 1))) +
   coord_cartesian(clip = "off") +
-  labs(tag = "c", x = "Direction agreement with brain (%)", y = NULL) +
+  labs(tag = "d", x = "Direction agreement with brain (%)", y = NULL) +
   theme(axis.text.y = element_text(size = 6), panel.grid.major.y = element_blank())
 
 nbc <- reg$n_by_class
@@ -191,10 +191,10 @@ stopifnot(reg$gb[where == "Peripheral only", all(n / n_proteins > .3)])
 c_lab <- setNames(as.character(nbc$class), as.character(nbc$class))
 C_ORDER <- c("Plasma only", "Both fluids", "CSF only")
 stopifnot(setequal(as.character(nbc$class), C_ORDER))
-f4d <- reg$bridge + theme_compact() + coord_flip(ylim = c(0, 1), clip = "off") +
+f4c <- reg$bridge + theme_compact() + coord_flip(ylim = c(0, 1), clip = "off") +
   geom_text(data = nbc, aes(x = class, y = .98, label = sprintf("n = %d", n_proteins)),
             inherit.aes = FALSE, hjust = 1, size = pt_size(5.5), colour = "grey20") +
-  labs(tag = "d", title = NULL, subtitle = NULL, x = NULL, y = "Proportion of proteins") +
+  labs(tag = "c", title = NULL, subtitle = NULL, x = NULL, y = "Proportion of proteins") +
   scale_x_discrete(labels = c_lab, limits = rev(C_ORDER)) +
   scale_fill_manual(values = reg$WHERE_COL, name = NULL,
                     breaks = c("Brain only", "Brain + peripheral", "Peripheral only")) +
@@ -234,7 +234,7 @@ f4s <- font_layers(f4s)
 row_th <- theme(plot.tag = element_text(size = 8, face = "bold", family = FONT),
                 plot.tag.position = c(0.02, 1), plot.tag.location = "plot",
                 plot.margin = margin(2, 3, 3, 3))
-cd <- wrap_elements(full = (f4c + row_th) / (f4d + row_th) + plot_layout(heights = c(1.15, 1)))
+cd <- wrap_elements(full = (f4c + row_th) / (f4d + row_th) + plot_layout(heights = c(1, 1.15)))
 acol <- wrap_elements(full = (f4s + row_th) / (f4a + row_th) + plot_layout(heights = c(SCH_H, 50)))
 row1 <- acol + (f4b + row_th) + cd + plot_layout(widths = c(1, .9, 1.25))
 fig4 <- wrap_plots(wrap_elements(full = row1),

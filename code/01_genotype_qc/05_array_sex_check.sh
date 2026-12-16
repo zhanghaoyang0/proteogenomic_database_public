@@ -6,7 +6,7 @@
 # hg19, BF2 array GRCh38: each its own PAR coordinates),
 # biallelic ACGT SNPs, MAF >= 0.05, missing <= 0.05; X het rate < 0.10 = M,
 # > 0.20 = F, between = ambiguous. Same rule as process_wgs/03_bf2_qc/03_bf2_apoe.sh.
-# Reported sex: PET export, Visit 0, gender_baseline_variable (0 = M, 1 = F),
+# Reported sex: phenotype id table (bf_pheno_ids.csv), Visit 0, gender_baseline_variable (0 = M, 1 = F),
 # joined through bf{1,2}_sid_iid.csv -- rerun this after 03_make_genetic_key.R.
 # Excluded: mismatch or ambiguous. No reported sex is not a reason to exclude.
 #
@@ -20,7 +20,7 @@ set -euo pipefail
 BF=${BF_ROOT:-$HOME/db/secure_data/bf}
 PY=${PY:-python3}
 PLINK2=${PLINK2:-$(command -v plink2 || echo /opt/homebrew/bin/plink2)}
-PET=${PET:-$BF/pheno/raw/haoyang__20260227_112046_PET/haoyang__20260227_112046_x.csv}
+PET=${PET:-$BF/pheno/clean/bf_pheno_ids.csv}
 OUT=$BF/array/sex_check
 [[ -x "$PLINK2" ]] || { echo "ERROR: no plink2 ($PLINK2)" >&2; exit 1; }
 for f in "$PET" "$BF/pheno/clean/bf1_sid_iid.csv" "$BF/pheno/clean/bf2_sid_iid.csv"; do

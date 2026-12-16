@@ -86,7 +86,7 @@ print(res)
 print(demo)
 
 OUT_OV  <- "output/00c_cohort_overlap.csv"
-IDS_CSV <- file.path(SECURE, "bf/pheno/clean/haoyang__20260227_112046_PET_ids.csv")
+IDS_CSV <- file.path(SECURE, "bf/pheno/clean/bf_pheno_ids.csv")
 ids <- fread(IDS_CSV, select = c("uid", "Study", "MetaStudy", "sid", "aid"),
              colClasses = "character", na.strings = c("", "NA"))
 ids[is.na(sid) & !is.na(uid), c("Study", "sid") := tstrsplit(uid, "__", fixed = TRUE)[1:2]]

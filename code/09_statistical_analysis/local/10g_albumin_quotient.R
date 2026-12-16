@@ -30,14 +30,11 @@ QALB_COL <- "csf_p_albumin_ratio"
 N_MIN   <- 200
 dir.create(OUT_DIR, showWarnings = FALSE, recursive = TRUE)
 
-hdr <- names(fread(PET_X, nrows = 0))
-if (!QALB_COL %in% hdr) stop(PET_X, " has no column ", QALB_COL)
-q <- fread(PET_X, select = c("sid", "Study", "Visit", "excluded", QALB_COL),
-           colClasses = list(character = "sid"), showProgress = FALSE)
+q <- bf_read_pheno(c("excluded", QALB_COL))
 setnames(q, QALB_COL, "qalb_raw")
 q[, sid := norm_id(sid)]
 q <- q[Study == "BF2" & !excluded %in% 1 & as.numeric(Visit) == 0]
-if (anyDuplicated(q$sid)) stop("several BF2 baseline rows per sid in ", PET_X)
+if (anyDuplicated(q$sid)) stop("several BF2 baseline rows per sid")
 q[, qalb_raw := suppressWarnings(as.numeric(qalb_raw))]
 n_nonpos <- q[qalb_raw <= 0, .N]
 if (n_nonpos) message(n_nonpos, " QAlb values <= 0 set to NA")
