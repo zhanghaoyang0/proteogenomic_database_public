@@ -1,18 +1,10 @@
 # 08 Mendelian randomization
 
-This step runs two-sample MR of each protein (exposure, from the GWAS of its fluid) on
-each disease. The instruments are *cis* clump leads.
+Two-sample MR of each protein (exposure, from the GWAS of its fluid) on each disease, with
+*cis* clump leads as instruments. The scripts build the protein–disease pairs (`01_*`),
+extract the instruments (`02_*`), run the estimators (`03_*`: Wald ratio, IVW, MR-Egger,
+weighted median and mode) and collect the results (`04_*`). Harmonization, the estimators
+and the Steiger test are in `functions_mr.R`.
 
-| Script | Role |
-|---|---|
-| [`01_pair.R`](01_pair.R) | Protein–disease pairs |
-| [`02_extract_iv.R`](02_extract_iv.R) | *cis* instruments |
-| [`03_run.R`](03_run.R) | Two-sample MR (Wald ratio, IVW, MR-Egger, weighted median and mode), one chunk of pairs |
-| [`04_collect.R`](04_collect.R) | MR results |
-| [`functions_mr.R`](functions_mr.R) | Harmonization, estimators, Steiger direction test |
-| [`functions_pair.R`](functions_pair.R) | Exposure and outcome sets for the pair table |
-| [`functions_db.R`](functions_db.R) | SQLite ledger of completed runs |
-
-`01_pair.R`, `02_extract_iv.R`, `03_run.R` and `04_collect.R` are shared with other MR
-analyses in the source repository; run them with `MR_ARM=protein2disease`. `03_run.R` takes the rows of the
-pair table to run from `MR_PAIR_ROW_START` and `MR_PAIR_ROW_END`.
+Run `01_*` to `04_*` with `MR_ARM=protein2disease`. `03_run.R` takes the rows of the pair
+table to run from `MR_PAIR_ROW_START` and `MR_PAIR_ROW_END`.
