@@ -32,16 +32,11 @@ figure and table of the paper.
 
 ## Data availability
 
-- **Summary statistics.** Full pQTL summary statistics have been deposited in the
-  SciLifeLab Data Repository. The record is private during peer review, when reviewers
-  can reach it through the link in the manuscript, and will be made public on
-  acceptance. Its DOI will be added here.
-- **Results.** Protein, variant, gene and disease results can be browsed in the
-  [database](https://biofindertools.med.lu.se/proteogenomic).
-- **Individual-level data.** Pseudonymized BioFINDER data are available to qualified
-  academic researchers on request, for the purpose of replicating the analyses reported
-  in the study. Requests should be directed to bf_executive@med.lu.se. This repository
-  contains no individual-level data.
+Full QTL summary statistics have been deposited in the SciLifeLab Data Repository; during
+peer review they are available through the private link given in the manuscript.
+Pseudonymized data from the BioFINDER study are available to qualified academic researchers
+upon request, specifically for the purpose of replicating the analyses reported in this
+study. Requests should be directed to bf_executive@med.lu.se.
 
 ## Running the code
 
