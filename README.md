@@ -25,13 +25,8 @@ methods are described in the paper.
 | [`code/09_statistical_analysis`](code/09_statistical_analysis/) | Downstream analyses, figures and tables |
 | [`code/lib`](code/lib/) | Shared paths, thresholds and helpers |
 
-Each folder has a short README, and most scripts start with a header giving their purpose,
-inputs and outputs.
-[`docs/figures_and_tables.md`](docs/figures_and_tables.md) lists the script behind every
-figure and table of the paper.
-
-Scripts run from the repository root, in folder and file order unless a folder README says
-otherwise. Data paths are set in [`code/lib`](code/lib/) and at the top of the scripts.
+The script behind each figure and table is listed in
+[`docs/figures_and_tables.md`](docs/figures_and_tables.md).
 
 ## Data availability
 
