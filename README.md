@@ -30,6 +30,9 @@ inputs and outputs.
 [`docs/figures_and_tables.md`](docs/figures_and_tables.md) lists the script behind every
 figure and table of the paper.
 
+Scripts run from the repository root, in folder and file order unless a folder README says
+otherwise. Data paths are set in [`code/lib`](code/lib/) and at the top of the scripts.
+
 ## Data availability
 
 Full QTL summary statistics have been deposited in the SciLifeLab Data Repository; during
@@ -37,31 +40,6 @@ peer review they are available through the private link given in the manuscript.
 Pseudonymized data from the BioFINDER study are available to qualified academic researchers
 upon request, specifically for the purpose of replicating the analyses reported in this
 study. Requests should be directed to bf_executive@med.lu.se.
-
-## Running the code
-
-The scripts reproduce the analyses of the study; they are not a general-purpose pipeline.
-
-- **Order.** Run the folders from `01` to `09`, and the scripts within a folder in file
-  order, with these exceptions: the annotation step of `03_pqtl_mapping` (`07_*`) runs after
-  `04_finemapping`; `06_external_data` runs before the `prep_*` scripts of
-  `04_finemapping`; and two scripts of `09_statistical_analysis` run early
-  ([its README](code/09_statistical_analysis/)).
-- **Working directory.** Run every script from the repository root.
-- **Paths.** Set the data locations in [`code/lib/common.R`](code/lib/common.R),
-  [`code/lib/common.sh`](code/lib/common.sh) and
-  [`code/09_statistical_analysis/lib/common.R`](code/09_statistical_analysis/lib/common.R),
-  which also hold the shared thresholds. Many scripts set further input paths at the top
-  of the file; change these to local copies too.
-- **Inputs.** `01`–`03` and `09_statistical_analysis/local/` need individual-level data
-  (on request, see above). The other steps run on summary-level data. The eQTL resources
-  are downloaded by the scripts in `06_external_data`; the brain pQTL and disease GWAS
-  files must be obtained from their providers (Supplementary Table 20).
-- **Conventions.** Positions are GRCh37. The LD reference is the 1000 Genomes Phase 3
-  European panel. The MHC is chr6:25–35 Mb and the *APOE* region
-  chr19:44,409,011–46,412,650.
-- **Computing.** Genome-wide steps were run as Slurm array jobs; the job wrappers are not
-  included.
 
 ## Software
 
